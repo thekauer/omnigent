@@ -579,7 +579,7 @@ function listingPageUrl(conversationId: string, target: string, after: string | 
   return `/v1/sessions/${encodeURIComponent(conversationId)}/resources/environments/${DEFAULT_ENVIRONMENT_ID}/filesystem${segment ? `/${segment}` : ""}?${params}`;
 }
 
-async function fetchWorkspaceAllFiles(
+export async function fetchWorkspaceAllFiles(
   conversationId: string,
   location = "",
   hideIgnored = false,
@@ -824,7 +824,7 @@ export class IgnoredFilesSearchError extends Error {
 // One cap for both routes, so the API and REST return the same matches.
 const FILE_SEARCH_LIMIT = 500;
 
-async function fetchWorkspaceFileSearch(
+export async function fetchWorkspaceFileSearch(
   conversationId: string,
   query: string,
   include: string,
