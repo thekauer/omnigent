@@ -4,7 +4,8 @@
 
 import { cn } from "@/lib/utils";
 import { useViewContainers } from "@/workbench/viewContainers";
-import { ActionList } from "./extensionViews/ExtensionRailView";
+import { OverflowMenu } from "@/menus/MenuView";
+import { ActionList, overflowEntries } from "./extensionViews/ExtensionRailView";
 
 export function ViewContainerTitleActions({
   containerId,
@@ -14,19 +15,23 @@ export function ViewContainerTitleActions({
   className?: string;
 }) {
   const { titleActions } = useViewContainers();
+  const all = titleActions.get(containerId) ?? [];
   // The header row has room for icon buttons only: an action without an icon draws the
   // generic one, its title its tooltip and name, never text over the host's buttons.
-  const actions = (titleActions.get(containerId) ?? [])
+  const actions = all
     .filter((action) => action.group === "navigation")
     .map((action) => (action.icon === undefined ? { ...action, icon: "puzzle" } : action));
-  if (actions.length === 0) return null;
+  const overflow = overflowEntries(all);
+  if (actions.length === 0 && overflow.length === 0) return null;
   return (
     <div
       data-slot="view-container-actions"
       data-view-container={containerId}
+      data-menu="viewContainer/title"
       className={cn("flex shrink-0 items-center gap-[2px]", className)}
     >
       <ActionList actions={actions} />
+      <OverflowMenu menuId="viewContainer/title" entries={overflow} />
     </div>
   );
 }

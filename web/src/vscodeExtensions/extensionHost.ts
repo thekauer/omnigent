@@ -134,6 +134,14 @@ export function createExtensionRuntime(options: ExtensionRuntimeOptions = {}): E
   };
   mirrorShellContext(Object.keys(shellContext.snapshot()));
   const shellContextSubscription = new Disposable(shellContext.subscribe(mirrorShellContext));
+  const keybindings = new KeybindingService({
+    contextKeys,
+    executeCommand: (command) => commands.execute(command, [], () => {}),
+    executeCommandFor: (command, extensionId) =>
+      commands.execute(command, [], () => {}, { extensionId }),
+    logError: (message, error) => console.error(`[omnigent-extensions] ${message}`, error),
+    scope: options.keybindingScope,
+  });
   const containerRegistry = options.containers ?? viewContainers;
   const views = new ViewsService({
     registry,
@@ -141,6 +149,7 @@ export function createExtensionRuntime(options: ExtensionRuntimeOptions = {}): E
     contextKeys,
     executeCommand: (command, args, caller) => commands.execute(command, args, () => {}, caller),
     menus,
+    keybindings,
     showError: (message) => toastNotifications.error(message),
     workspace,
     // VS Code's `<view>.focus`: the workspace on screen shows the view's tab and focuses it.
@@ -185,14 +194,6 @@ export function createExtensionRuntime(options: ExtensionRuntimeOptions = {}): E
   };
   syncAvailableViews();
   const railSubscription = new Disposable(bridge.subscribeRails(syncAvailableViews));
-  const keybindings = new KeybindingService({
-    contextKeys,
-    executeCommand: (command) => commands.execute(command, [], () => {}),
-    executeCommandFor: (command, extensionId) =>
-      commands.execute(command, [], () => {}, { extensionId }),
-    logError: (message, error) => console.error(`[omnigent-extensions] ${message}`, error),
-    scope: options.keybindingScope,
-  });
   const sessionTree = new SessionTreeService(bridge);
   const tasks = new TasksService(bridge);
   const pullRequests = new PullRequestsService(bridge);

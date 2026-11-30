@@ -143,13 +143,15 @@ export class ExtensionHost {
     for (const warning of warnings) {
       this.log.warn(`[omnigent-extensions] ${extension.id}: ${warning}`);
     }
-    const removeViews = this.services.views.addExtension(extension.id, contributions, {
-      builtIn: extension.builtIn === true,
-    });
+    // The keybindings first: the views' menu entries show them as they are published.
     const removeKeybindings = this.services.keybindings?.add(
       extension.id,
       contributions.keybindings,
     );
+    const removeViews = this.services.views.addExtension(extension.id, contributions, {
+      builtIn: extension.builtIn === true,
+      ...(extension.displayName === undefined ? {} : { displayName: extension.displayName }),
+    });
     const removeThemes = this.services.themes?.addExtension({
       id: extension.id,
       version: extension.version,

@@ -27,7 +27,7 @@ vi.mock("sonner", async (orig) => {
 import { CommandRegistry } from "@/vscodeExtensions/commands";
 import { ContextKeyService } from "@/vscodeExtensions/contextKeys";
 import { parseContributions } from "@/vscodeExtensions/contributions";
-import { ViewsService } from "@/vscodeExtensions/viewsService";
+import { MAX_THIRD_PARTY_INLINE_ITEMS, ViewsService } from "@/vscodeExtensions/viewsService";
 import { sanitizeMarkdown } from "@/configuration/configurationContributions";
 import { LayoutService } from "@/workbench/layoutService";
 import { LAYOUT_SLOTS, layoutState } from "@/workbench/layoutState";
@@ -353,7 +353,8 @@ describe("menus squatting (title bar, navigation)", () => {
     });
     views.addExtension("acme.tools", many.contributions);
     views.extensionSettled("acme.tools");
-    expect(titleBar.length).toBe(MAX_TITLE_BAR_ITEMS_PER_EXTENSION);
+    // A host toolbar draws at most two of a third party's buttons per region (rule 6).
+    expect(titleBar.length).toBe(MAX_THIRD_PARTY_INLINE_ITEMS);
   });
   it("a third party's builtInItem is refused", () => {
     const evil = parseContributions("evil.ext", {

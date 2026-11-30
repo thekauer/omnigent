@@ -41,6 +41,10 @@ export interface RailViewMenuItem {
   readonly toggled: boolean | undefined;
   /** Resolves once the command finished; a failure is shown by the host. */
   readonly run: () => Promise<void>;
+  /** False while the command's `enablement` doesn't hold. */
+  readonly enabled?: boolean;
+  /** The key caps of the command's keybinding, if it has one. */
+  readonly keybinding?: readonly string[];
 }
 
 /**
@@ -63,11 +67,22 @@ export interface RailViewTitleAction {
   /** Set for toggle commands: the button gets `aria-pressed`. */
   readonly toggled: boolean | undefined;
   readonly tone: "warning" | undefined;
-  readonly group: "navigation" | "filter";
+  /** Where it draws: the title bar, the filter row, or the "..." menu. */
+  readonly group: "navigation" | "filter" | "overflow";
+  /** In the "..." menu: the entry's group (separators between groups). */
+  readonly overflowGroup?: string;
   /** Resolves once the command finished; a failure is shown by the host. */
   readonly run: () => Promise<void>;
   /** A submenu's entries; the button opens them instead of running a command. */
   readonly items?: readonly RailViewMenuItem[];
+  /** False while the command's `enablement` doesn't hold. */
+  readonly enabled?: boolean;
+  /** The key caps of the command's keybinding, if it has one. */
+  readonly keybinding?: readonly string[];
+  /** VS Code's `alt`: drawn and run instead while Alt is held. */
+  readonly alt?: RailViewMenuItem;
+  /** A third party's entry on another's surface: its extension's name. */
+  readonly provenance?: string;
 }
 
 export type RailTreeItemStatus = "added" | "modified" | "deleted";

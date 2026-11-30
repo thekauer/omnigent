@@ -180,6 +180,29 @@ export class KeybindingService {
     });
   }
 
+  /**
+   * The chord for this OS of the first binding of `command` whose `when` holds and that a key
+   * press would dispatch to (no earlier binding of the same chord holds): a menu's label.
+   */
+  primaryChord(
+    command: string,
+    lookup: (key: string) => unknown,
+    mac: boolean,
+  ): string | undefined {
+    const holds = (candidate: Binding) => !candidate.when || candidate.when.evaluate(lookup);
+    const chordOf = (candidate: Binding) => (mac ? candidate.macChord : candidate.chord);
+    for (const binding of this.bindings) {
+      if (binding.command !== command || !holds(binding)) continue;
+      const chord = chordOf(binding);
+      if (chord === undefined) continue;
+      const dispatched = this.bindings.find(
+        (candidate) => chordOf(candidate) === chord && holds(candidate),
+      );
+      if (dispatched === binding) return chord;
+    }
+    return undefined;
+  }
+
   /** Adds an extension's keybindings; returns their removal. */
   add(extensionId: string, contributions: readonly KeybindingContribution[]): () => void {
     const added = contributions.map((contribution) => ({

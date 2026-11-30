@@ -31,8 +31,11 @@ import {
   OPEN_IN_SUBMENU,
   TOGGLE_FILTER_FIELDS_COMMAND,
 } from "./contributions";
-import { MenuIds, TITLE_BAR_MENUS } from "@/menus/menuItems";
+import { MAX_MENU_TITLE_LENGTH, MenuIds, TITLE_BAR_MENUS } from "@/menus/menuItems";
 import { MenuRegistry } from "@/menus/menuRegistry";
+import { type KeybindingSource, lookupPrimaryKeybinding } from "@/menus/keybindingLabels";
+import { runMenuEntry } from "@/menus/menuRunner";
+import { plainTitle, titleSkeleton } from "@/menus/plainText";
 import type { CommandCaller } from "./commands";
 import { createTreeViewModel } from "./treeView";
 import { planContentOf } from "./planContent";
@@ -93,6 +96,32 @@ function inputValueOf(
   });
 }
 
+/** Words a third party's shown name may not hold: they read as the host's. */
+const HOST_NAME_SKELETONS = ["omnigent", "built-in", "builtin"].map(titleSkeleton);
+
+/**
+ * The name a third party's entries show (security rule 4): its display name as plain text,
+ * unless it reads as the host's; none (its id then) otherwise.
+ */
+function provenanceName(displayName: string, builtIn: boolean): string | undefined {
+  const name = plainTitle(displayName, MAX_MENU_TITLE_LENGTH);
+  if (name === undefined || name === "") return undefined;
+  const skeleton = titleSkeleton(name);
+  if (!builtIn && HOST_NAME_SKELETONS.some((word) => skeleton.includes(word))) return undefined;
+  return name;
+}
+
+/** A surface a menu is drawn on: its keys over the window's, its owner, its args. */
+interface MenuSurface {
+  readonly menuId: string;
+  readonly overrides: Readonly<Record<string, string>>;
+  readonly surfaceOwner: string | undefined;
+  readonly args: unknown;
+}
+
+/** How many inline buttons a third party draws per toolbar; the rest go to its "..." menu. */
+export const MAX_THIRD_PARTY_INLINE_ITEMS = 2;
+
 /** The built-in navigation entries' ids, lower-cased: no other extension's entry takes one. */
 function reservedNavigationIds(): ReadonlySet<string> {
   return new Set(builtInNavigationEntries().map((entry) => entry.id.toLowerCase()));
@@ -116,6 +145,8 @@ export interface ViewsServiceOptions {
   navigation?: { set: (entries: readonly ContributedNavigationEntry[]) => void };
   /** The commands and menu entries; a registry of the service's own by default. */
   menus?: MenuRegistry;
+  /** The contributed keybindings, for the keys a menu entry shows. */
+  keybindings?: KeybindingSource;
   /** Where other extensions' `titleBar/*` entries go; the window's by default. */
   titleBar?: { set: (entries: readonly ContributedTitleBarEntry[]) => void };
   contextKeys: ContextKeyService;
@@ -302,18 +333,27 @@ function interpolate(
 }
 
 /** JSON of the parts of title actions a drawn bar shows, to skip no-op updates. */
+/** What an entry draws that can change while its id stays. */
+function itemKeyOf(item: RailViewMenuItem | RailViewTitleAction): unknown[] {
+  return [item.id, item.title, item.icon, item.toggled, item.enabled, item.keybinding];
+}
+
 function actionsKeyOf(actions: readonly RailViewTitleAction[]): string {
   return JSON.stringify(
-    actions.map(({ id, kind, title, tooltip, icon, toggled, tone, group, items }) => [
-      id,
-      kind,
-      title,
-      tooltip,
-      icon,
-      toggled,
-      tone,
-      group,
-      items?.map((item) => [item.id, item.title, item.icon, item.toggled]),
+    actions.map((action) => [
+      action.id,
+      action.kind,
+      action.title,
+      action.tooltip,
+      action.icon,
+      action.toggled,
+      action.tone,
+      action.group,
+      action.overflowGroup,
+      action.provenance,
+      ...itemKeyOf(action),
+      action.alt === undefined ? undefined : itemKeyOf(action.alt),
+      action.items?.map(itemKeyOf),
     ]),
   );
 }
@@ -339,6 +379,8 @@ export class ViewsService {
   private readonly welcome: { extensionId: string; entry: ViewWelcomeContribution }[] = [];
   /** JSON of the container title actions last published. */
   private containerActionsKey = "";
+  /** The loaded extensions' display names, for provenance. */
+  private readonly displayNames = new Map<string, string>();
   private readonly unsubscribe: () => void;
   private workspaceSession: string | undefined;
 
@@ -532,9 +574,13 @@ export class ViewsService {
   addExtension(
     extensionId: string,
     contributions: ExtensionContributions,
-    { builtIn = false }: { builtIn?: boolean } = {},
+    { builtIn = false, displayName }: { builtIn?: boolean; displayName?: string } = {},
   ): () => void {
     const added: string[] = [];
+    if (displayName !== undefined) {
+      const name = provenanceName(displayName, builtIn);
+      if (name !== undefined) this.displayNames.set(extensionId, name);
+    }
     const focusCommands: Disposable[] = [];
     if (!builtIn) {
       // The built-in entries' ids are the host's rows: another extension's entry can't take one.
@@ -625,6 +671,8 @@ export class ViewsService {
         if (this.welcome[index].extensionId === extensionId) this.welcome.splice(index, 1);
       }
       removeMenus();
+      if (!this.menuRegistry.loadedExtensions().has(extensionId))
+        this.displayNames.delete(extensionId);
       for (const focus of focusCommands) focus.dispose();
       for (const viewId of added) {
         if ((this.views.get(viewId)?.shown ?? 0) > 0) this.setVisibleKey(viewId, false);
@@ -672,10 +720,27 @@ export class ViewsService {
     };
   }
 
-  /** Runs a menu entry's command, for the extension whose entry it is. */
-  private runner(command: string, title: string, extensionId: string): () => Promise<void> {
+  /**
+   * Runs a menu entry, for the extension whose entry it is: resolved again under the surface's
+   * keys at the click, so an entry gone, disabled or without its `alt` runs nothing.
+   */
+  private runner(
+    surface: MenuSurface,
+    path: readonly string[],
+    title: string,
+    alt = false,
+  ): () => Promise<void> {
     return () =>
-      this.options.executeCommand(command, [], { extensionId }).then(
+      runMenuEntry(
+        this.menuRegistry,
+        { menuId: surface.menuId, path, alt },
+        {
+          lookup: this.options.contextKeys.lookup(surface.overrides),
+          ...(surface.surfaceOwner === undefined ? {} : { surfaceOwner: surface.surfaceOwner }),
+        },
+        surface.args,
+        this.options.executeCommand,
+      ).then(
         () => undefined,
         (error: unknown) => {
           this.options.showError(`${title}: ${errorText(error)}`);
@@ -707,17 +772,38 @@ export class ViewsService {
     surfaceOwner: string | undefined,
   ): RailViewTitleAction[] {
     const lookup = this.options.contextKeys.lookup(overrides);
+    const surface: MenuSurface = { menuId, overrides, surfaceOwner, args: undefined };
     const actions: RailViewTitleAction[] = [];
     const items = this.menuRegistry.resolve(menuId, {
       lookup,
       ...(surfaceOwner === undefined ? {} : { surfaceOwner }),
     });
+    // A third party draws at most this many inline buttons per toolbar (security rule 6).
+    const inlineCounts = new Map<string, number>();
+    const windowLookup = this.options.contextKeys.lookup();
+    const keysOf = (command: string) => {
+      // The window's keys, as a key press dispatches with: never the surface's overrides.
+      const keys = lookupPrimaryKeybinding(command, windowLookup, this.options.keybindings);
+      return keys.length === 0 ? {} : { keybinding: Object.freeze(keys) };
+    };
     for (const item of items) {
       const tooltipKeys = tooltipLookup(item.extensionId, lookup);
-      // "navigation" is the title bar and "filter" the filter row; other groups
-      // would need an overflow menu.
-      if (item.groupName !== "navigation" && item.groupName !== "filter") continue;
-      const group = item.groupName;
+      let group: RailViewTitleAction["group"] =
+        item.groupName === "navigation" || item.groupName === "filter"
+          ? item.groupName
+          : "overflow";
+      if (group !== "overflow" && !item.privileged) {
+        const count = (inlineCounts.get(item.extensionId) ?? 0) + 1;
+        inlineCounts.set(item.extensionId, count);
+        if (count > MAX_THIRD_PARTY_INLINE_ITEMS) group = "overflow";
+      }
+      const placement = {
+        group,
+        ...(group === "overflow"
+          ? { overflowGroup: item.privileged ? item.groupName : `~${item.extensionId}` }
+          : {}),
+        ...(item.privileged ? {} : this.provenanceOf(item.extensionId)),
+      };
       const tone = item.tone === "warning" ? item.tone : undefined;
       const id = item.id;
       if (id === TOGGLE_FILTER_FIELDS_COMMAND || id === OPEN_IN_SUBMENU) {
@@ -730,7 +816,7 @@ export class ViewsService {
           icon: undefined,
           toggled: undefined,
           tone: undefined,
-          group,
+          ...placement,
           run: () => Promise.resolve(),
         });
         continue;
@@ -743,7 +829,9 @@ export class ViewsService {
             title: entry.title,
             icon: entry.icon,
             toggled: entry.toggled,
-            run: this.runner(entry.command, entry.title, entry.extensionId),
+            run: this.runner(surface, [id, entry.id], entry.title),
+            ...(entry.enabled ? {} : { enabled: false }),
+            ...keysOf(entry.command),
           }));
         actions.push({
           id,
@@ -752,12 +840,13 @@ export class ViewsService {
           icon: item.icon,
           toggled: undefined,
           tone,
-          group,
+          ...placement,
           run: () => Promise.resolve(),
           items: entries,
         });
         continue;
       }
+      const alt = item.alt;
       actions.push({
         id,
         title: item.title,
@@ -765,11 +854,31 @@ export class ViewsService {
         icon: item.icon,
         toggled: item.toggled,
         tone,
-        group,
-        run: this.runner(item.command, item.title, item.extensionId),
+        ...placement,
+        run: this.runner(surface, [id], item.title),
+        ...(item.enabled ? {} : { enabled: false }),
+        ...keysOf(item.command),
+        ...(alt === undefined
+          ? {}
+          : {
+              alt: {
+                id: alt.command,
+                title: alt.title,
+                icon: alt.icon,
+                toggled: alt.toggled,
+                run: this.runner(surface, [id], alt.title, true),
+                ...(alt.enabled ? {} : { enabled: false }),
+                ...keysOf(alt.command),
+              },
+            }),
       });
     }
     return actions;
+  }
+
+  /** A third party's name for its entries on another's surface (security rule 4). */
+  private provenanceOf(extensionId: string): { provenance: string } {
+    return { provenance: this.displayNames.get(extensionId) ?? extensionId };
   }
 
   private refreshActions(): void {
@@ -815,12 +924,21 @@ export class ViewsService {
           active: item.active,
         })),
     );
-    const titleBarItems = Object.entries(TITLE_BAR_MENUS).flatMap(([menuId, region]) =>
-      this.menuRegistry
+    // The title bar is a host toolbar with no "..." menu: a third party's buttons past its
+    // inline cap in a region aren't drawn (security rule 6).
+    const titleBarItems = Object.entries(TITLE_BAR_MENUS).flatMap(([menuId, region]) => {
+      const drawn = new Map<string, number>();
+      return this.menuRegistry
         .resolve(menuId, { lookup, includeInactive: true })
         .filter((item) => !item.builtIn && item.command !== "")
-        .map((item) => ({ extensionId: item.extensionId, item, region })),
-    );
+        .filter((item) => {
+          if (!item.active) return true;
+          const count = (drawn.get(item.extensionId) ?? 0) + 1;
+          drawn.set(item.extensionId, count);
+          return count <= MAX_THIRD_PARTY_INLINE_ITEMS;
+        })
+        .map((item) => ({ extensionId: item.extensionId, item, region }));
+    });
     (this.options.titleBar ?? contributedTitleBarEntries).set(
       capPerExtension(titleBarItems, MAX_TITLE_BAR_ITEMS_PER_EXTENSION).map(
         ({ extensionId, item, region }) => ({
@@ -834,6 +952,7 @@ export class ViewsService {
           extensionId,
           group: item.group,
           active: item.active,
+          ...this.provenanceOf(extensionId),
         }),
       ),
     );

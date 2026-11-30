@@ -52,6 +52,8 @@ export interface TitleBarMenuEntry {
   readonly extensionId: string;
   /** VS Code's `group` (with an `@order`), which orders the region's buttons. */
   readonly group?: string | undefined;
+  /** A third party's entry: its extension's name, in the tooltip (security rule 4). */
+  readonly provenance?: string;
 }
 
 let builtIns: readonly TitleBarMenuEntry[] | undefined;

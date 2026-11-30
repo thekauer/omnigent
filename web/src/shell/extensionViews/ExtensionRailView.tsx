@@ -71,6 +71,14 @@ import { ViewSearchForm } from "./ViewSearchForm";
 import { ViewPullRequests } from "./ViewPullRequests";
 import type { WorkspaceBridge } from "../workspaceBridge";
 import { ViewPlan } from "./ViewPlan";
+import { ariaKeyShortcuts } from "@/menus/keybindingLabels";
+import {
+  entryTooltip,
+  type MenuViewEntry,
+  OverflowMenu,
+  shownEntry,
+  useAltKey,
+} from "@/menus/MenuView";
 
 const ViewGraph = lazy(() =>
   import("./ViewGraph").then((module) => ({ default: module.ViewGraph })),
@@ -551,9 +559,15 @@ function useRunningAction(action: { run: () => Promise<void> }) {
   return { running, run };
 }
 
-function ActionButton({ action }: { action: RailViewTitleAction }) {
+function ActionButton({ action: given }: { action: RailViewTitleAction }) {
+  // VS Code's `alt`: while Alt is held the button shows and runs the alternative command.
+  const altHeld = useAltKey();
+  const action = shownEntry(given, altHeld);
   const { running, run } = useRunningAction(action);
   const Icon = railViewIcon(action.icon);
+  const tooltip = entryTooltip(action.tooltip ?? action.title, given.provenance);
+  const disabled = running || action.enabled === false;
+  const keyShortcuts = action.keybinding ? ariaKeyShortcuts(action.keybinding) : undefined;
   // Toggles (a command with `toggled`, such as List / Graph view) are the compact
   // pressed-or-not pair of a segmented control.
   if (action.toggled !== undefined) {
@@ -566,14 +580,18 @@ function ActionButton({ action }: { action: RailViewTitleAction }) {
             size="icon-xs"
             aria-label={action.title}
             aria-pressed={action.toggled}
+            aria-keyshortcuts={keyShortcuts}
             data-view-action={action.id}
-            disabled={running}
+            data-menu-item={action.id}
+            disabled={disabled}
             onClick={run}
           >
             {Icon ? <Icon className="size-3.5" /> : <span className="text-xs">{action.title}</span>}
           </Button>
         </TooltipTrigger>
-        <TooltipContent side="bottom">{action.tooltip ?? action.title}</TooltipContent>
+        <TooltipContent side="bottom" shortcut={action.keybinding}>
+          {tooltip}
+        </TooltipContent>
       </Tooltip>
     );
   }
@@ -586,8 +604,10 @@ function ActionButton({ action }: { action: RailViewTitleAction }) {
           size="icon-sm"
           aria-label={action.title}
           aria-pressed={action.toggled}
+          aria-keyshortcuts={keyShortcuts}
           data-view-action={action.id}
-          disabled={running}
+          data-menu-item={action.id}
+          disabled={disabled}
           className={cn(
             "shrink-0",
             action.tone === "warning"
@@ -603,9 +623,30 @@ function ActionButton({ action }: { action: RailViewTitleAction }) {
           )}
         </Button>
       </TooltipTrigger>
-      <TooltipContent side="bottom">{action.tooltip ?? action.title}</TooltipContent>
+      <TooltipContent side="bottom" shortcut={action.keybinding}>
+        {tooltip}
+      </TooltipContent>
     </Tooltip>
   );
+}
+
+/** The entries of a view's or container's "..." menu, as the shared renderer draws them. */
+export function overflowEntries(actions: readonly RailViewTitleAction[]): MenuViewEntry[] {
+  return actions
+    .filter((action) => action.group === "overflow" && !action.kind)
+    .map((action) => ({
+      id: action.id,
+      title: action.title,
+      icon: action.icon,
+      toggled: action.toggled,
+      ...(action.enabled === undefined ? {} : { enabled: action.enabled }),
+      group: action.overflowGroup ?? "",
+      ...(action.keybinding ? { keybinding: action.keybinding } : {}),
+      ...(action.provenance ? { provenance: action.provenance } : {}),
+      ...(action.alt ? { alt: action.alt } : {}),
+      run: action.run,
+      ...(action.items ? { items: action.items.map((item) => ({ ...item, group: "" })) } : {}),
+    }));
 }
 
 /** A submenu of toggles, such as a sort order: the button names the toggled entry. */
@@ -624,6 +665,7 @@ function SubmenuButton({ action }: { action: RailViewTitleAction }) {
               size="sm"
               aria-label={active ? `${action.title}: ${active.title}` : action.title}
               data-view-action={action.id}
+              data-menu-item={action.id}
               className="shrink-0 gap-[2px] text-muted-foreground hover:text-foreground"
             >
               {Icon && <Icon />}
@@ -631,7 +673,9 @@ function SubmenuButton({ action }: { action: RailViewTitleAction }) {
             </Button>
           </DropdownMenuTrigger>
         </TooltipTrigger>
-        <TooltipContent side="bottom">{action.tooltip ?? action.title}</TooltipContent>
+        <TooltipContent side="bottom">
+          {entryTooltip(action.tooltip ?? action.title, action.provenance)}
+        </TooltipContent>
       </Tooltip>
       <DropdownMenuContent align="end" className="w-40">
         <DropdownMenuRadioGroup
@@ -641,7 +685,7 @@ function SubmenuButton({ action }: { action: RailViewTitleAction }) {
           {items.map((item) => {
             const ItemIcon = railViewIcon(item.icon);
             return (
-              <DropdownMenuRadioItem key={item.id} value={item.id}>
+              <DropdownMenuRadioItem key={item.id} value={item.id} data-menu-item={item.id}>
                 {ItemIcon && <ItemIcon className="size-3.5" />}
                 {item.title}
               </DropdownMenuRadioItem>
@@ -776,7 +820,10 @@ function ViewTitle({
           </Tooltip>
         </TooltipProvider>
       )}
-      <div className={cn("ml-auto flex items-center gap-[2px]", collapse?.collapsed && "hidden")}>
+      <div
+        data-menu="view/title"
+        className={cn("ml-auto flex items-center gap-[2px]", collapse?.collapsed && "hidden")}
+      >
         {view.location && (
           // Its own provider, as each header control brings one.
           <TooltipProvider>
@@ -784,6 +831,7 @@ function ViewTitle({
           </TooltipProvider>
         )}
         <ActionList actions={navigation.filter((action) => action !== openIn)} />
+        <OverflowMenu menuId="view/title" entries={overflowEntries(view.actions)} />
         {onClose && (
           <button
             type="button"

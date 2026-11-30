@@ -244,7 +244,7 @@ function CommandButton({ entry }: { entry: TitleBarMenuEntry }) {
   const Icon = entry.icon ? (railViewIcon(entry.icon) ?? DEFAULT_RAIL_VIEW_ICON) : undefined;
   const label = entry.tooltip ?? entry.title;
   return (
-    <WithTooltip label={label}>
+    <WithTooltip label={entry.provenance ? `${label} (${entry.provenance})` : label}>
       <button
         type="button"
         aria-label={label}

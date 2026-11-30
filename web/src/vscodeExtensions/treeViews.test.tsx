@@ -131,14 +131,20 @@ afterEach(() => {
 });
 
 describe("view/title actions", () => {
-  it("follow `when` clauses and context keys, inline group only", () => {
+  it('follow `when` clauses and context keys, other groups in the "..." menu', () => {
     const { registry, contextKeys } = setup();
-    const ids = () => registry.get(VIEW)!.actions.map((action) => action.id);
-    expect(ids()).toEqual(["pub.ext.refresh", "pub.ext.pin"]);
+    const ids = (group: string) =>
+      registry
+        .get(VIEW)!
+        .actions.filter((action) => action.group === group)
+        .map((action) => action.id);
+    expect(ids("navigation")).toEqual(["pub.ext.refresh", "pub.ext.pin"]);
+    expect(ids("overflow")).toEqual(["pub.ext.hidden"]);
     contextKeys.set("pub.ext.mode", "list");
-    expect(ids()).toEqual(["pub.ext.asTree", "pub.ext.refresh", "pub.ext.pin"]);
+    expect(ids("navigation")).toEqual(["pub.ext.asTree", "pub.ext.refresh", "pub.ext.pin"]);
     contextKeys.set("pub.ext.mode", "tree");
-    expect(ids()).toEqual(["pub.ext.asList", "pub.ext.refresh", "pub.ext.pin"]);
+    expect(ids("navigation")).toEqual(["pub.ext.asList", "pub.ext.refresh", "pub.ext.pin"]);
+    expect(ids("overflow")).toEqual(["pub.ext.hidden"]);
   });
 
   it("render as buttons with aria-pressed for toggles, and run their command", async () => {

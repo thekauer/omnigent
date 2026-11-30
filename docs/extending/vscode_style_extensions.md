@@ -505,7 +505,15 @@ sandboxProvider, resumable }`.
       syntax dropped.
     - `contributes.menus["view/title"]`: `{ command, alt?, when?, group }`, `group` as
       `name@order`. Entries in group `navigation` are buttons in the view's title bar,
-      styled like the Changes tab's Refresh; other groups are not shown yet. Entries sort
+      styled like the Changes tab's Refresh; other groups go to the title bar's "..." menu
+      (menus plan MN2), a separator between groups, as do `viewContainer/title`'s. In a view
+      or container another extension owns, a third party draws at most 2 inline buttons (the
+      rest in its own group of the "..." menu, after the owner's) with its extension's name in
+      the tooltip or beside the row; in the title bar at most 2 per region, past that none.
+      While Alt is held an entry with `alt` shows and runs that command. A row or a tooltip
+      shows the command's key: the first `contributes.keybindings` entry whose `when` holds
+      and that the key would run. An entry clicked runs only while it is still in the menu and
+      its command's `enablement` holds. Entries sort
       VS Code's way: by group (`navigation` first, then by name), then `@order`, then title.
       One registry holds every menu (`web/src/menus/`, menus plan MN1): one entry per command
       per menu, an entry whose `when` holds over one that doesn't, then the command's owner's
@@ -1292,7 +1300,7 @@ Plain ESM with `// @ts-check`; no build step.
 | `TreeDataProvider`, `TreeItem`, `TreeItemCollapsibleState`           | same, plain data                                              | Plus `decoration` and `gitStatus` on items          |
 | `TreeView.title`, `.description`, `.message`, `.badge`               | same                                                          |                                                     |
 | `contributes.commands` (`title`, `icon`, `toggled`)                  | same                                                          | Lucide icon names from an allowlist                 |
-| `contributes.menus["view/title"]`, group `navigation`                | same                                                          | Other groups (the "..." menu) not shown yet         |
+| `contributes.menus["view/title"]`, groups, `alt`                     | same                                                          | Other groups in the "..." menu; a third party's inline buttons capped at 2 |
 | `when` clauses, `setContext`                                         | same, a subset                                                | No `=~`, `in`, `<`/`>` or `not in` yet              |
 | `ExtensionContext.workspaceState` (`Memento`)                        | same                                                          | Per chat session, not per workspace                 |
 | `vscode.open` and SCM resource states                                | `omnigent.openFile`, `workspace.getChangedFiles`              | Plain paths, the session's changed files            |
@@ -1660,8 +1668,7 @@ Deviations and why:
 ## Later
 
 - `item.command` on header items.
-- Menus other than `view/title` (item context menus, the "..." overflow),
-  `keybindings` and a settings UI (settings are the settings JSON, layout plan L1).
+- Menus other than `view/title` (item context menus) and a settings UI (settings are the settings JSON, layout plan L1).
 - The rest of the `when` grammar (`=~`, `in`, comparisons), multi-select and
   drag and drop in trees, and views in the v2 workspace sidebar (then the v2
   Files page could move onto the Files extension).
