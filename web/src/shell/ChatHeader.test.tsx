@@ -1079,10 +1079,12 @@ describe("ChatHeader — title-adjacent conversation actions", () => {
       "Files",
       "Changes",
       "Pull Requests",
-      "Agents1",
+      "Agents1, 1 total",
       "Archive",
       "Delete",
     ]);
+    // The badge's count is read with what it counts, not as a bare number.
+    expect(screen.getByRole("menuitem", { name: "Agents, 1 total" })).toBeInTheDocument();
   });
 
   it("routes a rail entry from the kebab to its drawer", () => {
@@ -1319,7 +1321,7 @@ describe("ChatHeader - extension session header items", () => {
   });
 });
 
-describe("ChatHeader — the phone menu (layout plan L9)", () => {
+describe("ChatHeader: the phone menu (layout plan L9)", () => {
   afterEach(() => {
     phoneMenuViewsMock.mockReturnValue([]);
     contributedTitleBarEntries.set([]);

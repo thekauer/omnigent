@@ -278,7 +278,11 @@ function TextItem({ item }: { item: TitleBarItemSnapshot }) {
     <span
       data-titlebar-text-item={item.key}
       style={style}
-      className="max-w-48 truncate px-2 text-ui text-muted-foreground"
+      // A tooltip needs the hover: out of the window's drag strip (the macOS shell's).
+      className={cn(
+        "max-w-48 truncate px-2 text-ui text-muted-foreground",
+        item.tooltip && "no-drag",
+      )}
     >
       {item.text}
     </span>

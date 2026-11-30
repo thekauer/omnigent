@@ -4,13 +4,12 @@
 // last-shown rule doesn't apply to the rail, so a hidden view is not listed here).
 
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
-import { cn } from "@/lib/utils";
 import { useDefaultHiddenViews } from "@/workbench/defaultHiddenViews";
 import { isViewHidden, useViewsLayout } from "@/workbench/viewsLayout";
 import { useWorkbenchScope } from "@/workbench/workbenchScope";
 import { DEFAULT_RAIL_VIEW_ICON, railViewIcon } from "./railViewIcons";
 import { hasRailTab, type RailView, useRailViews } from "./railViews";
-import { TAB_BADGE_BASE } from "./railTabs";
+import { MenuBadge } from "./MenuBadge";
 
 /** The views a phone's menu lists after the built-in tabs. */
 export function usePhoneMenuViews(): readonly RailView[] {
@@ -44,9 +43,12 @@ export function PhoneMenuViewItems({
             <Icon className="size-4" aria-hidden />
             {view.title ?? view.name}
             {view.badge && view.badge.value > 0 && (
-              <span className={cn(TAB_BADGE_BASE, "ml-auto bg-muted text-muted-foreground")}>
+              <MenuBadge
+                label={view.badge.tooltip || `${view.badge.value} new`}
+                className="bg-muted text-muted-foreground"
+              >
                 {view.badge.value}
-              </span>
+              </MenuBadge>
             )}
           </DropdownMenuItem>
         );

@@ -161,9 +161,18 @@ describe("TitleBar", () => {
     expect(within(region("left")).getByRole("button", { name: "Run tools" })).toBeInTheDocument();
     expect(within(region("left")).queryByRole("button", { name: "Off" })).toBeNull();
     expect(within(region("right")).getByText("$1.20")).toBeInTheDocument();
+    const text = region("right").querySelector('[data-titlebar-text-item="acme.tools:cost"]');
+    expect(text).not.toBeNull();
+    // Plain text stays a drag handle; with a tooltip it takes the hover instead.
+    expect(text?.classList.contains("no-drag")).toBe(false);
+    act(() => {
+      item.tooltip = "Spent today";
+    });
     expect(
-      region("right").querySelector('[data-titlebar-text-item="acme.tools:cost"]'),
-    ).not.toBeNull();
+      region("right")
+        .querySelector('[data-titlebar-text-item="acme.tools:cost"]')
+        ?.classList.contains("no-drag"),
+    ).toBe(true);
     act(() => item.dispose());
   });
 

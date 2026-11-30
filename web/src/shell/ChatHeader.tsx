@@ -59,7 +59,7 @@ import { useIsMobileViewport } from "@/hooks/useIsMobileViewport";
 import { useOmnigentAnalytics } from "@/lib/analytics";
 import { cn } from "@/lib/utils";
 import { MOBILE_GLASS_SURFACE } from "./mobileGlass";
-import { TAB_BADGE_BASE } from "./railTabs";
+import { MenuBadge } from "./MenuBadge";
 import { PhoneMenuViewItems, usePhoneMenuViews } from "./PhoneMenuViewItems";
 import { FoldedTitleBarMenuItems, useFoldedTitleBarItems } from "./TitleBar";
 import { TerminalSplitControls } from "./TerminalSplitControls";
@@ -446,9 +446,12 @@ export function ChatHeader({
             <GitCompareIcon className="size-4" />
             Changes
             {mobileMenu.changedCount > 0 && (
-              <span className={cn(TAB_BADGE_BASE, "ml-auto bg-muted text-muted-foreground")}>
+              <MenuBadge
+                label={`${mobileMenu.changedCount} changed`}
+                className="bg-muted text-muted-foreground"
+              >
                 {mobileMenu.changedCount}
-              </span>
+              </MenuBadge>
             )}
           </DropdownMenuItem>
         )}
@@ -479,19 +482,22 @@ export function ChatHeader({
         >
           <BotIcon className="size-4" />
           Agents
-          <span
-            className={cn(
-              TAB_BADGE_BASE,
-              "ml-auto",
+          <MenuBadge
+            label={
+              mobileMenu.subagentsWorking > 0
+                ? `${mobileMenu.subagentsWorking} of ${mobileMenu.agentCount} working`
+                : `${mobileMenu.agentCount} total`
+            }
+            className={
               mobileMenu.subagentsWorking > 0
                 ? "bg-success/15 text-success"
-                : "bg-muted text-muted-foreground",
-            )}
+                : "bg-muted text-muted-foreground"
+            }
           >
             {mobileMenu.subagentsWorking > 0
               ? `${mobileMenu.subagentsWorking}/${mobileMenu.agentCount}`
               : mobileMenu.agentCount}
-          </span>
+          </MenuBadge>
         </DropdownMenuItem>
         {mobileMenu.showTasks && (
           <DropdownMenuItem
@@ -525,9 +531,12 @@ export function ChatHeader({
             <TerminalIcon className="size-4" />
             Shells
             {mobileMenu.terminalsLength > 0 && (
-              <span className={cn(TAB_BADGE_BASE, "ml-auto bg-muted text-muted-foreground")}>
+              <MenuBadge
+                label={`${mobileMenu.terminalsLength} open`}
+                className="bg-muted text-muted-foreground"
+              >
                 {mobileMenu.terminalsLength}
-              </span>
+              </MenuBadge>
             )}
           </DropdownMenuItem>
         )}
@@ -645,7 +654,7 @@ export function ChatHeader({
           nesting is invisible, so this affordance is the only way
           out of a child session without opening the sidebar. */}
       {/* With no side bar open on the left this slot reaches the window
-          corner, where the macOS Electron shell's traffic lights float — pad
+          corner, where the macOS Electron shell's traffic lights float: pad
           just this slot past them (the right action cluster stays up in the
           title-bar strip). Inert outside the shell and off the corner
           (`data-window-corner` in index.css). */}
