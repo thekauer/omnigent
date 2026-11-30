@@ -320,6 +320,19 @@ describe("settingsHover", () => {
     const key = settingsHover(text, text.lastIndexOf(image) + 3, hostile);
     expect(key?.contents).toContain("**!\\[x\\](https://evil.example/p.png)**");
   });
+
+  it("shows an escaped enum description as plain text in the suggestion's detail", () => {
+    const escaped: SettingsSchemaNode = {
+      type: "object",
+      properties: {
+        "acme.x.mode": { type: "string", enum: ["a"], enumDescriptions: ["Use \\*a\\* \\[1\\]"] },
+      },
+    };
+    const text = '{ "acme.x.mode": "" }';
+    expect(settingsCompletions(text, text.indexOf('""') + 1, escaped)).toEqual([
+      expect.objectContaining({ label: '"a"', detail: "Use *a* [1]" }),
+    ]);
+  });
 });
 
 describe("spanOfPath", () => {

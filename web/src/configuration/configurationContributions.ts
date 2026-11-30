@@ -2,9 +2,8 @@
 // (layout plan L1) into checked plain data, as VS Code's contribution points shape them.
 // Problems are warnings: the rest still loads.
 
-import remarkParse from "remark-parse";
-import { unified } from "unified";
 import { escapeMarkdown } from "./markdownText";
+import { MarkdownBudget, sanitizeMarkdown } from "./markdownSanitizer";
 import { nullMap, snapshotPlainData } from "@/theme/validate";
 import type {
   ConfigurationNode,
@@ -67,82 +66,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-export { escapeMarkdown };
-
-/** The markdown parser the sanitizer reads code spans and reference definitions with. */
-const markdownParser = unified().use(remarkParse);
-
-interface MarkdownNode {
-  readonly type: string;
-  readonly children?: readonly MarkdownNode[];
-  readonly position?: { readonly start: { offset?: number }; readonly end: { offset?: number } };
-}
-
-/** The node types a sanitized text must not hold: they load URLs or draw HTML. */
-const UNSAFE_MARKDOWN_NODES = new Set(["image", "imageReference", "html", "definition"]);
-
-function markdownRanges(tree: MarkdownNode, types: ReadonlySet<string>): [number, number][] {
-  const ranges: [number, number][] = [];
-  const walk = (node: MarkdownNode) => {
-    const start = node.position?.start.offset;
-    const end = node.position?.end.offset;
-    if (types.has(node.type) && start !== undefined && end !== undefined) {
-      ranges.push([start, end]);
-      return;
-    }
-    for (const child of node.children ?? []) walk(child);
-  };
-  walk(tree);
-  return ranges.sort((left, right) => left[0] - right[0]);
-}
-
-function hasUnsafeMarkdown(markdown: string): boolean {
-  return (
-    markdownRanges(markdownParser.parse(markdown) as MarkdownNode, UNSAFE_MARKDOWN_NODES).length > 0
-  );
-}
-
-const ASCII_PUNCTUATION = /[!-/:-@[-`{-~]/;
-
-/**
- * Markdown with no images (which would load remote URLs) and no raw HTML. Outside code, every
- * `!`, `<` and entity `&` is backslash-escaped (they draw as themselves, but no image, tag or
- * entity can start), existing escapes are kept as pairs, and reference definitions are dropped.
- * Code spans and blocks are kept as written. Anything the parser still reads as unsafe is escaped
- * whole.
- */
-export function sanitizeMarkdown(markdown: string): string {
-  const tree = markdownParser.parse(markdown) as MarkdownNode;
-  const kept = markdownRanges(tree, new Set(["inlineCode", "code"]));
-  const dropped = markdownRanges(tree, new Set(["definition"]));
-  let out = "";
-  let index = 0;
-  while (index < markdown.length) {
-    const drop = dropped.find(([start, end]) => start <= index && index < end);
-    if (drop) {
-      index = markdown[drop[1]] === "\n" ? drop[1] + 1 : drop[1];
-      continue;
-    }
-    const code = kept.find(([start, end]) => start <= index && index < end);
-    if (code) {
-      out += markdown.slice(index, code[1]);
-      index = code[1];
-      continue;
-    }
-    const char = markdown[index]!;
-    const next = markdown[index + 1];
-    if (char === "\\" && next !== undefined && ASCII_PUNCTUATION.test(next)) {
-      out += char + next;
-      index += 2;
-      continue;
-    }
-    if (char === "!" || char === "<") out += `\\${char}`;
-    else if (char === "&" && /^&(?:#|[A-Za-z0-9]+;)/.test(markdown.slice(index))) out += "\\&";
-    else out += char;
-    index += 1;
-  }
-  return hasUnsafeMarkdown(out) ? escapeMarkdown(markdown) : out;
-}
+export { escapeMarkdown, sanitizeMarkdown };
 
 function textOf(value: unknown, max: number): string | undefined {
   return typeof value === "string" && value.trim() !== "" ? value.slice(0, max) : undefined;
@@ -187,19 +111,20 @@ function valueSchemaOf(
   raw: Record<string, unknown>,
   where: string,
   warnings: string[],
-  trusted = false,
+  trusted: boolean,
+  markdown: MarkdownBudget,
 ): SettingsSchemaNode {
   const type = typeOf(raw.type, where, warnings);
   // The editor's hovers draw markdown: a third party's `description` is text, as in VS Code,
   // and its `markdownDescription` markdown without remote images or raw HTML.
   const plain = textOf(raw.description, MAX_DESCRIPTION_LENGTH);
-  const markdown = textOf(raw.markdownDescription, MAX_DESCRIPTION_LENGTH);
+  const rich = textOf(raw.markdownDescription, MAX_DESCRIPTION_LENGTH);
   const description = trusted
-    ? (plain ?? markdown)
+    ? (plain ?? rich)
     : plain !== undefined
       ? escapeMarkdown(plain)
-      : markdown !== undefined
-        ? sanitizeMarkdown(markdown)
+      : rich !== undefined
+        ? markdown.sanitize(rich)
         : undefined;
   const enumValues = stringList(raw.enum, `${where}.enum`, warnings);
   if (enumValues && type !== undefined && type !== "string") {
@@ -213,7 +138,7 @@ function valueSchemaOf(
   );
   const enumDescriptions = trusted
     ? (plainEnum ?? markdownEnum)
-    : (plainEnum?.map(escapeMarkdown) ?? markdownEnum?.map(sanitizeMarkdown));
+    : (plainEnum?.map(escapeMarkdown) ?? markdownEnum?.map((text) => markdown.sanitize(text)));
   const bound = (name: "minimum" | "maximum") => {
     const value = raw[name];
     if (value === undefined) return undefined;
@@ -241,20 +166,25 @@ function propertyOf(
   where: string,
   warnings: string[],
   options: ParseConfigurationOptions,
+  markdown: MarkdownBudget,
 ): ConfigurationPropertySchema | undefined {
   if (!isRecord(raw)) {
     warnings.push(`${where} must be an object`);
     return undefined;
   }
   const trusted = options.builtIn === true;
-  const schema: Record<string, unknown> = { ...valueSchemaOf(raw, where, warnings, trusted) };
+  const schema: Record<string, unknown> = {
+    ...valueSchemaOf(raw, where, warnings, trusted, markdown),
+  };
   if (raw.items !== undefined) {
     if (schema.type !== "array") {
       warnings.push(`${where}.items is taken for array settings only; ignoring it`);
     } else if (!isRecord(raw.items)) {
       warnings.push(`${where}.items must be an object`);
     } else {
-      schema.items = Object.freeze(valueSchemaOf(raw.items, `${where}.items`, warnings, trusted));
+      schema.items = Object.freeze(
+        valueSchemaOf(raw.items, `${where}.items`, warnings, trusted, markdown),
+      );
     }
   }
   if (raw.scope !== undefined) {
@@ -309,6 +239,7 @@ export function parseConfigurationContributions(
   const warnings: string[] = [];
   const nodes: ConfigurationNode[] = [];
   const seen = new Set<string>();
+  const markdown = new MarkdownBudget();
   const rawConfiguration = contributes.configuration;
   if (rawConfiguration !== undefined) {
     const entries = Array.isArray(rawConfiguration) ? rawConfiguration : [rawConfiguration];
@@ -344,7 +275,7 @@ export function parseConfigurationContributions(
           warnings.push(`${at}: duplicate setting`);
           continue;
         }
-        const property = propertyOf(raw, at, warnings, options);
+        const property = propertyOf(raw, at, warnings, options, markdown);
         if (!property) continue;
         seen.add(key);
         properties[key] = property;

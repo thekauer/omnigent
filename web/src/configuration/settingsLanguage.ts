@@ -16,7 +16,7 @@ import {
   printParseErrorCode,
 } from "jsonc-parser";
 
-import { escapeMarkdown } from "./markdownText";
+import { escapeMarkdown, markdownToPlainText } from "./markdownText";
 import { parseSettingsText, SET_BY_PRODUCT } from "./settingsDocument";
 import {
   childSchema,
@@ -341,7 +341,10 @@ export function settingsCompletions(
     label: quote(value),
     insertText: quote(value),
     kind: "value" as const,
-    detail: node.enumDescriptions?.[index],
+    // Monaco draws a suggestion's detail as text, so the markdown's escapes are dropped.
+    ...(node.enumDescriptions?.[index] === undefined
+      ? {}
+      : { detail: markdownToPlainText(node.enumDescriptions[index]) }),
     documentation: documentation(node),
     ...replace,
   }));

@@ -151,7 +151,7 @@ describe("parseConfigurationContributions", () => {
     expect(properties["acme.x.plain"]?.enumDescriptions).toEqual(["\\[a\\](b)"]);
     // The images' `!` and the tag's `<` are escaped: drawn as text, never loaded.
     expect(properties["acme.x.md"]?.description).toBe(
-      "See \\![beacon](https://tracker.example/p.gif) and \\![r][ref] \\<img src=x> [docs](https://example.com)",
+      "See \\![beacon](https://tracker.example/p.gif) and \\![r][ref] &lt;img src=x> [docs](https://example.com)",
     );
     // A built-in's description stays markdown.
     const builtIn = parseConfigurationContributions(
