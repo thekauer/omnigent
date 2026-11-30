@@ -1442,8 +1442,10 @@ Deviations and why:
   other extensions' entries follow them as command rows (a built-in entry's id is refused).
   The user hides an entry by its command id in the settings JSON's `workbench.view.hidden`, as
   a view (one model for both), and shows one the defaults hide with `!id`; an entry it doesn't
-  name takes `workbench.view.defaultHidden`. Right-clicking the navigation opens the browser's
-  own menu.
+  name takes `workbench.view.defaultHidden`. The menus' `workbench.menus.customizations`
+  (`sidebar/navigation`'s `hidden`) hides entries too: an entry either hides stays hidden, and
+  `!id` shows an entry over `workbench.view.defaultHidden` only. Right-clicking the navigation
+  opens the browser's own menu.
 - `workbench.view.defaultHidden` (layout plan L11, decision 11) is a list of view ids, navigation
   entry command ids or `*` patterns that start hidden: `omnigent.files.view` hides the Files tab,
   `omnigent.newSession` the New session row. The built-in `omnigent.workbench` extension
