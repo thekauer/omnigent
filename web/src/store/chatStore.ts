@@ -10164,11 +10164,12 @@ function patchConversationStatusInCache(
   // The sidebar's fetched row for an open session outside the loaded pages.
   // Writing an unchanged row would still mark it fresh and notify subscribers.
   const backfillKey = ["conversation-backfill", conversationId];
-  const backfillRow = queryClient.getQueryData<Conversation | null>(backfillKey);
-  if (backfillRow && backfillRow.status !== listStatus) {
+  eachQueryClient((client) => {
+    const backfillRow = client.getQueryData<Conversation | null>(backfillKey);
+    if (!backfillRow || backfillRow.status === listStatus) return;
     const patchedRow: Conversation = { ...backfillRow, status: listStatus };
-    eachQueryClient((client) => client.setQueryData<Conversation | null>(backfillKey, patchedRow));
-  }
+    client.setQueryData<Conversation | null>(backfillKey, patchedRow);
+  });
 }
 
 /**
@@ -10191,9 +10192,11 @@ function applyTerminalCreated(resource: Record<string, unknown>): void {
   const key = terminalsQueryKey(sessionId);
   // The user closed this shell before its create returned; its launch deletes it.
   if (isClosedDuringLaunch(info.id)) return;
-  const current = queryClient.getQueryData<TerminalInfo[]>(key) ?? [];
-  if (current.some((t) => t.id === info.id)) return;
-  eachQueryClient((client) => client.setQueryData<TerminalInfo[]>(key, [...current, info]));
+  eachQueryClient((client) => {
+    const current = client.getQueryData<TerminalInfo[]>(key) ?? [];
+    if (current.some((t) => t.id === info.id)) return;
+    client.setQueryData<TerminalInfo[]>(key, [...current, info]);
+  });
 }
 
 /**
@@ -10204,11 +10207,13 @@ function applyTerminalCreated(resource: Record<string, unknown>): void {
 function applyTerminalDeleted(sessionId: string, resourceId: string): void {
   if (queryClient === null) return;
   const key = terminalsQueryKey(sessionId);
-  const current = queryClient.getQueryData<TerminalInfo[]>(key);
-  if (current === undefined) return;
-  const next = current.filter((t) => t.id !== resourceId);
-  if (next.length === current.length) return;
-  eachQueryClient((client) => client.setQueryData<TerminalInfo[]>(key, next));
+  eachQueryClient((client) => {
+    const current = client.getQueryData<TerminalInfo[]>(key);
+    if (current === undefined) return;
+    const next = current.filter((t) => t.id !== resourceId);
+    if (next.length === current.length) return;
+    client.setQueryData<TerminalInfo[]>(key, next);
+  });
 }
 
 /**
@@ -10230,11 +10235,6 @@ function applyChildSessionUpdated(
 ): void {
   if (queryClient === null) return;
   const key = childSessionsQueryKey(parentId);
-  // Initialize a cold cache rather than skipping: snapshot-on-connect
-  // sends full child rows over the stream, so seeding here lets child
-  // status/preview update live even when no useChildSessions is mounted.
-  const current = queryClient.getQueryData<ChildSessionInfo[]>(key) ?? [];
-
   // Build a patch from only the fields PRESENT in the payload (undefined
   // = "not in this delta, leave as-is"); explicit null is a real value.
   const patch: Partial<ChildSessionInfo> = {};
@@ -10271,31 +10271,36 @@ function applyChildSessionUpdated(
     patch.pending_elicitations_count =
       typeof child.pending_elicitations_count === "number" ? child.pending_elicitations_count : 0;
 
-  const idx = current.findIndex((c) => c.id === childId);
-  if (idx === -1) {
-    // Insert: absent fields default (null / not-busy) until a fuller
-    // update (snapshot/refetch) fills them in.
-    const inserted: ChildSessionInfo = {
-      id: childId,
-      title: patch.title ?? null,
-      task_summary: patch.task_summary ?? null,
-      tool: patch.tool ?? null,
-      session_name: patch.session_name ?? null,
-      labels: patch.labels ?? {},
-      current_task_status: patch.current_task_status ?? null,
-      last_task_error: patch.last_task_error ?? null,
-      busy: patch.busy ?? false,
-      last_message_preview: patch.last_message_preview ?? null,
-      pending_elicitations_count: patch.pending_elicitations_count ?? 0,
-    };
-    eachQueryClient((client) =>
-      client.setQueryData<ChildSessionInfo[]>(key, [inserted, ...current]),
-    );
-    return;
-  }
-  const next = [...current];
-  next[idx] = { ...current[idx], ...patch };
-  eachQueryClient((client) => client.setQueryData<ChildSessionInfo[]>(key, next));
+  // Insert: absent fields default (null / not-busy) until a fuller
+  // update (snapshot/refetch) fills them in.
+  const inserted: ChildSessionInfo = {
+    id: childId,
+    title: patch.title ?? null,
+    task_summary: patch.task_summary ?? null,
+    tool: patch.tool ?? null,
+    session_name: patch.session_name ?? null,
+    labels: patch.labels ?? {},
+    current_task_status: patch.current_task_status ?? null,
+    last_task_error: patch.last_task_error ?? null,
+    busy: patch.busy ?? false,
+    last_message_preview: patch.last_message_preview ?? null,
+    pending_elicitations_count: patch.pending_elicitations_count ?? 0,
+  };
+  // Each client reads and writes its own cache: an embed's list is never replaced by the standalone's.
+  eachQueryClient((client) => {
+    // Initialize a cold cache rather than skipping: snapshot-on-connect
+    // sends full child rows over the stream, so seeding here lets child
+    // status/preview update live even when no useChildSessions is mounted.
+    const current = client.getQueryData<ChildSessionInfo[]>(key) ?? [];
+    const idx = current.findIndex((c) => c.id === childId);
+    if (idx === -1) {
+      client.setQueryData<ChildSessionInfo[]>(key, [inserted, ...current]);
+      return;
+    }
+    const next = [...current];
+    next[idx] = { ...current[idx], ...patch };
+    client.setQueryData<ChildSessionInfo[]>(key, next);
+  });
 }
 
 /**
