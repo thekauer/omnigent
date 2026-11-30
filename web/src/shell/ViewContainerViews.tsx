@@ -1,17 +1,10 @@
 // A side bar's view container, drawn (layout plan L3): its views stacked in order, each whose
-// `when` holds and that the user didn't hide. A built-in view's body is its host component
+// `when` holds and that the user didn't hide (`workbench.view.hidden`). A built-in view's body is its host component
 // (`builtInView`), drawn as is; a contributed tree view is a pane whose header collapses it, as
 // VS Code stacks views. A built-in container drawn before the extension host registered its
 // views draws them from its manifest.
 
-import {
-  type CSSProperties,
-  type ReactElement,
-  useCallback,
-  type MouseEvent,
-  useMemo,
-  useSyncExternalStore,
-} from "react";
+import { type CSSProperties, useCallback, useMemo, useSyncExternalStore } from "react";
 import { useWorkbenchScope } from "@/workbench/workbenchScope";
 import {
   type DefaultHiddenViews,
@@ -19,23 +12,14 @@ import {
   useDefaultHiddenViews,
 } from "@/workbench/defaultHiddenViews";
 import { allBuiltInContainerViews } from "@/builtinExtensions/builtInContainers";
-import {
-  ContextMenu,
-  ContextMenuCheckboxItem,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuLabel,
-  ContextMenuSeparator,
-  ContextMenuTrigger,
-} from "@/components/ui/context-menu";
+import { useConfigurationValue } from "@/configuration/useConfiguration";
+import { VIEW_HIDDEN_SETTING, VIEW_LOCATIONS_SETTING } from "@/workbench/layoutSettings";
 import {
   isContainerHiddenByProduct,
-  isViewRemovedByProduct,
   type ProductLayoutPolicy,
   useProductLayout,
 } from "@/workbench/productLayout";
 import {
-  canMoveView,
   generatedContainers,
   readViewLocations,
   useViewLocations,
@@ -54,13 +38,12 @@ import {
   isViewCollapsed,
   isViewHidden,
   readViewsLayout,
-  updateViewLayout,
+  setViewCollapsed,
   useViewsLayout,
   type ViewsLayout,
 } from "@/workbench/viewsLayout";
 import { builtInViewComponent } from "./builtInViews";
 import { ExtensionRailView } from "./extensionViews/ExtensionRailView";
-import { setViewHidden, viewDragProps, ViewMoveMenuItems } from "./viewMoves";
 import {
   type RailView,
   type RailViewContribution,
@@ -88,9 +71,9 @@ function withManifestViews(
 /**
  * The views of `containerId` drawn now, in order: the registered ones (a built-in container's
  * from its manifest until they are) that are there, moved there included, the container's own
- * extension's first, each whose `when` holds and that isn't hidden. The defaults (`defaults`) hide
- * views too, but never a container's last shown view: where they would hide them all, they don't
- * apply to that container.
+ * extension's first, each whose `when` holds and that isn't hidden. The defaults (`defaults`) and
+ * the user's hidden views never hide a container's last view: where the defaults would hide them
+ * all, they don't apply to that container, and where the user's would, its first view shows.
  */
 export function containerViews(
   registered: readonly RailViewContribution[],
@@ -115,7 +98,13 @@ export function containerViews(
   );
   const drawn = candidates.filter((view) => !isViewHidden(view, layout, policy, defaults));
   if (drawn.length > 0) return drawn;
-  return candidates.filter((view) => !isViewHidden(view, layout, policy, NO_DEFAULT_HIDDEN));
+  const userShown = candidates.filter(
+    (view) => !isViewHidden(view, layout, policy, NO_DEFAULT_HIDDEN),
+  );
+  if (userShown.length > 0) return userShown;
+  // A view the product removed stays removed; the user's own list can't empty a container.
+  const unremoved = candidates.filter((view) => !isViewHidden(view, {}, policy, NO_DEFAULT_HIDDEN));
+  return unremoved.slice(0, 1);
 }
 
 /** The views of `containerId` drawn now, in order. */
@@ -206,6 +195,9 @@ export function useSideBarContainerList(
 ): readonly ViewContainerDescriptor[] {
   const { state: store, productLayout: policy } = useWorkbenchScope();
   const defaults = useDefaultHiddenViews();
+  // Re-rendered when the user's hidden views or locations change in the settings JSON.
+  useConfigurationValue(VIEW_HIDDEN_SETTING);
+  useConfigurationValue(VIEW_LOCATIONS_SETTING);
   const read = () =>
     JSON.stringify(
       sideBarContainersOf(
@@ -256,7 +248,7 @@ export function ViewContainerViews({
 }) {
   const views = useContainerViews(containerId, registry, containers);
   const layout = useViewsLayout();
-  const { state: store, productLayout: policy } = useWorkbenchScope();
+  const { state: store } = useWorkbenchScope();
   const { settled } = useRailViews(registry, null);
   return views.map((view) => {
     const BuiltInView = builtInViewComponent(view.builtInView);
@@ -282,124 +274,11 @@ export function ViewContainerViews({
             visible={!collapsed}
             collapse={{
               collapsed,
-              onToggle: () => updateViewLayout(view.id, { collapsed: !collapsed }, store, policy),
-              wrapTitle: (title) => (
-                <PaneHeaderMenu view={view} title={title} canHide={views.length > 1} />
-              ),
+              onToggle: () => setViewCollapsed(view.id, !collapsed, store),
             }}
           />
         </RenderErrorBoundary>
       </div>
     );
   });
-}
-
-/** A stacked view's header: drag it to another container, right-click to hide or move it. */
-function PaneHeaderMenu({
-  view,
-  title,
-  canHide,
-}: {
-  view: RailViewContribution;
-  title: ReactElement;
-  canHide: boolean;
-}) {
-  const { productLayout: policy } = useWorkbenchScope();
-  return (
-    <ContextMenu>
-      <ContextMenuTrigger
-        asChild
-        disabled={!canMoveView(view, policy)}
-        onContextMenuCapture={keepLinkMenus}
-        {...viewDragProps(view, policy)}
-      >
-        {title}
-      </ContextMenuTrigger>
-      <ContextMenuContent data-testid="view-pane-menu">
-        <ViewMoveMenuItems view={view} canHide={canHide} />
-      </ContextMenuContent>
-    </ContextMenu>
-  );
-}
-
-const NO_VIEWS_LAYOUT: ViewsLayout = Object.freeze({});
-
-/**
- * A link keeps the browser's own menu (open in a new tab, copy the link): stopped before the
- * menu's trigger sees the event, which leaves its default alone.
- */
-function keepLinkMenus(event: MouseEvent<HTMLElement>): void {
-  if ((event.target as Element).closest?.("a[href]")) event.stopPropagation();
-}
-
-/**
- * The side bar's header row as its container's title (layout plan L6): its right-click menu
- * lists the container's views, hidden ones too, to hide and show them, and moves one. A link
- * keeps the browser's own menu.
- */
-export function ContainerViewsMenu({
-  containerId,
-  children,
-  registry = railViews,
-}: {
-  containerId: string;
-  children: ReactElement;
-  registry?: RailViewRegistry;
-}) {
-  const { views: registered } = useRailViews(registry, null);
-  const layout = useViewsLayout();
-  const locations = useViewLocations();
-  const owner = useViewContainers().containers.find(
-    (container) => container.id === containerId,
-  )?.extensionId;
-  // A view the product removed isn't offered to show again.
-  const scope = useWorkbenchScope();
-  const { productLayout: policy, moveViewPicker } = scope;
-  const defaults = useDefaultHiddenViews();
-  // Every view the container has, default-hidden ones too, so the menu can show them again.
-  const listed = containerViews(
-    registered,
-    containerId,
-    owner,
-    NO_VIEWS_LAYOUT,
-    locations,
-    policy,
-    NO_DEFAULT_HIDDEN,
-  ).filter((view) => canMoveView(view, policy) && !isViewRemovedByProduct(view, policy));
-  const drawn = new Set(
-    containerViews(registered, containerId, owner, layout, locations, policy, defaults).map(
-      (view) => view.id,
-    ),
-  );
-  const shown = listed.filter((view) => drawn.has(view.id)).length;
-  return (
-    <ContextMenu>
-      <ContextMenuTrigger
-        asChild
-        disabled={listed.length === 0}
-        onContextMenuCapture={keepLinkMenus}
-      >
-        {children}
-      </ContextMenuTrigger>
-      <ContextMenuContent data-testid="view-container-menu">
-        <ContextMenuLabel>Views</ContextMenuLabel>
-        {listed.map((view) => {
-          const checked = drawn.has(view.id);
-          return (
-            <ContextMenuCheckboxItem
-              key={view.id}
-              checked={checked}
-              // The last view shown stays: a container with none leaves the side bar.
-              disabled={checked && shown === 1}
-              onCheckedChange={(next) => setViewHidden(view.id, !next, scope)}
-            >
-              {view.name}
-            </ContextMenuCheckboxItem>
-          );
-        })}
-        <ContextMenuSeparator />
-        <ContextMenuItem onSelect={() => moveViewPicker.open()}>Move View…</ContextMenuItem>
-      </ContextMenuContent>
-    </ContextMenu>
-  );
 }

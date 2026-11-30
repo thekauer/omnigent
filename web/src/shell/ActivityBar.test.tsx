@@ -4,7 +4,12 @@ import { CommandRegistry } from "@/vscodeExtensions/commands";
 import { ContextKeyService } from "@/vscodeExtensions/contextKeys";
 import { parseContributions } from "@/vscodeExtensions/contributions";
 import { testViewsService } from "@/vscodeExtensions/testServices";
+import { configurationService } from "@/configuration/configurationService";
 import { LAYOUT_SLOTS, layoutState } from "@/workbench/layoutState";
+import {
+  ACTIVITY_BAR_HIDDEN_SETTING,
+  ACTIVITY_BAR_ORDER_SETTING,
+} from "@/workbench/layoutSettings";
 import { layoutService, Parts } from "@/workbench/layoutService";
 import { CONVERSATIONS_CONTAINER, viewContainers } from "@/workbench/viewContainers";
 import { ActivityBar } from "./ActivityBar";
@@ -131,39 +136,33 @@ describe("ActivityBar", () => {
     registerBuiltInViewBadge("inboxList", () => undefined);
   });
 
-  it("reorders by drag and drop and hides an item from its menu, in the layout state", () => {
+  it("orders and hides its items from the settings JSON, with no drag or menu of its own", () => {
     render(<ActivityBar location="top" />);
-    fireEvent.dragStart(tab("Tools"), { dataTransfer: { setData: () => {}, effectAllowed: "" } });
-    fireEvent.dragOver(tab("Sessions"));
-    fireEvent.drop(tab("Sessions"));
+    expect(tab("Tools").getAttribute("draggable")).toBeNull();
+    fireEvent.contextMenu(tab("Inbox"));
+    expect(screen.queryByRole("menu")).toBeNull();
+    act(() => {
+      configurationService.update(ACTIVITY_BAR_ORDER_SETTING, ["acme.tools"]);
+      configurationService.update(ACTIVITY_BAR_HIDDEN_SETTING, ["omnigent.inbox"]);
+    });
     expect(screen.getAllByRole("tab").map((item) => item.getAttribute("aria-label"))).toEqual([
       "Tools",
       "Sessions",
-      "Inbox",
     ]);
-    fireEvent.contextMenu(tab("Inbox"));
-    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "Inbox" }));
-    expect(screen.queryByRole("tab", { name: /^Inbox/ })).toBeNull();
-    expect(layoutState.get(LAYOUT_SLOTS.activityBar)).toEqual({
-      order: ["acme.tools", CONVERSATIONS_CONTAINER, "omnigent.inbox"],
-      hidden: ["omnigent.inbox"],
-    });
-    act(() => layoutState.reset());
+    // Nothing is kept in the layout state.
+    expect(layoutState.get(LAYOUT_SLOTS.activityBar)).toBeUndefined();
+    act(() => configurationService.update(ACTIVITY_BAR_HIDDEN_SETTING, undefined));
     expect(screen.getAllByRole("tab")).toHaveLength(3);
   });
 
-  it("keeps a hidden item's place on a move, and hiding the shown container shows another", () => {
+  it("shows the first item left when the settings JSON hides the container on screen", () => {
     render(<ActivityBar location="top" />);
     fireEvent.click(tab("Inbox"));
-    fireEvent.contextMenu(tab("Inbox"));
-    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "Inbox" }));
-    // The Inbox was on screen: the side bar shows the first item left.
+    expect(layoutService.getActiveViewContainer()).toBe("omnigent.inbox");
+    act(() => configurationService.update(ACTIVITY_BAR_HIDDEN_SETTING, ["omnigent.inbox"]));
     expect(layoutService.getActiveViewContainer()).toBe(CONVERSATIONS_CONTAINER);
-    fireEvent.dragStart(tab("Tools"), { dataTransfer: { setData: () => {}, effectAllowed: "" } });
-    fireEvent.drop(tab("Sessions"));
-    expect(layoutState.get(LAYOUT_SLOTS.activityBar)).toEqual({
-      order: ["acme.tools", CONVERSATIONS_CONTAINER, "omnigent.inbox"],
-      hidden: ["omnigent.inbox"],
-    });
+    // A container hidden before stays reachable by its command: the bar doesn't switch away.
+    act(() => layoutService.openViewContainer("omnigent.inbox"));
+    expect(layoutService.getActiveViewContainer()).toBe("omnigent.inbox");
   });
 });

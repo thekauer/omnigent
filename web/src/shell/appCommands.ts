@@ -7,7 +7,6 @@ import {
   InboxIcon,
   LayoutTemplateIcon,
   type LucideIcon,
-  MoveIcon,
   PanelLeftIcon,
   PanelRightIcon,
   SettingsIcon,
@@ -26,16 +25,14 @@ import { useSettingsRoute } from "@/shell/settingsNav";
 import { settingsSearchCommand } from "@/shell/settingsSearch/settingsSearchCommand";
 import { toggleActivityBarVisibility } from "@/workbench/activityBar";
 import {
-  MOVE_VIEW_COMMAND,
   RESET_LAYOUT_COMMAND,
   RESET_VIEW_LOCATIONS_COMMAND,
   resetLayout,
+  resetViewLocations,
   TOGGLE_ACTIVITY_BAR_COMMAND,
 } from "@/workbench/layoutCommands";
 import { layoutService } from "@/workbench/layoutService";
 import { layoutState } from "@/workbench/layoutState";
-import { activeWorkbenchScope } from "@/workbench/workbenchScope";
-import { resetViewLocations } from "@/workbench/viewLocations";
 
 export interface ActionCommand {
   id: string;
@@ -134,13 +131,6 @@ export function useAppCommands({
         icon: PanelLeftIcon,
         keywords: ["activity bar", "icons", "rail", TOGGLE_ACTIVITY_BAR_COMMAND],
         run: () => toggleActivityBarVisibility(),
-      },
-      {
-        id: MOVE_VIEW_COMMAND,
-        label: "View: Move View…",
-        icon: MoveIcon,
-        keywords: ["move", "view", "side bar", "secondary side bar", MOVE_VIEW_COMMAND],
-        run: () => activeWorkbenchScope().moveViewPicker.open(),
       },
       {
         id: RESET_VIEW_LOCATIONS_COMMAND,

@@ -8,12 +8,11 @@ import { CommandRegistry } from "@/vscodeExtensions/commands";
 import { ContextKeyService } from "@/vscodeExtensions/contextKeys";
 import {
   ACTIVITY_BAR_LOCATION_SETTING,
-  moveActivityBarItem,
   orderActivityBarItems,
   readActivityBarItems,
-  setActivityBarItemHidden,
   toggleActivityBarVisibility,
 } from "./activityBar";
+import { ACTIVITY_BAR_HIDDEN_SETTING, ACTIVITY_BAR_ORDER_SETTING } from "./layoutSettings";
 import {
   FOCUS_ACTIVITY_BAR_COMMAND,
   registerLayoutCommands,
@@ -45,25 +44,33 @@ function configuration() {
 }
 
 describe("the activity bar's items", () => {
-  it("orders by the user's order, others after in their own, and moves and hides them", () => {
+  it("orders by the settings JSON's order, others after in their own, and hides its items", () => {
+    const service = configuration();
     const items = ["a", "b", "c", "d"].map((id) => ({ id }));
     expect(
-      orderActivityBarItems(items, readActivityBarItems(store)).map((item) => item.id),
+      orderActivityBarItems(items, readActivityBarItems(store, service)).map((item) => item.id),
     ).toEqual(["a", "b", "c", "d"]);
-    moveActivityBarItem(["a", "b", "c", "d"], "d", "b", store);
-    expect(readActivityBarItems(store).order).toEqual(["a", "d", "b", "c"]);
-    moveActivityBarItem(["a", "d", "b", "c"], "a", undefined, store);
+    service.update(ACTIVITY_BAR_ORDER_SETTING, ["d", "b", "c", "a"]);
     expect(
-      orderActivityBarItems([...items, { id: "e" }], readActivityBarItems(store)).map(
+      orderActivityBarItems([...items, { id: "e" }], readActivityBarItems(store, service)).map(
         (item) => item.id,
       ),
     ).toEqual(["d", "b", "c", "a", "e"]);
-    setActivityBarItemHidden("b", true, store);
-    setActivityBarItemHidden("c", true, store);
-    setActivityBarItemHidden("b", false, store);
-    expect(readActivityBarItems(store).hidden).toEqual(["c"]);
+    service.update(ACTIVITY_BAR_HIDDEN_SETTING, ["c", "c"]);
+    expect(readActivityBarItems(store, service).hidden).toEqual(["c"]);
+    // A value of the wrong type doesn't apply.
+    expect(() => service.update(ACTIVITY_BAR_ORDER_SETTING, "d")).toThrow();
+    expect(readActivityBarItems(store, service).order).toEqual(["d", "b", "c", "a"]);
+  });
+
+  it("reads the layout state's old items until they are migrated, the setting's first", () => {
+    const service = configuration();
     store.set(LAYOUT_SLOTS.activityBar, { order: [1, "x", "x"], hidden: "nope" });
-    expect(readActivityBarItems(store)).toEqual({ order: ["x"], hidden: [] });
+    expect(readActivityBarItems(store, service)).toEqual({ order: ["x"], hidden: [] });
+    store.set(LAYOUT_SLOTS.activityBar, { order: ["x"], hidden: ["y"] });
+    service.update(ACTIVITY_BAR_ORDER_SETTING, ["z"]);
+    service.update(ACTIVITY_BAR_HIDDEN_SETTING, ["w"]);
+    expect(readActivityBarItems(store, service)).toEqual({ order: ["z"], hidden: ["w", "y"] });
   });
 
   it("is hidden by default, and the toggle moves it between hidden and default", () => {
@@ -169,7 +176,7 @@ describe("the activity bar's commands and context keys", () => {
     expect(service.getValue(ACTIVITY_BAR_LOCATION_SETTING)).toBe("default");
     await run(FOCUS_ACTIVITY_BAR_COMMAND);
     expect(focus).toHaveBeenCalled();
-    setActivityBarItemHidden("omnigent.canvas", true, store);
+    service.update(ACTIVITY_BAR_HIDDEN_SETTING, ["omnigent.canvas"]);
     sideBar.visible = false;
     layout.partChanged(Parts.SIDEBAR_PART);
     // A desktop window: the side bar opens again (a phone's drawer stays as it is).
@@ -177,10 +184,10 @@ describe("the activity bar's commands and context keys", () => {
       (query) => ({ matches: query.includes("min-width"), media: query }) as MediaQueryList,
     );
     await run(RESET_LAYOUT_COMMAND);
-    expect(store.get(LAYOUT_SLOTS.activityBar)).toBeUndefined();
     expect(layout.getActiveViewContainer()).toBe(CONVERSATIONS_CONTAINER);
     expect(sideBar.visible).toBe(true);
-    // Settings stay.
+    // Settings stay: the activity bar's hidden items are the user's.
     expect(service.getValue(ACTIVITY_BAR_LOCATION_SETTING)).toBe("default");
+    expect(service.getValue(ACTIVITY_BAR_HIDDEN_SETTING)).toEqual(["omnigent.canvas"]);
   });
 });

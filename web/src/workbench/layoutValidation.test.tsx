@@ -1,12 +1,11 @@
 // The L6-L8 validation's adversarial cases, each asserting the fixed behaviour.
-import { act, cleanup, render, renderHook } from "@testing-library/react";
+import { cleanup, render, renderHook } from "@testing-library/react";
 import remarkParse from "remark-parse";
 import { unified } from "unified";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 interface ToastOptions {
-  readonly toasterId?: string;
-  readonly action: { readonly onClick: () => void };
+  readonly action?: { readonly onClick: () => void };
 }
 const toastCalls: { message: unknown; options: ToastOptions }[] = [];
 vi.mock("sonner", async (orig) => {
@@ -31,12 +30,15 @@ import { MAX_THIRD_PARTY_INLINE_ITEMS, ViewsService } from "@/vscodeExtensions/v
 import { sanitizeMarkdown } from "@/configuration/configurationContributions";
 import { LayoutService } from "@/workbench/layoutService";
 import { LAYOUT_SLOTS, layoutState } from "@/workbench/layoutState";
-import { focusedViewId, resetLayout } from "@/workbench/layoutCommands";
+import { resetLayout } from "@/workbench/layoutCommands";
 import { productLayout } from "@/workbench/productLayout";
 import { ViewContainerRegistry, viewContainers } from "@/workbench/viewContainers";
-import { generatedContainerId, moveView, viewContainerFor } from "@/workbench/viewLocations";
-// The window's stores: what a window-level move takes.
-const windowOptions = { store: layoutState, policy: productLayout };
+import { generatedContainerId, viewContainerFor } from "@/workbench/viewLocations";
+import { configurationService } from "@/configuration/configurationService";
+import { VIEW_HIDDEN_SETTING, VIEW_LOCATIONS_SETTING } from "@/workbench/layoutSettings";
+/** The user's `workbench.views.locations`, as typed into the settings JSON. */
+const put = (locations: Record<string, string>) =>
+  configurationService.update(VIEW_LOCATIONS_SETTING, locations);
 import {
   activateWorkbenchScope,
   createWorkbenchScope,
@@ -55,7 +57,6 @@ import {
 } from "@/workbench/titleBar";
 import { RailViewRegistry, viewsOfContainer } from "@/shell/railViews";
 import { useSideBarContainers, ViewContainerViews } from "@/shell/ViewContainerViews";
-import { useViewDropTarget } from "@/shell/viewMoves";
 
 const removals: (() => void)[] = [];
 beforeEach(() => {
@@ -102,18 +103,17 @@ const paneIds = (c: HTMLElement) =>
   [...c.querySelectorAll("[data-view]")].map((p) => p.getAttribute("data-view"));
 
 describe("hiddenContainers holds for the container's views wherever they go", () => {
-  it("a view of a product-hidden container can't move, and isn't drawn where a move put it", () => {
+  it("a view of a product-hidden container isn't drawn where the settings JSON puts it", () => {
     const { registry } = setup();
-    const view = registry.get("acme.tools.list")!;
-    expect(moveView(view, "acme.other", windowOptions)).toBe(true);
+    put({ "acme.tools.list": "acme.other" });
     productLayout.set({ hiddenContainers: ["acme.tools"] });
     const other = render(<ViewContainerViews containerId="acme.other" registry={registry} />);
     expect(paneIds(other.container)).toEqual([]);
-    expect(moveView(view, generatedContainerId(view.id), windowOptions)).toBe(false);
   });
-  it("a forged layout state makes no generated side bar entry for it", () => {
+  it("a generated location (settings JSON or an old slot) makes no side bar entry for it", () => {
     const { registry } = setup();
     productLayout.set({ hiddenContainers: ["acme.tools"] });
+    put({ "acme.tools.list": generatedContainerId("acme.tools.list") });
     layoutState.set(LAYOUT_SLOTS.viewLocations, {
       "acme.tools.list": generatedContainerId("acme.tools.list"),
     });
@@ -121,11 +121,10 @@ describe("hiddenContainers holds for the container's views wherever they go", ()
     const ids = result.current.map(({ container }) => container.id);
     expect(ids).not.toContain(generatedContainerId("acme.tools.list"));
   });
-  it("a view can't move into a container the product removed", () => {
+  it("a view isn't put in a container the product removed", () => {
     const { registry } = setup();
     productLayout.set({ hiddenContainers: ["acme.other"] });
-    expect(moveView(registry.get("acme.tools.list")!, "acme.other", windowOptions)).toBe(false);
-    layoutState.set(LAYOUT_SLOTS.viewLocations, { "acme.tools.list": "acme.other" });
+    put({ "acme.tools.list": "acme.other" });
     expect(
       viewContainerFor(
         registry.get("acme.tools.list")!,
@@ -155,39 +154,13 @@ describe("hiddenContainers holds for the container's views wherever they go", ()
     productLayout.set(null);
     expect(ids()).toEqual(["acme.tools.list"]);
   });
-  it("hiddenViews still wins over a forged views layout", () => {
+  it("hiddenViews still wins over the user's show and a forged views layout", () => {
     const { registry } = setup();
     productLayout.set({ hiddenViews: ["acme.*"] });
+    configurationService.update(VIEW_HIDDEN_SETTING, ["!acme.tools.list"]);
     layoutState.set(LAYOUT_SLOTS.views, { "acme.tools.list": { hidden: false } });
     const own = render(<ViewContainerViews containerId="acme.tools" registry={registry} />);
     expect(paneIds(own.container)).toEqual([]);
-  });
-});
-
-describe("drag from outside", () => {
-  it("refuses a foreign drag claiming a view id", () => {
-    setup();
-    let props!: ReturnType<typeof useViewDropTarget>;
-    function T() {
-      props = useViewDropTarget(() => "acme.other");
-      return null;
-    }
-    render(<T />);
-    const dt = {
-      types: ["application/vnd.omnigent.view"],
-      getData: () => "acme.tools.list",
-      dropEffect: "none",
-    };
-    let prevented = false;
-    act(() =>
-      props.onDrop({
-        dataTransfer: dt,
-        preventDefault: () => (prevented = true),
-        stopPropagation: () => {},
-      } as unknown as Parameters<typeof props.onDrop>[0]),
-    );
-    expect(prevented).toBe(false);
-    expect(layoutState.get(LAYOUT_SLOTS.viewLocations)).toBeUndefined();
   });
 });
 
@@ -230,20 +203,21 @@ describe("the markdown sanitizer against the re-attack", () => {
   });
 });
 
-describe("Reset Layout's undo across mounts", () => {
-  it("the undo restores the mount that was reset, whichever is active by then, in its own toaster", () => {
+describe("Reset Layout across mounts", () => {
+  it("resets the active mount's layout state only, offers no undo, and keeps the settings", () => {
     const a = createWorkbenchScope("/a");
     const b = createWorkbenchScope("/b");
     activateWorkbenchScope(a);
-    a.state.set(LAYOUT_SLOTS.activityBar, { hidden: ["x"] });
+    a.state.set(LAYOUT_SLOTS.activeViewContainer, "acme.tools");
+    b.state.set(LAYOUT_SLOTS.activeViewContainer, "acme.other");
+    put({ "acme.tools.list": "acme.other" });
     resetLayout(new LayoutService(layoutState), layoutState);
-    expect(a.state.get(LAYOUT_SLOTS.activityBar)).toBeUndefined();
-    const call = toastCalls.find((c) => c.message === "Layout reset")!;
-    expect(call.options.toasterId).toBe(a.toasterId);
-    activateWorkbenchScope(b);
-    call.options.action.onClick();
-    expect(a.state.get(LAYOUT_SLOTS.activityBar)).toEqual({ hidden: ["x"] });
-    expect(b.state.get(LAYOUT_SLOTS.activityBar)).toBeUndefined();
+    expect(a.state.get(LAYOUT_SLOTS.activeViewContainer)).toBeUndefined();
+    expect(b.state.get(LAYOUT_SLOTS.activeViewContainer)).toBe("acme.other");
+    expect(toastCalls).toEqual([]);
+    expect(configurationService.getValue(VIEW_LOCATIONS_SETTING)).toEqual({
+      "acme.tools.list": "acme.other",
+    });
     releaseWorkbenchScope(a);
     releaseWorkbenchScope(b);
   });
@@ -476,17 +450,5 @@ describe("L8 product config", () => {
     expect(nav).not.toHaveBeenCalled();
     restore();
     reg.dispose();
-  });
-});
-
-describe("Move Focused View", () => {
-  it("finds a built-in view by its drawn element", () => {
-    const { container } = render(
-      <div data-view="omnigent.conversations.list">
-        <button type="button">row</button>
-      </div>,
-    );
-    container.querySelector("button")!.focus();
-    expect(focusedViewId()).toBe("omnigent.conversations.list");
   });
 });

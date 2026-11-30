@@ -15,12 +15,7 @@ import {
 import { filterSessionScope } from "@/lib/sessionVisibility";
 import { CONVERSATIONS_CONTAINER } from "@/workbench/viewContainers";
 import { type BuiltInViewProps, registerBuiltInView } from "./builtInViews";
-import {
-  ContainerViewsMenu,
-  useSideBarContainerList,
-  ViewContainerViews,
-} from "./ViewContainerViews";
-import { useViewDropTarget } from "./viewMoves";
+import { useSideBarContainerList, ViewContainerViews } from "./ViewContainerViews";
 import { setNavigationHandler } from "@/workbench/navigationCommands";
 import {
   isViewHiddenByProduct,
@@ -39,7 +34,6 @@ import {
   builtInNavigationEntries,
   type NavigationEntry,
   NavigationEntries,
-  setNavigationEntryHidden,
   useContributedNavigation,
   useNavigationEntryHidden,
 } from "@/workbench/sidebarNavigation";
@@ -90,7 +84,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { createPortal, flushSync } from "react-dom";
+import { createPortal } from "react-dom";
 import {
   ArchiveIcon,
   BellIcon,
@@ -196,7 +190,6 @@ import {
 } from "@/components/ui/dialog";
 import {
   ContextMenu,
-  ContextMenuCheckboxItem,
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuSeparator,
@@ -1152,14 +1145,6 @@ function SidebarImpl({
     () => setNavigationHandler(NavigationEntries.canvas, (go) => go(canvasPath)),
     [canvasPath],
   );
-  // A view dragged onto the side bar moves into the container it shows.
-  const activeContainerId = activeContainer.id;
-  const viewDrop = useViewDropTarget(
-    useCallback(
-      () => (inSettings ? undefined : activeContainerId),
-      [inSettings, activeContainerId],
-    ),
-  );
   // A wide phone (unfolded foldable, landscape) docks the open sidebar beside
   // the chat instead of over it.
   const sideBySide = useIsSideBySideSidebarViewport();
@@ -1436,7 +1421,6 @@ function SidebarImpl({
       )}
       <aside
         data-part={partHook(Parts.SIDEBAR_PART)}
-        {...viewDrop}
         id={SIDEBAR_ELEMENT_ID}
         ref={sidebarInertRef}
         aria-label={
@@ -1584,69 +1568,67 @@ function SidebarImpl({
           [data-electron-mac] rules in index.css). Browsers and other platforms
           keep the standard single row. */}
             {/* Mobile Search shares the floating chat controls' 16px edge inset. */}
-            <ContainerViewsMenu containerId={activeContainer.id}>
-              <div className="sidebar-header-row flex shrink-0 items-center justify-between p-4 shadow-[inset_0_-1px_0_var(--ui-sidebar-header-rule)] md:h-(--ui-header-height) md:py-0 md:pr-3">
-                {/* Brand mark doubles as the "home" affordance: clicking it
+            <div className="sidebar-header-row flex shrink-0 items-center justify-between p-4 shadow-[inset_0_-1px_0_var(--ui-sidebar-header-rule)] md:h-(--ui-header-height) md:py-0 md:pr-3">
+              {/* Brand mark doubles as the "home" affordance: clicking it
             returns to `/`, the new-session composer. Without this there
             is no way back to the landing composer once you're inside a
             session. Reuses onNavClick so a plain primary click closes
             the sidebar on mobile (where it's a full-screen overlay) but
             modifier/middle clicks still open `/` in a new tab. */}
-                {activityBarPlacement === "top" ? (
-                  <ActivityBar location="top" />
-                ) : activeContainer.id === CONVERSATIONS_CONTAINER ? (
-                  <Link
-                    to="/"
-                    onClick={onNavClick}
-                    data-testid="sidebar-brand"
-                    componentId="sidebar.home"
-                    className="sidebar-brand rounded-none transition-opacity duration-200 ease-[var(--ease-otto)] hover:opacity-70"
-                  >
-                    {branding.app_name ? (
-                      <span className="font-(family-name:--ui-app-name-font) text-(length:--ui-app-name-size) font-(weight:--ui-app-name-weight) tracking-(--ui-app-name-tracking)">
-                        {branding.app_name}
-                      </span>
-                    ) : (
-                      <img
-                        src={omnigentWordmark}
-                        alt="Omnigent"
-                        data-testid="sidebar-wordmark"
-                        className="h-[15px] w-auto shrink-0 translate-y-px max-md:h-[18px] dark:invert"
-                      />
-                    )}
-                  </Link>
-                ) : (
-                  <h2
-                    data-slot="view-container-title"
-                    className="ui-label min-w-0 truncate font-medium text-ui"
-                  >
-                    {activeContainer.title}
-                  </h2>
-                )}
-                {isMacElectronShell() && (
-                  <SidebarSearchButton
-                    onOpenSearch={onOpenSearch}
-                    className="hidden md:inline-flex"
-                    testId="electron-sidebar-search-button"
-                  />
-                )}
-                {/* The container's title actions (viewContainer/title), before the host's own. */}
-                <ViewContainerTitleActions containerId={activeContainer.id} className="ml-auto" />
-                {/* Hidden on the macOS shell, where Search sits by the wordmark and the
-            toggle and Back/Forward live in AppShell's title strip. */}
-                <SidebarHeaderActions
-                  expanded={!peek}
-                  // Side by side, the chat stays in view with no dismiss strip,
-                  // so the collapse toggle is the tap-to-close affordance.
-                  showMobileToggle={sideBySide}
-                  // onOpen is optional (the sidebar renders standalone in tests), so
-                  // fall back to a no-op rather than widening the child's contract.
-                  onToggle={peek ? () => onOpen?.() : onClose}
+              {activityBarPlacement === "top" ? (
+                <ActivityBar location="top" />
+              ) : activeContainer.id === CONVERSATIONS_CONTAINER ? (
+                <Link
+                  to="/"
+                  onClick={onNavClick}
+                  data-testid="sidebar-brand"
+                  componentId="sidebar.home"
+                  className="sidebar-brand rounded-none transition-opacity duration-200 ease-[var(--ease-otto)] hover:opacity-70"
+                >
+                  {branding.app_name ? (
+                    <span className="font-(family-name:--ui-app-name-font) text-(length:--ui-app-name-size) font-(weight:--ui-app-name-weight) tracking-(--ui-app-name-tracking)">
+                      {branding.app_name}
+                    </span>
+                  ) : (
+                    <img
+                      src={omnigentWordmark}
+                      alt="Omnigent"
+                      data-testid="sidebar-wordmark"
+                      className="h-[15px] w-auto shrink-0 translate-y-px max-md:h-[18px] dark:invert"
+                    />
+                  )}
+                </Link>
+              ) : (
+                <h2
+                  data-slot="view-container-title"
+                  className="ui-label min-w-0 truncate font-medium text-ui"
+                >
+                  {activeContainer.title}
+                </h2>
+              )}
+              {isMacElectronShell() && (
+                <SidebarSearchButton
                   onOpenSearch={onOpenSearch}
-                  showSettings={false}
+                  className="hidden md:inline-flex"
+                  testId="electron-sidebar-search-button"
                 />
-              </div>
-            </ContainerViewsMenu>
+              )}
+              {/* The container's title actions (viewContainer/title), before the host's own. */}
+              <ViewContainerTitleActions containerId={activeContainer.id} className="ml-auto" />
+              {/* Hidden on the macOS shell, where Search sits by the wordmark and the
+            toggle and Back/Forward live in AppShell's title strip. */}
+              <SidebarHeaderActions
+                expanded={!peek}
+                // Side by side, the chat stays in view with no dismiss strip,
+                // so the collapse toggle is the tap-to-close affordance.
+                showMobileToggle={sideBySide}
+                // onOpen is optional (the sidebar renders standalone in tests), so
+                // fall back to a no-op rather than widening the child's contract.
+                onToggle={peek ? () => onOpen?.() : onClose}
+                onOpenSearch={onOpenSearch}
+                showSettings={false}
+              />
+            </div>
 
             <SidebarViewsContext.Provider value={sidebarViews}>
               <ViewContainerViews containerId={activeContainer.id} />
@@ -1918,27 +1900,25 @@ function SidebarNavigationView({ view }: BuiltInViewProps) {
     ),
   };
   return (
-    <SidebarNavigationMenu>
-      <div
-        className={cn("flex flex-col gap-px px-2 pt-2 pb-0 max-md:pt-0", SIDEBAR_ROW_MOBILE_INSET)}
-        data-testid="sidebar-primary-nav"
-        data-view={view.id}
-      >
-        {entries.map((entry, index) => (
-          <Fragment key={entry.id}>
-            {/* Other extensions' rows sit apart from the host's, so none passes for one. */}
-            {!entry.builtIn && (index === 0 || entries[index - 1]!.builtIn) && (
-              <div
-                role="separator"
-                data-slot="navigation-extensions-separator"
-                className="mx-2 my-1 h-px shrink-0 bg-border"
-              />
-            )}
-            {entry.builtIn ? (rows[entry.id] ?? null) : <CommandNavigationRow entry={entry} />}
-          </Fragment>
-        ))}
-      </div>
-    </SidebarNavigationMenu>
+    <div
+      className={cn("flex flex-col gap-px px-2 pt-2 pb-0 max-md:pt-0", SIDEBAR_ROW_MOBILE_INSET)}
+      data-testid="sidebar-primary-nav"
+      data-view={view.id}
+    >
+      {entries.map((entry, index) => (
+        <Fragment key={entry.id}>
+          {/* Other extensions' rows sit apart from the host's, so none passes for one. */}
+          {!entry.builtIn && (index === 0 || entries[index - 1]!.builtIn) && (
+            <div
+              role="separator"
+              data-slot="navigation-extensions-separator"
+              className="mx-2 my-1 h-px shrink-0 bg-border"
+            />
+          )}
+          {entry.builtIn ? (rows[entry.id] ?? null) : <CommandNavigationRow entry={entry} />}
+        </Fragment>
+      ))}
+    </div>
   );
 }
 
@@ -1974,69 +1954,6 @@ function allNavigationEntries(
   );
   return [...builtIns.filter(holds), ...contributed.filter(holds)].filter(
     (entry) => !isViewHiddenByProduct(entry.id, policy),
-  );
-}
-
-/** Right-click on the navigation: show or hide each entry (layout state). */
-function SidebarNavigationMenu({ children }: { children: ReactNode }) {
-  const { automationsEnabled, workflowsPageEnabled, canvasEnabled, usagePageEnabled } =
-    useSidebarViewProps().navigation;
-  const { productLayout: policy } = useWorkbenchScope();
-  useProductLayout(policy);
-  useConfigurationValue(MENU_CUSTOMIZATIONS_SETTING);
-  const contributed = useContributedNavigation();
-  const lookup = useContextKeyLookup({
-    [WorkbenchContextKeys.automationsEnabled]: automationsEnabled,
-    [`${WorkbenchContextKeys.serverFeaturePrefix}workflows`]: workflowsPageEnabled,
-    [`${WorkbenchContextKeys.serverFeaturePrefix}canvas`]: canvasEnabled,
-    [`${WorkbenchContextKeys.serverFeaturePrefix}usage_page`]: usagePageEnabled,
-  });
-  const all = allNavigationEntries(lookup, contributed, policy);
-  // The mount's own layout state: the menu reads and writes its entries' choices there.
-  const navigationState = useWorkbenchScope().state;
-  const hidden = useNavigationEntryHidden(navigationState);
-  // The extension pages' entry is listed only while there are pages to show.
-  const hasExtensionPages = useExtensions().some(
-    (extension) => extension.primary_navigation.length > 0,
-  );
-  const listed = all.filter(
-    (entry) => entry.id !== NavigationEntries.extensionPages || hasExtensionPages,
-  );
-  // A link keeps the browser's own menu (open in a new tab, copy the link): the entries'
-  // menu opens on the rest of the navigation and on command rows.
-  const [onLink, setOnLink] = useState(false);
-  return (
-    <ContextMenu>
-      <ContextMenuTrigger
-        asChild
-        disabled={onLink}
-        onPointerDownCapture={(event) => {
-          if (event.button !== 2 && !(event.button === 0 && event.ctrlKey)) return;
-          const link = (event.target as Element).closest?.("a[href]") !== null;
-          flushSync(() => setOnLink(link));
-        }}
-      >
-        {children}
-      </ContextMenuTrigger>
-      <ContextMenuContent data-testid="sidebar-navigation-menu">
-        {listed.map((entry) => (
-          <ContextMenuCheckboxItem
-            key={entry.id}
-            checked={!hidden(entry.id, entry.extensionId)}
-            onCheckedChange={(checked) => {
-              if (setNavigationEntryHidden(entry.id, !checked, navigationState, policy)) return;
-              showToast(
-                checked
-                  ? "Navigation entries can't be shown in this product"
-                  : "Navigation entries can't be hidden in this product",
-              );
-            }}
-          >
-            {entry.title}
-          </ContextMenuCheckboxItem>
-        ))}
-      </ContextMenuContent>
-    </ContextMenu>
   );
 }
 

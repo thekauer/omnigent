@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import workbenchManifest from "@/builtinExtensions/omnigent.workbench/package.json";
 import { parseConfigurationContributions } from "@/configuration/configurationContributions";
 import { ConfigurationRegistry } from "@/configuration/configurationRegistry";
-import { ConfigurationService } from "@/configuration/configurationService";
+import { ConfigurationService, configurationService } from "@/configuration/configurationService";
+import { VIEW_HIDDEN_SETTING } from "./layoutSettings";
 import { SettingsStore } from "@/configuration/settingsStore";
 import {
   clampSidebarWidth,
@@ -21,7 +22,6 @@ import {
   NavigationEntries,
   readHiddenNavigationEntries,
   readNavigationEntryChoices,
-  setNavigationEntryHidden,
 } from "./sidebarNavigation";
 import {
   otherSide,
@@ -233,14 +233,15 @@ describe("the side bar's navigation entries", () => {
     expect(entries[0]).toMatchObject({ title: "New session", icon: "message-circle-plus" });
   });
 
-  it("hide and show by id in the layout state", () => {
-    setNavigationEntryHidden(NavigationEntries.newSession, true);
-    setNavigationEntryHidden(NavigationEntries.usage, true);
-    setNavigationEntryHidden(NavigationEntries.usage, false);
+  it("hide and show by id in the settings JSON's workbench.view.hidden", () => {
+    configurationService.update(VIEW_HIDDEN_SETTING, [
+      NavigationEntries.newSession,
+      NavigationEntries.usage,
+      `!${NavigationEntries.usage}`,
+    ]);
     expect(readHiddenNavigationEntries()).toEqual([NavigationEntries.newSession]);
-    // A show is a stored choice, so a default hiding the entry can't undo it: with the defaults
-    // hiding New session, the stored show still shows it.
-    setNavigationEntryHidden(NavigationEntries.newSession, false);
+    // A show (`!id`) beats a default hiding the entry.
+    configurationService.update(VIEW_HIDDEN_SETTING, [`!${NavigationEntries.newSession}`]);
     expect(readHiddenNavigationEntries()).toEqual([]);
     expect(
       isNavigationEntryHidden(
@@ -249,9 +250,6 @@ describe("the side bar's navigation entries", () => {
         [NavigationEntries.newSession],
       ),
     ).toBe(false);
-    expect(layoutState.get(LAYOUT_SLOTS.hiddenNavigationEntries)).toEqual({
-      [NavigationEntries.newSession]: false,
-      [NavigationEntries.usage]: false,
-    });
+    expect(layoutState.get(LAYOUT_SLOTS.hiddenNavigationEntries)).toBeUndefined();
   });
 });

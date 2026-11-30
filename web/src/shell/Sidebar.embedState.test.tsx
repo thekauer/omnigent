@@ -1,7 +1,7 @@
 // An embed's sidebar keeps its own collapse and expand preferences in its own layout state, and
 // the standalone app's state (the window's proxy) never changes for it.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -101,8 +101,9 @@ describe("an inactive embed's sidebar", () => {
     expect(standaloneLayoutState.get(LAYOUT_SLOTS.expandedProjects)).toBeUndefined();
   });
 
-  it("hides a navigation entry from its own menu into its own layout state", () => {
+  it("reads its own layout state's old navigation choices, not migrated yet", () => {
     const embed = createWorkbenchScope("/sidebar-embed-nav");
+    embed.state.set(LAYOUT_SLOTS.hiddenNavigationEntries, { "omnigent.newSession": true });
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={qc}>
@@ -119,11 +120,11 @@ describe("an inactive embed's sidebar", () => {
         </WorkbenchScopeProvider>
       </QueryClientProvider>,
     );
-    fireEvent.contextMenu(screen.getByTestId("sidebar-primary-nav"));
-    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: /New session/ }));
-    expect(embed.state.get(LAYOUT_SLOTS.hiddenNavigationEntries)).toEqual({
-      "omnigent.newSession": true,
-    });
+    const nav = screen.getByTestId("sidebar-primary-nav");
+    expect(within(nav).queryByTestId("new-chat-button")).toBeNull();
+    // No menu of its own: right-click is the browser's.
+    expect(fireEvent.contextMenu(nav)).toBe(true);
+    expect(screen.queryByRole("menu")).toBeNull();
     expect(standaloneLayoutState.get(LAYOUT_SLOTS.hiddenNavigationEntries)).toBeUndefined();
   });
 });

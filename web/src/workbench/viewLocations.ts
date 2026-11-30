@@ -1,12 +1,18 @@
-// Where views are (layout plan L6), VS Code's view descriptor service: a view the user moved
-// to another container ("Move View...", drag and drop) is kept in the layout state by id; its
-// contribution keeps where its extension put it, so "Reset Location" and "Reset View
-// Locations" go back there. Moving a view to a new side bar entry makes a generated container
-// that exists while a view is in it. A product's `lockViewLocations` keeps every view where its
-// extension put it. Plain data, plus the React read.
+// Where views are (layout plan L6), VS Code's view descriptor service: the user puts a view in
+// another container with the settings JSON's `workbench.views.locations` (`{ view: container }`);
+// its contribution keeps where its extension put it, so removing the entry (or "View: Reset View
+// Locations") goes back there. A view put in `workbench.view.generated.<view id>` gets a side
+// bar entry of its own that exists while a view is in it. A product's `lockViewLocations` keeps
+// every view where its extension put it. Plain data, plus the React read.
 
 import { useCallback, useSyncExternalStore } from "react";
-import { LAYOUT_SLOTS, type LayoutStateStore } from "./layoutState";
+import {
+  type ConfigurationService,
+  configurationService,
+} from "@/configuration/configurationService";
+import { useConfigurationValue } from "@/configuration/useConfiguration";
+import type { LayoutStateStore } from "./layoutState";
+import { readUserViewLocations, VIEW_LOCATIONS_SETTING } from "./layoutSettings";
 import {
   isContainerHiddenByProduct,
   isViewRemovedByProduct,
@@ -23,7 +29,7 @@ import {
   viewContainers,
 } from "./viewContainers";
 
-/** `{ [view id]: container id }`: the views the user moved. */
+/** `{ [view id]: container id }`: the views the user put elsewhere. */
 export type ViewLocations = Readonly<Record<string, string>>;
 
 /** What moving reads of a view: its id, where its extension put it, and how it is drawn. */
@@ -40,7 +46,7 @@ export interface MovableView {
 
 const EMPTY: ViewLocations = Object.freeze({});
 
-/** A side bar entry made by moving a view to a new one: its id names its first view. */
+/** A side bar entry of its own for a view (`workbench.views.locations`): its id names the view. */
 export const GENERATED_CONTAINER_PREFIX = "workbench.view.generated.";
 
 export function generatedContainerId(viewId: string): string {
@@ -56,21 +62,16 @@ export function defaultContainerOf(view: Pick<MovableView, "containerId">): stri
   return view.containerId ?? RIGHT_PANEL_CONTAINER;
 }
 
-/** The stored moves, well-formed ones only; none while the product locks view locations. */
+/**
+ * Where the user put views (`workbench.views.locations`, with the layout state's moves not
+ * migrated yet); none while the product locks view locations.
+ */
 export function readViewLocations(
   store: LayoutStateStore,
   policy: ProductLayoutPolicy,
+  service: ConfigurationService = configurationService,
 ): ViewLocations {
-  if (policy.viewLocationsLocked()) return EMPTY;
-  const stored = store.get(LAYOUT_SLOTS.viewLocations);
-  if (typeof stored !== "object" || stored === null || Array.isArray(stored)) return EMPTY;
-  const locations: Record<string, string> = {};
-  for (const [viewId, containerId] of Object.entries(stored as Record<string, unknown>)) {
-    if (viewId !== "__proto__" && typeof containerId === "string" && containerId !== "") {
-      locations[viewId] = containerId;
-    }
-  }
-  return Object.keys(locations).length > 0 ? Object.freeze(locations) : EMPTY;
+  return readUserViewLocations(store, policy, service);
 }
 
 /** Where a container draws its views: the registry's, `sidebar` for a generated one. */
@@ -109,60 +110,6 @@ export function viewContainerFor(
     }
   }
   return defaultContainerOf(view);
-}
-
-/**
- * Whether the user may move or hide `view`: not a rail tab's built-in, not under a lock, and not
- * removed by the product.
- */
-export function canMoveView(view: MovableView, policy: ProductLayoutPolicy): boolean {
-  return (
-    view.builtInTab === undefined &&
-    !policy.viewLocationsLocked() &&
-    !isViewRemovedByProduct(view, policy)
-  );
-}
-
-/** Whether `view` was moved away from where its extension put it. */
-export function isViewMoved(
-  view: MovableView,
-  locations: ViewLocations,
-  policy: ProductLayoutPolicy,
-  registry: ViewContainerRegistry = viewContainers,
-): boolean {
-  return viewContainerFor(view, locations, policy, registry) !== defaultContainerOf(view);
-}
-
-/**
- * Moves `view` to `containerId` (its own container drops the move). Refused, returning false,
- * for a view that can't move, a location it can't be drawn at, or a container that isn't there
- * or that the product removed.
- */
-export function moveView(
-  view: MovableView,
-  containerId: string,
-  options: {
-    readonly store: LayoutStateStore;
-    readonly policy: ProductLayoutPolicy;
-    readonly registry?: ViewContainerRegistry;
-  },
-): boolean {
-  const { store, policy, registry = viewContainers } = options;
-  if (!canMoveView(view, policy)) return false;
-  const location = containerLocation(containerId, registry);
-  if (location === undefined || !allowedLocations(view).includes(location)) return false;
-  if (isContainerHiddenByProduct(containerId, policy)) return false;
-  const next: Record<string, string> = Object.fromEntries(
-    Object.entries(readViewLocations(store, policy)).filter(([viewId]) => viewId !== view.id),
-  );
-  if (containerId !== defaultContainerOf(view)) next[view.id] = containerId;
-  store.set(LAYOUT_SLOTS.viewLocations, Object.keys(next).length > 0 ? next : undefined);
-  return true;
-}
-
-/** VS Code's Reset View Locations: every view goes back where its extension put it. */
-export function resetViewLocations(store: LayoutStateStore): void {
-  store.set(LAYOUT_SLOTS.viewLocations, undefined);
 }
 
 /**
@@ -206,15 +153,18 @@ export function generatedContainers(
 
 const snapshot = createStableSnapshot<ViewLocations>();
 
-/** The stored moves, kept current (the same object while they don't change). */
+/** Where the user put views, kept current (the same object while they don't change). */
 export function useViewLocations(
   given?: LayoutStateStore,
   policy?: ProductLayoutPolicy,
+  service: ConfigurationService = configurationService,
 ): ViewLocations {
   // The mount's own layout state and product policy unless given.
   const scope = useWorkbenchScope();
   const store = given ?? scope.state;
   const productPolicy = policy ?? scope.productLayout;
+  // Re-rendered when the settings JSON's locations change.
+  useConfigurationValue(VIEW_LOCATIONS_SETTING, service);
   const subscribe = useCallback(
     (listener: () => void) => {
       const unsubscribers = [store.subscribe(listener), productPolicy.subscribe(listener)];
@@ -226,7 +176,7 @@ export function useViewLocations(
   );
   return useSyncExternalStore(
     subscribe,
-    () => snapshot(store, productPolicy, () => readViewLocations(store, productPolicy)),
+    () => snapshot(store, productPolicy, () => readViewLocations(store, productPolicy, service)),
     () => EMPTY,
   );
 }

@@ -9,7 +9,6 @@ import {
   Fragment,
   lazy,
   type KeyboardEvent as ReactKeyboardEvent,
-  type ReactElement,
   type ReactNode,
   type RefObject,
   Suspense,
@@ -749,8 +748,6 @@ function ViewLocationBar({
 export interface ViewCollapse {
   readonly collapsed: boolean;
   readonly onToggle: () => void;
-  /** Wraps the pane's header (its menu, its drag), as the side bar's view moving does. */
-  readonly wrapTitle?: (title: ReactElement) => ReactNode;
 }
 
 function ViewTitle({
@@ -846,7 +843,7 @@ function ViewTitle({
       </div>
     </div>
   );
-  return collapse?.wrapTitle ? collapse.wrapTitle(title) : title;
+  return title;
 }
 
 /** The view's filter field and the actions next to it, laid out as the Files views' search bar. */

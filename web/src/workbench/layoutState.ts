@@ -18,7 +18,7 @@ export const LAYOUT_SLOTS = Object.freeze({
   activeViewContainer: "workbench.sideBar.activeViewContainer",
   /** `"open"` or `"collapsed"`: how the secondary side bar was last left, for new sessions. */
   auxiliaryBarLastVisibility: "workbench.auxiliaryBar.lastVisibility",
-  /** `{ order?: string[], hidden?: string[] }`: the activity bar's items the user moved or hid. */
+  /** Before the settings JSON: `{ order?, hidden? }`, the activity bar's items (migrated). */
   activityBar: "workbench.activityBar",
   /** The resizable panels' widths and shares (`lib/panelSizePreferences.ts`). */
   panelSizes: "workbench.panelSizes",
@@ -28,30 +28,27 @@ export const LAYOUT_SLOTS = Object.freeze({
   collapsedSections: "omnigent.conversations.list.collapsedSections",
   /** Names of the expanded project folders. */
   expandedProjects: "omnigent.conversations.list.expandedProjects",
-  /** `{ [command id]: boolean }`: the side bar's navigation entries the user hid (true) or showed (false). */
+  /** Before the settings JSON: `{ [command id]: boolean }`, the navigation's hidden entries (migrated). */
   hiddenNavigationEntries: "omnigent.conversations.navigation.hidden",
   /** Ids of the collapsed session families. */
   collapsedFamilies: "omnigent.conversations.list.collapsedFamilies",
-  /** `{ [view id]: { collapsed?: boolean, hidden?: boolean } }`: stacked views the user changed. */
+  /** `{ [view id]: { collapsed?: boolean } }`: stacked views collapsed (`hidden`, before, migrated). */
   views: "workbench.views",
-  /** `{ [view id]: container id }`: the views the user moved to another container. */
+  /** Before the settings JSON: `{ [view id]: container id }`, the views moved (migrated). */
   viewLocations: "workbench.views.locations",
 });
 
 /**
- * The slots View: Reset Layout clears: the parts, sizes, containers, views and navigation the
- * user moved, hid or toggled. The conversation list's own preferences (its view, order and
- * folded sections) are the list's, not the layout's, and stay.
+ * The slots View: Reset Layout clears: the parts' open state, sizes and the active container
+ * (it also drops the views' collapsed state from `workbench.views`). The conversation list's own
+ * preferences (its view, order and folded sections) are the list's and stay, and the slots that
+ * held the user's layout choices before the settings JSON did stay until they are migrated.
  */
 export const RESETTABLE_LAYOUT_SLOTS: readonly string[] = Object.freeze([
   LAYOUT_SLOTS.sidebar,
   LAYOUT_SLOTS.activeViewContainer,
   LAYOUT_SLOTS.auxiliaryBarLastVisibility,
-  LAYOUT_SLOTS.activityBar,
   LAYOUT_SLOTS.panelSizes,
-  LAYOUT_SLOTS.hiddenNavigationEntries,
-  LAYOUT_SLOTS.views,
-  LAYOUT_SLOTS.viewLocations,
 ]);
 
 /** The keys each slot was stored under before the layout state document. */

@@ -14,7 +14,6 @@ import { ContextKeyService } from "@/vscodeExtensions/contextKeys";
 import { parseContributions } from "@/vscodeExtensions/contributions";
 import { testViewsService } from "@/vscodeExtensions/testServices";
 import { LAYOUT_SLOTS, layoutState } from "@/workbench/layoutState";
-import { productLayout } from "@/workbench/productLayout";
 import { CONVERSATIONS_CONTAINER, ViewContainerRegistry } from "@/workbench/viewContainers";
 import {
   activateWorkbenchScope,
@@ -25,7 +24,8 @@ import {
 import { builtInViewComponent, registerBuiltInView } from "./builtInViews";
 import { hasRailTab, RailViewRegistry, useRailViewIds } from "./railViews";
 import { useWorkbenchContextKeys } from "./useWorkbenchParts";
-import { updateViewLayout } from "@/workbench/viewsLayout";
+import { configurationService } from "@/configuration/configurationService";
+import { VIEW_HIDDEN_SETTING } from "@/workbench/layoutSettings";
 import { WorkbenchContext } from "@/workbench/workbenchContext";
 import { ViewContainerViews } from "./ViewContainerViews";
 
@@ -167,7 +167,7 @@ describe("the rail's extension tabs and the shell's context keys", () => {
     expect(result.current.ids).toEqual(["acme.tools.plain"]);
     act(() => contextKeys.set("acme.tools.on", true));
     expect(result.current.ids).toEqual(["acme.tools.gated", "acme.tools.plain"]);
-    act(() => updateViewLayout("acme.tools.plain", { hidden: true }, layoutState, productLayout));
+    act(() => configurationService.update(VIEW_HIDDEN_SETTING, ["acme.tools.plain"]));
     expect(result.current.ids).toEqual(["acme.tools.gated"]);
     expect(hasRailTab(registry.get("acme.tools.plain")!)).toBe(true);
   });

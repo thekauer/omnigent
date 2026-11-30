@@ -1,6 +1,6 @@
-// The activity bar's state (layout plan L4): where it sits (`workbench.activityBar.location`,
-// a setting), and what the user changed about its items (moved, hidden), kept in the layout
-// state as VS Code keeps its composite bar's items in storage. Plain data, plus the React reads.
+// The activity bar's settings (layout plan L4): where it sits (`workbench.activityBar.location`)
+// and the user's order and hidden items (`workbench.activityBar.order`, `.hidden`), all in the
+// settings JSON. Plain data, plus the React reads.
 
 import { useCallback, useSyncExternalStore } from "react";
 import {
@@ -8,7 +8,13 @@ import {
   configurationService,
 } from "@/configuration/configurationService";
 import { useConfigurationValue } from "@/configuration/useConfiguration";
-import { LAYOUT_SLOTS, type LayoutStateStore, layoutState } from "./layoutState";
+import { type LayoutStateStore, layoutState } from "./layoutState";
+import {
+  ACTIVITY_BAR_HIDDEN_SETTING,
+  ACTIVITY_BAR_ORDER_SETTING,
+  type ActivityBarChoices,
+  readActivityBarChoices,
+} from "./layoutSettings";
 import { LayoutTokens, readLengthToken } from "./layoutTokens";
 import { matchesIdPattern, productLayout, useProductHidesPart } from "./productLayout";
 import type { LayoutService } from "./layoutService";
@@ -52,34 +58,17 @@ export function toggleActivityBarVisibility(
   service.update(ACTIVITY_BAR_LOCATION_SETTING, location === "hidden" ? "default" : "hidden");
 }
 
-export interface ActivityBarItemsState {
-  /** Container ids in the user's order; others follow in their own order. */
-  readonly order: readonly string[];
-  /** Container ids the user hid. */
-  readonly hidden: readonly string[];
-}
+/** The user's order and hidden items (`workbench.activityBar.order` and `.hidden`). */
+export type ActivityBarItemsState = ActivityBarChoices;
 
 const EMPTY: ActivityBarItemsState = Object.freeze({ order: [], hidden: [] });
 
-function stringList(value: unknown): string[] {
-  return Array.isArray(value)
-    ? [...new Set(value.filter((item): item is string => typeof item === "string"))]
-    : [];
-}
-
-export function readActivityBarItems(store: LayoutStateStore = layoutState): ActivityBarItemsState {
-  const stored = store.get(LAYOUT_SLOTS.activityBar);
-  if (typeof stored !== "object" || stored === null) return EMPTY;
-  const { order, hidden } = stored as Record<string, unknown>;
-  return Object.freeze({ order: stringList(order), hidden: stringList(hidden) });
-}
-
-function writeActivityBarItems(state: ActivityBarItemsState, store: LayoutStateStore): void {
-  const value = {
-    ...(state.order.length > 0 ? { order: [...state.order] } : {}),
-    ...(state.hidden.length > 0 ? { hidden: [...state.hidden] } : {}),
-  };
-  store.set(LAYOUT_SLOTS.activityBar, Object.keys(value).length > 0 ? value : undefined);
+/** The user's order and hidden items, with the layout state's not migrated yet. */
+export function readActivityBarItems(
+  store: LayoutStateStore = layoutState,
+  service: ConfigurationService = configurationService,
+): ActivityBarItemsState {
+  return readActivityBarChoices(store, service);
 }
 
 /** `ids` in the user's order: the stored ones first, as stored, then the rest as they came. */
@@ -111,40 +100,22 @@ export function orderActivityBarItems<T extends { readonly id: string }>(
     .map(({ item }) => item);
 }
 
-/** Moves `id` to where `beforeId` is (the end for undefined), among `ids` as drawn. */
-export function moveActivityBarItem(
-  ids: readonly string[],
-  id: string,
-  beforeId: string | undefined,
-  store: LayoutStateStore = layoutState,
-): void {
-  const without = ids.filter((item) => item !== id);
-  const index = beforeId === undefined ? without.length : without.indexOf(beforeId);
-  const order = [...without.slice(0, index < 0 ? without.length : index), id];
-  order.push(...without.slice(index < 0 ? without.length : index));
-  writeActivityBarItems({ ...readActivityBarItems(store), order }, store);
-}
-
-export function setActivityBarItemHidden(
-  id: string,
-  hidden: boolean,
-  store: LayoutStateStore = layoutState,
-): void {
-  const state = readActivityBarItems(store);
-  const others = state.hidden.filter((item) => item !== id);
-  writeActivityBarItems({ ...state, hidden: hidden ? [...others, id] : others }, store);
-}
-
 const snapshot = createStableSnapshot<ActivityBarItemsState>();
 
-export function useActivityBarItems(given?: LayoutStateStore): ActivityBarItemsState {
+export function useActivityBarItems(
+  given?: LayoutStateStore,
+  service: ConfigurationService = configurationService,
+): ActivityBarItemsState {
   // The mount's own layout state and product policy unless given.
   const scope = useWorkbenchScope();
   const store = given ?? scope.state;
+  // Re-rendered when the settings change.
+  useConfigurationValue(ACTIVITY_BAR_ORDER_SETTING, service);
+  useConfigurationValue(ACTIVITY_BAR_HIDDEN_SETTING, service);
   const subscribe = useCallback((listener: () => void) => store.subscribe(listener), [store]);
   return useSyncExternalStore(
     subscribe,
-    () => snapshot(store, scope.productLayout, () => readActivityBarItems(store)),
+    () => snapshot(store, scope.productLayout, () => readActivityBarItems(store, service)),
     () => EMPTY,
   );
 }

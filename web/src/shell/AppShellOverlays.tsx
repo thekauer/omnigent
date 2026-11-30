@@ -9,7 +9,6 @@ import { updateOverlayToastOffset } from "@/lib/updateOverlayInset";
 import { useSettingsJsonEditorOpen } from "@/store/settingsJsonEditor";
 import { CommandPalette } from "./CommandPalette";
 import { RecentSessionsSwitcher } from "./RecentSessionsSwitcher";
-import { useStore } from "zustand";
 import { useWorkbenchScope } from "@/workbench/workbenchScope";
 
 // The QuickPick palette and its theme picker load only with quick_pick_palette, so the
@@ -25,9 +24,6 @@ const SettingsJsonDialog = lazy(() =>
   import("./settingsJson/SettingsJsonDialog").then((module) => ({
     default: module.SettingsJsonDialog,
   })),
-);
-const MoveViewPicker = lazy(() =>
-  import("./MoveViewPicker").then((module) => ({ default: module.MoveViewPicker })),
 );
 const ThemePicker = lazy(() =>
   import("./ThemePicker").then((module) => ({ default: module.ThemePicker })),
@@ -77,9 +73,7 @@ export function AppShellOverlays({
   const quickPick = isFeatureEnabled(serverInfo, "quick_pick_palette");
   const Palette = quickPick ? QuickPickCommandPalette : CommandPalette;
   const workbench = useWorkbenchScope();
-  const { toasterId, moveViewPicker } = workbench;
   const settingsJsonOpen = useSettingsJsonEditorOpen(workbench.id);
-  const moveViewOpen = useStore(moveViewPicker.store, (state) => state.open);
   return (
     <>
       {/* Keyboard-shortcuts reference. Self-contained (owns its open state +
@@ -115,12 +109,6 @@ export function AppShellOverlays({
           <ThemePicker />
         </Suspense>
       )}
-      {/* View: Move View...: where a view goes. */}
-      {moveViewOpen && (
-        <Suspense fallback={null}>
-          <MoveViewPicker />
-        </Suspense>
-      )}
       {/* Settings (JSON): theme options, style variants and color customizations. */}
       {settingsJsonOpen && (
         <Suspense fallback={null}>
@@ -137,24 +125,6 @@ export function AppShellOverlays({
       {/* Match the previous toast system's effectively unbounded stack so
           security prompts cannot be hidden behind ordinary notifications. */}
       <Toaster
-        position="top-center"
-        visibleToasts={100}
-        offset={{
-          top: "calc(1rem + var(--omnigent-safe-top))",
-          right: "1rem",
-          bottom: updateOverlayToastOffset(updateOverlayHeight),
-        }}
-        mobileOffset={{
-          top: "calc(1rem + var(--omnigent-safe-top))",
-          right: "1rem",
-          bottom: updateOverlayToastOffset(updateOverlayHeight),
-        }}
-      />
-      {/* This mount's own toasts (a reset layout's undo): never drawn in another mount. */}
-      <Toaster
-        id={toasterId}
-        hotkey={[]}
-        containerAriaLabel="Workbench notifications"
         position="top-center"
         visibleToasts={100}
         offset={{

@@ -14,7 +14,7 @@ import { builtInExtensions } from "@/builtinExtensions";
 import { registerLayoutCommands } from "@/workbench/layoutCommands";
 import { registerNavigationCommands } from "@/workbench/navigationCommands";
 import { type LayoutService, layoutService } from "@/workbench/layoutService";
-import { activeWorkbenchScope } from "@/workbench/workbenchScope";
+import { registerLayoutSettingsSchema } from "@/shell/layoutSettingsSchema";
 import { type WorkbenchContext, workbenchContext } from "@/workbench/workbenchContext";
 import { type ViewContainerRegistry, viewContainers } from "@/workbench/viewContainers";
 import {
@@ -107,11 +107,15 @@ export function createExtensionRuntime(options: ExtensionRuntimeOptions = {}): E
   const layoutCommands = registerLayoutCommands(commands, options.layout ?? layoutService, {
     contextKeys,
     configuration: options.configuration ?? configurationService,
-    // The active mount's picker (the window's command reaches the app last used).
-    openMoveView: (viewId) => activeWorkbenchScope().moveViewPicker.open(viewId),
     ...(options.containers ? { containers: options.containers } : {}),
   });
   const navigationCommands = registerNavigationCommands(commands);
+  // The settings JSON's completions for the layout keys: the views and containers there are.
+  const layoutSettingsSchema = registerLayoutSettingsSchema(
+    options.configuration ?? configurationService,
+    registry,
+    options.containers ?? viewContainers,
+  );
   // `config.<setting>` context keys, as in VS Code, so `when` and `toggled` can read settings.
   let settingKeys = new Set<string>();
   const syncSettings = () => {
@@ -198,7 +202,11 @@ export function createExtensionRuntime(options: ExtensionRuntimeOptions = {}): E
           const containerId = view
             ? viewContainerFor(
                 view,
-                readViewLocations(layoutState, productLayout),
+                readViewLocations(
+                  layoutState,
+                  productLayout,
+                  options.configuration ?? configurationService,
+                ),
                 productLayout,
                 containerRegistry,
               )
@@ -272,6 +280,7 @@ export function createExtensionRuntime(options: ExtensionRuntimeOptions = {}): E
       builtInCommands.dispose();
       layoutCommands.dispose();
       navigationCommands.dispose();
+      layoutSettingsSchema.dispose();
       settingsSubscription.dispose();
       shellContextSubscription.dispose();
       menuCustomizationsSubscription.dispose();

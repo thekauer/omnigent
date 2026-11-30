@@ -32,7 +32,6 @@ import { isViewHidden, useViewsLayout } from "./viewsLayout";
 import { WorkbenchContext } from "./workbenchContext";
 import {
   activateWorkbenchScope,
-  activeWorkbenchScope,
   createWorkbenchScope,
   holdWorkbenchLayoutKey,
   isActiveWorkbenchScope,
@@ -664,39 +663,6 @@ describe("the standalone app's re-activation on use", () => {
       outside.remove();
       releaseWorkbenchScope(embed);
     }
-  });
-});
-
-describe("each mount's Move View picker", () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  it("opens in the active mount only", () => {
-    const first = createWorkbenchScope("/move-one");
-    const second = createWorkbenchScope("/move-two");
-    activateWorkbenchScope(first);
-    try {
-      activeWorkbenchScope().moveViewPicker.open("acme.view");
-      expect(first.moveViewPicker.store.getState()).toMatchObject({
-        open: true,
-        viewId: "acme.view",
-      });
-      expect(second.moveViewPicker.store.getState().open).toBe(false);
-      first.moveViewPicker.close();
-      expect(first.moveViewPicker.store.getState().open).toBe(false);
-    } finally {
-      releaseWorkbenchScope(first);
-    }
-  });
-
-  it("refuses in a mount whose product locks its views in place", () => {
-    const locked = createWorkbenchScope("/move-locked");
-    locked.productLayout.set({ lockViewLocations: true });
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    locked.moveViewPicker.open();
-    expect(locked.moveViewPicker.store.getState().open).toBe(false);
-    expect(warn).not.toHaveBeenCalled();
   });
 });
 

@@ -1,5 +1,5 @@
-// Each mounted app's own workbench (layout plan L8): its layout service, layout state, product
-// layout and Move View picker, so two embeds on one page (or an embed beside the standalone app)
+// Each mounted app's own workbench (layout plan L8): its layout service, layout state and product
+// layout, so two embeds on one page (or an embed beside the standalone app)
 // never share their side bar, views, widths or product policy. A mount provides its scope to its
 // React tree; the window's code outside the trees (commands, keybindings) reaches the active one:
 // the mount last mounted or used.
@@ -13,7 +13,6 @@ import {
   useLayoutEffect,
   useSyncExternalStore,
 } from "react";
-import { createMoveViewPicker, type MoveViewPicker } from "@/store/moveViewPicker";
 import {
   announceActiveLayoutState,
   assignActiveLayoutState,
@@ -44,10 +43,6 @@ export interface WorkbenchScope {
   readonly state: LayoutStateStore;
   /** The product's layout policy built for this mount (`productLayout` is the active mount's). */
   readonly productLayout: ProductLayoutPolicy;
-  /** The "View: Move View..." picker this mount's overlays render. */
-  readonly moveViewPicker: MoveViewPicker;
-  /** The id of the mount's own toaster: toasts about this mount only (a reset's undo). */
-  readonly toasterId: string;
   /** The element the mount's overlays portal into (null: the document body). */
   readonly overlayRoot: OverlayRoot;
 }
@@ -86,8 +81,6 @@ const WINDOW_SCOPE: WorkbenchScope = Object.freeze({
   layout: standaloneLayoutService,
   state: standaloneLayoutState,
   productLayout: standaloneProductLayout,
-  moveViewPicker: createMoveViewPicker(standaloneProductLayout),
-  toasterId: "workbench-window",
   overlayRoot: new OverlayRoot(),
 });
 
@@ -150,8 +143,6 @@ export function createWorkbenchScope(
     state,
     layout: new LayoutService(state),
     productLayout,
-    moveViewPicker: createMoveViewPicker(productLayout),
-    toasterId: id,
     overlayRoot: new OverlayRoot(),
   });
   scopesByState.set(state, scope);

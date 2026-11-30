@@ -2,8 +2,8 @@
 // `workbench.view.defaultHidden` setting, a list of view ids, navigation entry command ids or
 // `*` patterns. Every extension's `configurationDefaults` value applies (merged), but a third
 // party's patterns match only its own views and entries; built-ins, the product
-// (`product.settings`) and the user may name any. The user's own choice in the layout state wins
-// over it, a product's `hiddenViews` removes regardless, and View: Reset Layout returns to it.
+// (`product.settings`) and the user may name any. The user's own choice (`workbench.view.hidden`,
+// `!id` to show) wins over it, and a product's `hiddenViews` removes regardless.
 // Under the product's `lockViewLocations` only the product's value applies. Plain data, plus
 // the React read.
 

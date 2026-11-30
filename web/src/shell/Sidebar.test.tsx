@@ -1,5 +1,7 @@
 import { LAYOUT_SLOTS, layoutState } from "@/workbench/layoutState";
 import { contributedNavigation, readHiddenNavigationEntries } from "@/workbench/sidebarNavigation";
+import { configurationService } from "@/configuration/configurationService";
+import { VIEW_HIDDEN_SETTING } from "@/workbench/layoutSettings";
 import {
   addNestedSessionDraft,
   updateNestedSessionDraft,
@@ -1187,37 +1189,29 @@ describe("Sidebar session list", () => {
     expect(screen.getByTestId("sidebar-server-picker-row")).toBeInTheDocument();
   });
 
-  it("lists the extension pages entry only when there are pages, and shows the sessions with no activity bar", () => {
+  it("shows the sessions with no activity bar, whatever container was remembered", () => {
     mockConversations(THREE_TYPE_CONVERSATIONS);
     // A container remembered from when the activity bar was on: with none, no way back.
     layoutState.set(LAYOUT_SLOTS.activeViewContainer, "omnigent.inbox");
     renderSidebar();
     const primaryNav = screen.getByTestId("sidebar-primary-nav");
-    fireEvent.pointerDown(primaryNav, { button: 2 });
-    fireEvent.contextMenu(primaryNav);
-    expect(screen.getByRole("menuitemcheckbox", { name: "New session" })).toBeInTheDocument();
-    expect(screen.queryByRole("menuitemcheckbox", { name: /extension pages/i })).toBeNull();
+    expect(within(primaryNav).getByTestId("new-chat-button")).toBeInTheDocument();
     layoutState.set(LAYOUT_SLOTS.activeViewContainer, undefined);
   });
 
-  it("hides a navigation entry from the navigation's right-click menu, in the layout state", () => {
+  it("hides a navigation entry the settings JSON names; right-click keeps the browser's menu", () => {
     mockConversations(THREE_TYPE_CONVERSATIONS);
     renderSidebar();
     const primaryNav = screen.getByTestId("sidebar-primary-nav");
-    // A link keeps the browser's menu.
-    const inboxLink = within(primaryNav).getByTestId("inbox-button");
-    fireEvent.pointerDown(inboxLink, { button: 2 });
-    fireEvent.contextMenu(inboxLink);
-    expect(screen.queryByRole("menuitemcheckbox", { name: "New session" })).toBeNull();
-    fireEvent.pointerDown(primaryNav, { button: 2 });
-    fireEvent.contextMenu(primaryNav);
-    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "New session" }));
+    // No menu of its own: the browser's native one opens.
+    expect(fireEvent.contextMenu(primaryNav)).toBe(true);
+    expect(fireEvent.contextMenu(within(primaryNav).getByTestId("inbox-button"))).toBe(true);
+    expect(screen.queryByRole("menu")).toBeNull();
+    act(() => configurationService.update(VIEW_HIDDEN_SETTING, ["omnigent.newSession"]));
     expect(within(primaryNav).queryByTestId("new-chat-button")).toBeNull();
     expect(within(primaryNav).getByTestId("inbox-button")).toBeInTheDocument();
     expect(readHiddenNavigationEntries()).toEqual(["omnigent.newSession"]);
-    fireEvent.pointerDown(primaryNav, { button: 2 });
-    fireEvent.contextMenu(primaryNav);
-    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "New session" }));
+    act(() => configurationService.update(VIEW_HIDDEN_SETTING, undefined));
     expect(within(primaryNav).getByTestId("new-chat-button")).toBeInTheDocument();
   });
 

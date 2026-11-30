@@ -2,8 +2,9 @@
 // view draws the entries of the `sidebar/navigation` menu, each a command with a title and an
 // icon, gated by its `when`. The built-in entries (New session, Automations, Workflows, Inbox,
 // Canvas, the extension pages, Usage) are the sessions container's own menu, drawn as the host's
-// rows; other extensions add command entries after them. The user hides entries (layout state,
-// by command id, e.g. `omnigent.newSession`); products will too (layout plan L8).
+// rows; other extensions add command entries after them. The user hides entries by command id
+// (`omnigent.newSession`) in the settings JSON's `workbench.view.hidden`, as views; products
+// remove them (`layout.hiddenViews`).
 
 import { useCallback, useSyncExternalStore } from "react";
 import conversationsManifest from "@/builtinExtensions/omnigent.conversations/package.json";
@@ -14,7 +15,13 @@ import {
   matchesDefaultHidden,
   useDefaultHiddenViews,
 } from "./defaultHiddenViews";
-import { LAYOUT_SLOTS, type LayoutStateStore, layoutState } from "./layoutState";
+import {
+  type ConfigurationService,
+  configurationService,
+} from "@/configuration/configurationService";
+import { useConfigurationValue } from "@/configuration/useConfiguration";
+import { type LayoutStateStore, layoutState } from "./layoutState";
+import { readUserViewChoices, VIEW_HIDDEN_SETTING } from "./layoutSettings";
 import {
   isViewHiddenByProduct,
   type ProductLayoutPolicy,
@@ -115,10 +122,9 @@ export function useContributedNavigation(): readonly ContributedNavigationEntry[
 }
 
 /**
- * What the user chose for each navigation entry, by command id: `true` hidden, `false` shown.
- * An entry not here takes the defaults (`workbench.view.defaultHidden`). The slot used to hold
- * the hidden ids as a list; a list reads as hidden. Under the product's `lockViewLocations` the
- * choices are not read (the defaults apply, as they do to views) and not written.
+ * What the user chose for each navigation entry, by command id: `true` hidden, `false` shown,
+ * from `workbench.view.hidden` (views' choices share it). An entry not there takes the defaults
+ * (`workbench.view.defaultHidden`). Under the product's `lockViewLocations` none apply.
  */
 export type NavigationEntryChoices = Readonly<Record<string, boolean>>;
 
@@ -127,49 +133,19 @@ const NO_CHOICES: NavigationEntryChoices = Object.freeze({});
 export function readNavigationEntryChoices(
   store: LayoutStateStore,
   policy: ProductLayoutPolicy = productLayout,
+  service: ConfigurationService = configurationService,
 ): NavigationEntryChoices {
-  if (policy.viewLocationsLocked()) return NO_CHOICES;
-  const stored: unknown = store.get(LAYOUT_SLOTS.hiddenNavigationEntries);
-  if (Array.isArray(stored)) {
-    const ids = [...new Set(stored.filter((id): id is string => typeof id === "string"))];
-    return withoutProto(Object.fromEntries(ids.map((id) => [id, true])));
-  }
-  if (typeof stored !== "object" || stored === null) return NO_CHOICES;
-  return withoutProto(
-    Object.fromEntries(
-      Object.entries(stored).filter(([, value]) => typeof value === "boolean"),
-    ) as Record<string, boolean>,
-  );
-}
-
-function withoutProto(choices: Record<string, boolean>): NavigationEntryChoices {
-  const kept = Object.fromEntries(Object.entries(choices).filter(([id]) => id !== "__proto__"));
-  return Object.keys(kept).length === 0 ? NO_CHOICES : Object.freeze(kept);
+  return readUserViewChoices(store, policy, service);
 }
 
 /** The entries the user hid (not the ones the defaults hide). */
 export function readHiddenNavigationEntries(
   store: LayoutStateStore = layoutState,
   policy: ProductLayoutPolicy = productLayout,
+  service: ConfigurationService = configurationService,
 ): readonly string[] {
-  const choices = readNavigationEntryChoices(store, policy);
+  const choices = readNavigationEntryChoices(store, policy, service);
   return Object.freeze(Object.keys(choices).filter((id) => choices[id] === true));
-}
-
-/**
- * Shows or hides an entry; the choice is stored either way, so a default doesn't undo it. False,
- * and nothing stored, while the product keeps view locations (`lockViewLocations`).
- */
-export function setNavigationEntryHidden(
-  id: string,
-  hidden: boolean,
-  store: LayoutStateStore = layoutState,
-  policy: ProductLayoutPolicy = productLayout,
-): boolean {
-  if (policy.viewLocationsLocked()) return false;
-  const choices = { ...readNavigationEntryChoices(store, policy), [id]: hidden };
-  store.set(LAYOUT_SLOTS.hiddenNavigationEntries, choices);
-  return true;
 }
 
 /**
@@ -198,6 +174,8 @@ const choicesCaches = new WeakMap<
 function useNavigationEntryChoices(given?: LayoutStateStore): NavigationEntryChoices {
   // The mount's own layout state and product policy unless one is given.
   const scope = useWorkbenchScope();
+  // Re-rendered when the settings JSON's hidden entries change.
+  useConfigurationValue(VIEW_HIDDEN_SETTING);
   const store = given ?? scope.state;
   const policy = scope.productLayout;
   const subscribe = useCallback(

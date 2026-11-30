@@ -218,6 +218,7 @@ import { TITLE_BAR_VISIBLE_SETTING, useTitleBarSetting } from "@/workbench/title
 import { useProductHidesPart } from "@/workbench/productLayout";
 import { isActiveWorkbenchScope, useWorkbenchScope } from "@/workbench/workbenchScope";
 import type { LayoutStateStore } from "@/workbench/layoutState";
+import { installLayoutIntentMigration } from "@/workbench/layoutSettings";
 import { TitleBar } from "./TitleBar";
 import { setShellNavigator } from "@/workbench/navigationCommands";
 import {
@@ -384,6 +385,9 @@ function GridSessionMain(props: ComponentProps<"main">) {
 function AppShellImpl() {
   // This mount's own workbench: its layout answers the narrow-window checks below.
   const workbenchScope = useWorkbenchScope();
+  // The layout choices this mount's layout state kept before the settings JSON move there.
+  const layoutStateStore = workbenchScope.state;
+  useEffect(() => installLayoutIntentMigration(layoutStateStore), [layoutStateStore]);
   const shellDrafts = useContext(ShellCommandDraftContext);
   // Cmd/Ctrl+Enter accepts the pending harness approval prompt. Bound once
   // here so it works on every chat route, regardless of where focus sits.

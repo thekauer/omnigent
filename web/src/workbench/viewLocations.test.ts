@@ -6,17 +6,16 @@ import {
   RIGHT_PANEL_CONTAINER,
   ViewContainerRegistry,
 } from "./viewContainers";
+import { configurationService } from "@/configuration/configurationService";
+import { resetViewLocations } from "./layoutCommands";
+import { VIEW_HIDDEN_SETTING, VIEW_LOCATIONS_SETTING } from "./layoutSettings";
 import {
-  canMoveView,
   generatedContainerId,
   generatedContainers,
-  isViewMoved,
-  moveView,
   readViewLocations,
-  resetViewLocations,
   viewContainerFor,
 } from "./viewLocations";
-import { readViewsLayout, updateViewLayout } from "./viewsLayout";
+import { readViewsLayout } from "./viewsLayout";
 
 const tree = { id: "acme.tools.list", name: "Things", icon: "list", containerId: "acme.tools" };
 const builtIn = {
@@ -46,41 +45,45 @@ function setup() {
       order: 0,
     });
   }
-  return { store, policy, registry, options: { store, policy, registry } };
+  return { store, policy, registry };
+}
+
+/** The user's `workbench.views.locations`, as typed into the settings JSON. */
+function put(locations: Record<string, unknown> | undefined): void {
+  configurationService.update(VIEW_LOCATIONS_SETTING, locations);
 }
 
 beforeEach(() => localStorage.clear());
 
 describe("view locations", () => {
-  it("moves a view to another container, kept in the layout state, and back", () => {
-    const { store, policy, registry, options } = setup();
-    expect(moveView(tree, "omnigent.inbox", options)).toBe(true);
-    expect(store.get(LAYOUT_SLOTS.viewLocations)).toEqual({ "acme.tools.list": "omnigent.inbox" });
-    const locations = readViewLocations(store, policy);
-    expect(viewContainerFor(tree, locations, policy, registry)).toBe("omnigent.inbox");
-    expect(isViewMoved(tree, locations, policy, registry)).toBe(true);
-    // Its own container again drops the move.
-    expect(moveView(tree, "acme.tools", options)).toBe(true);
-    expect(store.get(LAYOUT_SLOTS.viewLocations)).toBeUndefined();
-  });
-
-  it("moves a tree view to the secondary side bar, a host component's view only to side bars", () => {
-    const { options } = setup();
-    expect(moveView(tree, RIGHT_PANEL_CONTAINER, options)).toBe(true);
-    expect(moveView(builtIn, "acme.panel", options)).toBe(false);
-    expect(moveView(builtIn, "acme.tools", options)).toBe(true);
-  });
-
-  it("never moves a rail tab's built-in view, nor to a container that isn't there", () => {
-    const { policy, options } = setup();
-    expect(canMoveView(railTab, policy)).toBe(false);
-    expect(moveView(railTab, "acme.tools", options)).toBe(false);
-    expect(moveView(tree, "acme.gone", options)).toBe(false);
-  });
-
-  it("falls back to the view's own container when the stored one went away or can't draw it", () => {
+  it("puts a view in the container the settings JSON names, and back once it's removed", () => {
     const { store, policy, registry } = setup();
-    store.set(LAYOUT_SLOTS.viewLocations, {
+    put({ "acme.tools.list": "omnigent.inbox" });
+    expect(viewContainerFor(tree, readViewLocations(store, policy), policy, registry)).toBe(
+      "omnigent.inbox",
+    );
+    // Nothing is stored in the layout state.
+    expect(store.get(LAYOUT_SLOTS.viewLocations)).toBeUndefined();
+    put(undefined);
+    expect(viewContainerFor(tree, readViewLocations(store, policy), policy, registry)).toBe(
+      "acme.tools",
+    );
+  });
+
+  it("draws a tree view in the secondary side bar, a host component's view only in side bars", () => {
+    const { store, policy, registry } = setup();
+    put({ [tree.id]: RIGHT_PANEL_CONTAINER, [builtIn.id]: "acme.panel" });
+    let locations = readViewLocations(store, policy);
+    expect(viewContainerFor(tree, locations, policy, registry)).toBe(RIGHT_PANEL_CONTAINER);
+    expect(viewContainerFor(builtIn, locations, policy, registry)).toBe("omnigent.inbox");
+    put({ [builtIn.id]: "acme.tools" });
+    locations = readViewLocations(store, policy);
+    expect(viewContainerFor(builtIn, locations, policy, registry)).toBe("acme.tools");
+  });
+
+  it("ignores an entry whose container went away or can't draw the view, and a rail tab's", () => {
+    const { store, policy, registry } = setup();
+    put({
       "acme.tools.list": "acme.gone",
       "omnigent.inbox.list": "acme.panel",
       "omnigent.files.view": "acme.tools",
@@ -91,18 +94,19 @@ describe("view locations", () => {
     expect(viewContainerFor(railTab, locations, policy, registry)).toBe(RIGHT_PANEL_CONTAINER);
   });
 
-  it("keeps only well-formed stored moves", () => {
+  it("keeps only well-formed entries, the settings JSON's over the layout state's old ones", () => {
     const { store, policy } = setup();
-    store.set(LAYOUT_SLOTS.viewLocations, { a: "b", c: 3, d: "" });
-    expect(readViewLocations(store, policy)).toEqual({ a: "b" });
+    store.set(LAYOUT_SLOTS.viewLocations, { a: "b", c: 3, d: "", e: "old" });
+    expect(readViewLocations(store, policy)).toEqual({ a: "b", e: "old" });
+    put({ e: "new" });
+    expect(readViewLocations(store, policy)).toEqual({ a: "b", e: "new" });
     store.set(LAYOUT_SLOTS.viewLocations, ["a"]);
-    expect(readViewLocations(store, policy)).toEqual({});
+    expect(readViewLocations(store, policy)).toEqual({ e: "new" });
   });
 
-  it("makes a side bar entry for a view moved to a new one, titled by it while it is there", () => {
-    const { registry, policy, options, store } = setup();
-    expect(moveView(tree, generatedContainerId(tree.id), options)).toBe(true);
-    expect(moveView(builtIn, generatedContainerId(tree.id), options)).toBe(true);
+  it("makes a side bar entry for a view put in a generated container, titled by it there", () => {
+    const { registry, policy, store } = setup();
+    put({ [tree.id]: generatedContainerId(tree.id), [builtIn.id]: generatedContainerId(tree.id) });
     const views = [builtIn, tree];
     const entries = generatedContainers(views, readViewLocations(store, policy), policy, registry);
     expect(entries).toEqual([
@@ -117,37 +121,37 @@ describe("view locations", () => {
       },
     ]);
     // Its first view gone back, the entry stays while another view is in it.
-    moveView(tree, "acme.tools", options);
+    put({ [builtIn.id]: generatedContainerId(tree.id) });
     expect(
       generatedContainers(views, readViewLocations(store, policy), policy, registry)[0]?.title,
     ).toBe("Inbox");
-    moveView(builtIn, "omnigent.inbox", options);
+    put(undefined);
     expect(generatedContainers(views, readViewLocations(store, policy), policy, registry)).toEqual(
       [],
     );
   });
 
-  it("resets every view's location", () => {
-    const { store, options } = setup();
-    moveView(tree, "omnigent.inbox", options);
+  it("View: Reset View Locations removes the setting and the old slot, not the rest", () => {
+    const { store } = setup();
+    put({ [tree.id]: "omnigent.inbox" });
+    configurationService.update(VIEW_HIDDEN_SETTING, [builtIn.id]);
+    store.set(LAYOUT_SLOTS.viewLocations, { [builtIn.id]: "acme.tools" });
     resetViewLocations(store);
+    expect(configurationService.inspect(VIEW_LOCATIONS_SETTING).userValue).toBeUndefined();
+    expect(configurationService.inspect(VIEW_HIDDEN_SETTING).userValue).toEqual([builtIn.id]);
     expect(store.get(LAYOUT_SLOTS.viewLocations)).toBeUndefined();
   });
 
   it("keeps every view in place while the product locks view locations", () => {
-    const { store, policy, registry, options } = setup();
-    moveView(tree, "omnigent.inbox", options);
-    updateViewLayout(builtIn.id, { hidden: true }, store, policy);
+    const { store, policy, registry } = setup();
+    put({ [tree.id]: "omnigent.inbox" });
+    configurationService.update(VIEW_HIDDEN_SETTING, [builtIn.id]);
     policy.set({ lockViewLocations: true });
-    expect(canMoveView(tree, policy)).toBe(false);
-    expect(moveView(tree, "acme.tools", options)).toBe(false);
-    // The user's moves and hidden views don't apply, and hiding is refused.
+    // The user's locations and hidden views don't apply.
     expect(viewContainerFor(tree, readViewLocations(store, policy), policy, registry)).toBe(
       "acme.tools",
     );
     expect(readViewsLayout(store, policy)[builtIn.id]?.hidden).toBeUndefined();
-    expect(updateViewLayout(tree.id, { hidden: true }, store, policy)).toBe(false);
-    expect(updateViewLayout(tree.id, { collapsed: true }, store, policy)).toBe(true);
     // Lifted, they are back.
     policy.set(null);
     expect(viewContainerFor(tree, readViewLocations(store, policy), policy, registry)).toBe(

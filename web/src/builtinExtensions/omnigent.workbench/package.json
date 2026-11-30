@@ -1,7 +1,7 @@
 {
   "name": "workbench",
   "displayName": "Workbench layout",
-  "description": "The workbench's layout settings: where the activity bar and the side bars sit, when the secondary side bar shows, and the title bar and its built-in items.",
+  "description": "The workbench's layout settings: where the activity bar and the side bars sit, its items' order, the hidden views and where views are, when the secondary side bar shows, and the title bar and its built-in items.",
   "publisher": "omnigent",
   "version": "1.0.0",
   "private": true,
@@ -34,6 +34,24 @@
           "scope": "window",
           "description": "Where the activity bar, which switches the primary side bar's view containers, is shown.",
           "defaultOverridable": true
+        },
+        "workbench.activityBar.order": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "scope": "window",
+          "description": "The activity bar's view containers in your order, by id (`omnigent.conversations`, `omnigent.inbox`); the others follow in their own order, after the product's `containerOrder`. Ids of containers not registered are kept, for when they are."
+        },
+        "workbench.activityBar.hidden": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "scope": "window",
+          "description": "The activity bar's view containers you hide, by id. The container stays a side bar container (its `workbench.view.<id>` command still shows it); the bar always keeps one item. A product's `hiddenContainers` removes containers whatever this says."
         },
         "workbench.sideBar.location": {
           "type": "string",
@@ -92,7 +110,25 @@
           "scope": "window",
           "defaultOverridable": true,
           "mergeDefaultOverrides": true,
-          "description": "The views and navigation entries that start hidden: view ids (`omnigent.files.view`), navigation entry command ids (`omnigent.newSession`) or `*` patterns. Every extension's `configurationDefaults` value applies, but another extension's patterns match only its own views and entries; the product (`product.settings`) and this setting name any. A product's `hiddenViews` still removes what it names; under its `lockViewLocations` only the product's value applies. A view or entry the user shows again stays shown across reloads, until View: Reset Layout."
+          "description": "The views and navigation entries that start hidden: view ids (`omnigent.files.view`), navigation entry command ids (`omnigent.newSession`) or `*` patterns. Every extension's `configurationDefaults` value applies, but another extension's patterns match only its own views and entries; the product (`product.settings`) and this setting name any. `workbench.view.hidden` shows one again (`!id`) or hides more. A product's `hiddenViews` still removes what it names; under its `lockViewLocations` only the product's value applies."
+        },
+        "workbench.view.hidden": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "scope": "window",
+          "description": "The views and side bar navigation entries you hide, by id: view ids (`omnigent.files.view`) and navigation entry command ids (`omnigent.newSession`). `!id` shows one that `workbench.view.defaultHidden` or its `visibility` hides; for an id listed more than once the last entry wins. A product's `hiddenViews` and `hiddenContainers` remove what they name whatever this says, and under its `lockViewLocations` this doesn't apply. A side bar container always shows at least one view. View: Reset Layout leaves this as it is."
+        },
+        "workbench.views.locations": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "scope": "window",
+          "description": "Where you put views: `{ \"<view id>\": \"<view container id>\" }`. A container of the side bar (`omnigent.conversations`, `omnigent.inbox`), the secondary side bar's (`omnigent.rightPanel`), or `workbench.view.generated.<view id>` for a side bar entry of the view's own. A host-drawn view moves between side bar containers only and a built-in rail tab doesn't move; an entry naming a container that isn't there, can't draw the view or the product removed is ignored. Under the product's `lockViewLocations` this doesn't apply. View: Reset View Locations removes it."
         },
         "window.titleBar.visible": {
           "type": "boolean",

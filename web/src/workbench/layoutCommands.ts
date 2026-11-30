@@ -8,15 +8,22 @@ import type { CommandRegistry } from "@/vscodeExtensions/commands";
 import { ContextKeyService } from "@/vscodeExtensions/contextKeys";
 import { findPartElement, type LayoutService, type Part, Parts } from "./layoutService";
 import { toggleActivityBarVisibility } from "./activityBar";
-import { type LayoutStateStore, layoutState, RESETTABLE_LAYOUT_SLOTS } from "./layoutState";
+import {
+  LAYOUT_SLOTS,
+  type LayoutStateStore,
+  layoutState,
+  RESETTABLE_LAYOUT_SLOTS,
+} from "./layoutState";
 import { toast } from "sonner";
 import { type ViewContainerRegistry, viewContainers } from "./viewContainers";
-import { resetViewLocations } from "./viewLocations";
 import { isContainerHiddenByProduct } from "./productLayout";
-import type { ConfigurationService } from "@/configuration/configurationService";
+import {
+  type ConfigurationService,
+  configurationService,
+} from "@/configuration/configurationService";
 import { isDesktopLayout } from "@/hooks/useIsMobileViewport";
-import { workbenchScopeOfState } from "./workbenchScope";
 import { layoutWidthOf } from "./layoutViewport";
+import { clearLegacyViewLocations, VIEW_LOCATIONS_SETTING } from "./layoutSettings";
 
 export const TOGGLE_SIDEBAR_COMMAND = "workbench.action.toggleSidebarVisibility";
 export const CLOSE_SIDEBAR_COMMAND = "workbench.action.closeSidebar";
@@ -27,8 +34,6 @@ export const TOGGLE_MAXIMIZED_AUXILIARY_BAR_COMMAND =
 export const TOGGLE_ACTIVITY_BAR_COMMAND = "workbench.action.toggleActivityBarVisibility";
 export const FOCUS_ACTIVITY_BAR_COMMAND = "workbench.action.focusActivityBar";
 export const RESET_LAYOUT_COMMAND = "workbench.action.resetLayout";
-export const MOVE_VIEW_COMMAND = "workbench.action.moveView";
-export const MOVE_FOCUSED_VIEW_COMMAND = "workbench.action.moveFocusedView";
 export const RESET_VIEW_LOCATIONS_COMMAND = "workbench.action.resetViewLocations";
 
 /** VS Code's `workbench.view.<container>`: shows the container. */
@@ -37,24 +42,53 @@ export function viewContainerCommand(containerId: string): string {
 }
 
 /**
- * View: Reset Layout: what the user dragged and toggled goes (the layout state's layout slots),
- * the settings and the conversation list's own preferences stay; the side bar opens again on
- * its default container. A toast in the mount that was reset offers to undo it there, whichever
- * mount is active by then.
+ * View: Reset Layout: the layout state the user dragged and toggled goes (the parts' open state,
+ * sizes, the active container, collapsed views); the settings JSON's layout keys (hidden views,
+ * view locations, the activity bar's order) are the user's and stay, as do the conversation
+ * list's own preferences. The side bar opens again on its default container.
  */
 export function resetLayout(layout: LayoutService, store: LayoutStateStore = layoutState): void {
-  // The mount active now, not when the undo is clicked.
+  // The mount active now.
   const target = store.resolve();
   const service = layout.resolve();
-  const removed = target.resetSlots(RESETTABLE_LAYOUT_SLOTS);
+  target.resetSlots(RESETTABLE_LAYOUT_SLOTS);
+  clearCollapsedViews(target);
   // A phone's side bar is a drawer: it stays as it is.
   if (isDesktopLayout()) service.setPartHidden(false, Parts.SIDEBAR_PART);
-  if (Object.keys(removed).length === 0) return;
-  const toasterId = workbenchScopeOfState(target)?.toasterId;
-  toast.success("Layout reset", {
-    ...(toasterId ? { toasterId } : {}),
-    action: { label: "Undo", onClick: () => target.restoreSlots(removed) },
-  });
+}
+
+/** Drops the collapsed views; hidden choices not migrated yet into the settings JSON stay. */
+function clearCollapsedViews(store: LayoutStateStore): void {
+  const stored = store.get(LAYOUT_SLOTS.views);
+  if (typeof stored !== "object" || stored === null || Array.isArray(stored)) return;
+  const kept: Record<string, unknown> = {};
+  for (const [viewId, entry] of Object.entries(stored as Record<string, unknown>)) {
+    if (typeof entry !== "object" || entry === null) continue;
+    const { collapsed: _collapsed, ...rest } = entry as Record<string, unknown>;
+    if (Object.keys(rest).length > 0) kept[viewId] = rest;
+  }
+  store.set(LAYOUT_SLOTS.views, Object.keys(kept).length > 0 ? kept : undefined);
+}
+
+/**
+ * VS Code's Reset View Locations: removes `workbench.views.locations` from the user's settings
+ * JSON (and the layout state's moves not migrated yet), so every view goes back where its
+ * extension put it. Says why when the settings JSON refuses the write.
+ */
+export function resetViewLocations(
+  store: LayoutStateStore = layoutState,
+  configuration: ConfigurationService = configurationService,
+): void {
+  try {
+    configuration.update(VIEW_LOCATIONS_SETTING, undefined);
+  } catch (error) {
+    toast.warning("View locations can't be reset", {
+      description: error instanceof Error ? error.message : String(error),
+    });
+    return;
+  }
+  store.resolve().set(LAYOUT_SLOTS.viewLocations, undefined);
+  clearLegacyViewLocations();
 }
 
 /** The palette's ids for the same toggles, before the VS Code ids. */
@@ -88,8 +122,6 @@ export interface LayoutCommandOptions {
   /** Each container gets its `workbench.view.<id>` command. */
   readonly containers?: ViewContainerRegistry;
   readonly store?: LayoutStateStore;
-  /** Opens the Move View picker, for the view given (else it asks for one). */
-  readonly openMoveView?: (viewId?: string) => void;
 }
 
 /** The view a drawn element belongs to: a side bar view (`data-view`) or a rail tab's page. */
@@ -100,11 +132,6 @@ function viewIdOf(element: Element | null): string | undefined {
     drawn.getAttribute("data-view") ??
     drawn.getAttribute("data-testid")?.slice("extension-view-".length);
   return id || undefined;
-}
-
-/** The view keyboard focus is in. */
-export function focusedViewId(): string | undefined {
-  return viewIdOf(typeof document === "undefined" ? null : document.activeElement);
 }
 
 /**
@@ -132,7 +159,6 @@ export function registerLayoutCommands(
     configuration,
     containers = viewContainers,
     store = layoutState,
-    openMoveView,
   } = options instanceof ContextKeyService ? { contextKeys: options } : options;
   const register = (id: string, run: () => void) =>
     commands.register(BUILT_IN_COMMAND_OWNER, id, () => run(), { builtIn: true });
@@ -155,21 +181,10 @@ export function registerLayoutCommands(
       layout.focusPart(Parts.ACTIVITYBAR_PART);
     },
     [RESET_LAYOUT_COMMAND]: () => resetLayout(layout, store),
-    [RESET_VIEW_LOCATIONS_COMMAND]: () => resetViewLocations(store),
-    [MOVE_FOCUSED_VIEW_COMMAND]: () => {
-      const viewId = focusedViewId();
-      if (viewId !== undefined) openMoveView?.(viewId);
-    },
+    [RESET_VIEW_LOCATIONS_COMMAND]: () => resetViewLocations(store, configuration),
   };
   const registrations = [
     ...Object.entries(handlers).map(([id, run]) => register(id, run)),
-    // VS Code's `workbench.action.moveView` takes the view's id as its argument.
-    commands.register(
-      BUILT_IN_COMMAND_OWNER,
-      MOVE_VIEW_COMMAND,
-      (viewId?: unknown) => openMoveView?.(typeof viewId === "string" ? viewId : undefined),
-      { builtIn: true },
-    ),
     ...Object.entries(LAYOUT_COMMAND_ALIASES).map(([alias, id]) => register(alias, handlers[id]!)),
   ];
   // `workbench.view.<id>` for each side bar and secondary side bar container, as they come.

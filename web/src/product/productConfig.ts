@@ -21,6 +21,7 @@ import {
 } from "@/configuration/configurationService";
 import { snapshotPlainData } from "@/theme/validate";
 import { BUILD_PRODUCT_FILE } from "./buildProductFile";
+import { VIEW_LOCATION_LOCKS } from "@/workbench/layoutSettings";
 import {
   type ProductLayoutConfig,
   type ProductLayoutPolicy,
@@ -465,23 +466,29 @@ function applyMerged(): void {
     mount.layout.set(mergeProductConfigs([mount.config, ...shared]).layout);
   }
   const settings = mergeProductConfigs([...embeds, ...shared]).settings;
-  const key = JSON.stringify(settings);
+  // `lockViewLocations` locks the user's view keys too ("Set by product"): the settings are
+  // the window's, so any mount's lock holds for the window.
+  const viewLocationsLocked =
+    sinks.standaloneLayout.viewLocationsLocked() ||
+    [...mounted.values()].some((mount) => mount.layout.viewLocationsLocked());
+  const key = JSON.stringify([settings, viewLocationsLocked]);
   if (key === appliedKey) return;
   appliedKey = key;
   const locked =
-    settings?.locked || settings?.lockedInvalid
+    settings?.locked || settings?.lockedInvalid || viewLocationsLocked
       ? {
-          ...settings.locked,
+          ...(viewLocationsLocked ? VIEW_LOCATION_LOCKS : {}),
+          ...settings?.locked,
           ...Object.fromEntries(
-            (settings.lockedInvalid ?? []).map((invalidKey) => [invalidKey, INVALID_LOCKED_VALUE]),
+            (settings?.lockedInvalid ?? []).map((invalidKey) => [invalidKey, INVALID_LOCKED_VALUE]),
           ),
         }
       : undefined;
   sinks.configuration.setPolicy(
     PRODUCT_SETTINGS_POLICY_SOURCE,
-    settings
+    settings || locked
       ? {
-          ...(settings.defaults ? { defaults: settings.defaults } : {}),
+          ...(settings?.defaults ? { defaults: settings.defaults } : {}),
           ...(locked ? { locked } : {}),
         }
       : null,

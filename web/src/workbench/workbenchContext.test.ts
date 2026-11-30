@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { builtInTabWhen } from "@/builtinExtensions/builtInTabWhen";
 import { LAYOUT_SLOTS, LayoutStateStore } from "./layoutState";
-import { isViewCollapsed, isViewHidden, readViewsLayout, updateViewLayout } from "./viewsLayout";
+import { configurationService } from "@/configuration/configurationService";
+import { isViewCollapsed, isViewHidden, readViewsLayout, setViewCollapsed } from "./viewsLayout";
+import { VIEW_HIDDEN_SETTING } from "./layoutSettings";
 import { ProductLayoutPolicy } from "./productLayout";
 
 const NO_POLICY = new ProductLayoutPolicy();
@@ -58,29 +60,21 @@ describe("views layout", () => {
     store = new LayoutStateStore();
   });
 
-  it("keeps the user's collapse and hide over the contribution's visibility", () => {
+  it("keeps the user's collapse (layout state) and hide (settings JSON) over the visibility", () => {
     const view = { id: "acme.view", visibility: "collapsed" };
     expect(isViewCollapsed(view, readViewsLayout(store, NO_POLICY))).toBe(true);
-    updateViewLayout("acme.view", { collapsed: false }, store, NO_POLICY);
+    setViewCollapsed("acme.view", false, store);
     expect(isViewCollapsed(view, readViewsLayout(store, NO_POLICY))).toBe(false);
-    expect(
-      isViewHidden(
-        { id: "acme.view", visibility: "hidden" },
-        readViewsLayout(store, NO_POLICY),
-        NO_POLICY,
-        [],
-      ),
-    ).toBe(true);
-    updateViewLayout("acme.view", { hidden: false }, store, NO_POLICY);
-    expect(store.get(LAYOUT_SLOTS.views)).toEqual({
-      "acme.view": { collapsed: false, hidden: false },
-    });
-    updateViewLayout("acme.view", { collapsed: undefined, hidden: undefined }, store, NO_POLICY);
-    expect(store.get(LAYOUT_SLOTS.views)).toBeUndefined();
+    const hiddenView = { id: "acme.view", visibility: "hidden" };
+    expect(isViewHidden(hiddenView, readViewsLayout(store, NO_POLICY), NO_POLICY, [])).toBe(true);
+    configurationService.update(VIEW_HIDDEN_SETTING, ["!acme.view"]);
+    expect(isViewHidden(hiddenView, readViewsLayout(store, NO_POLICY), NO_POLICY, [])).toBe(false);
+    // The choice is the settings JSON's: the layout state keeps the collapse only.
+    expect(store.get(LAYOUT_SLOTS.views)).toEqual({ "acme.view": { collapsed: false } });
   });
 
   it("drops malformed stored entries", () => {
-    store.set(LAYOUT_SLOTS.views, { a: { collapsed: "yes" }, b: null, c: { hidden: true } });
-    expect(readViewsLayout(store, NO_POLICY)).toEqual({ c: { hidden: true } });
+    store.set(LAYOUT_SLOTS.views, { a: { collapsed: "yes" }, b: null, c: { collapsed: true } });
+    expect(readViewsLayout(store, NO_POLICY)).toEqual({ c: { collapsed: true } });
   });
 });
