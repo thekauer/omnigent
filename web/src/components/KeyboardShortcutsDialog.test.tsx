@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 
@@ -7,6 +7,12 @@ import {
   KeyboardShortcutsList,
   openKeyboardShortcuts,
 } from "./KeyboardShortcutsDialog";
+import {
+  activateWorkbenchScope,
+  createWorkbenchScope,
+  releaseWorkbenchScope,
+  WorkbenchScopeProvider,
+} from "@/workbench/workbenchScope";
 import { COMPOSER_SEND_SHORTCUT_STORAGE_KEY } from "@/lib/composerSendShortcutPreferences";
 
 // The pinned-session row shows in both shells; only its chord differs (Alt in
@@ -319,5 +325,32 @@ describe("KeyboardShortcutsList question rows", () => {
     expect(screen.queryByText("Next question, or submit all answers")).toBeNull();
     expect(screen.queryByText("Pick a question option by number")).toBeNull();
     expect(screen.queryByText("Cancel pending question")).toBeNull();
+  });
+});
+
+describe("KeyboardShortcutsDialog in two mounts", () => {
+  it("opens the dialog of the active mount only", () => {
+    const firstScope = createWorkbenchScope("/shortcuts-first");
+    const secondScope = createWorkbenchScope("/shortcuts-second");
+    render(
+      <MemoryRouter>
+        <WorkbenchScopeProvider scope={firstScope}>
+          <KeyboardShortcutsDialog />
+        </WorkbenchScopeProvider>
+        <WorkbenchScopeProvider scope={secondScope}>
+          <KeyboardShortcutsDialog />
+        </WorkbenchScopeProvider>
+      </MemoryRouter>,
+    );
+    try {
+      activateWorkbenchScope(firstScope);
+      activateWorkbenchScope(secondScope);
+      act(() => openKeyboardShortcuts());
+      expect(screen.getAllByRole("dialog")).toHaveLength(1);
+      act(() => fireEvent.keyDown(window, { key: "Escape" }));
+    } finally {
+      releaseWorkbenchScope(firstScope);
+      releaseWorkbenchScope(secondScope);
+    }
   });
 });

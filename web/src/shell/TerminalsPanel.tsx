@@ -34,6 +34,7 @@ import { cn } from "@/lib/utils";
 import { NewTerminalButton } from "./NewTerminalButton";
 import { TerminalStatusBadge } from "./terminalStatus";
 import { useTerminalSplit } from "./useTerminalSplit";
+import { isActiveWorkbenchScopeForEvent, useWorkbenchScope } from "@/workbench/workbenchScope";
 
 const TerminalView = lazy(() =>
   import("@/components/blocks/TerminalView").then((m) => ({ default: m.TerminalView })),
@@ -124,14 +125,15 @@ export function TerminalsPanel({
   }, [open, initialTerminalKey, setActiveKey]);
 
   // Esc dismisses — common panel convention.
+  const scope = useWorkbenchScope();
   useEffect(() => {
     if (!open) return;
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape" && isActiveWorkbenchScopeForEvent(scope, e)) onClose();
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+  }, [open, onClose, scope]);
 
   // Auto-close when there's nothing left to view.
   useEffect(() => {

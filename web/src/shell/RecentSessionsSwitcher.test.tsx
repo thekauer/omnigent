@@ -2,6 +2,12 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Conversation } from "@/hooks/useConversations";
+import {
+  activateWorkbenchScope,
+  createWorkbenchScope,
+  releaseWorkbenchScope,
+  WorkbenchScopeProvider,
+} from "@/workbench/workbenchScope";
 
 import { RecentSessionsSwitcher } from "./RecentSessionsSwitcher";
 
@@ -246,5 +252,47 @@ describe("RecentSessionsSwitcher", () => {
 
     expect(keyboardEvent.defaultPrevented).toBe(false);
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("RecentSessionsSwitcher in two mounts", () => {
+  it("opens only in the active mount, and a switch another mount began is not committed", () => {
+    const firstScope = createWorkbenchScope("/switcher-first");
+    const secondScope = createWorkbenchScope("/switcher-second");
+    render(
+      <>
+        <WorkbenchScopeProvider scope={firstScope}>
+          <RecentSessionsSwitcher
+            conversations={[conversation("alpha", 2), conversation("beta", 1)]}
+            activeSessionId={null}
+            enabled
+          />
+        </WorkbenchScopeProvider>
+        <WorkbenchScopeProvider scope={secondScope}>
+          <RecentSessionsSwitcher
+            conversations={[conversation("gamma", 4), conversation("delta", 3)]}
+            activeSessionId={null}
+            enabled
+          />
+        </WorkbenchScopeProvider>
+      </>,
+    );
+    try {
+      activateWorkbenchScope(firstScope);
+      activateWorkbenchScope(secondScope);
+      pressTab();
+      expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+        "Session gammaClaude",
+        "Session deltaClaude",
+      ]);
+
+      // Control released after the user moved to the first mount: the switch is dropped.
+      activateWorkbenchScope(firstScope);
+      fireEvent.keyUp(window, { key: "Control", code: "ControlLeft", ctrlKey: false });
+      expect(navigate).not.toHaveBeenCalled();
+    } finally {
+      releaseWorkbenchScope(firstScope);
+      releaseWorkbenchScope(secondScope);
+    }
   });
 });

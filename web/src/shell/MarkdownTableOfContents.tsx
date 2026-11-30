@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SearchIcon, XIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { isActiveWorkbenchScopeForEvent, useWorkbenchScope } from "@/workbench/workbenchScope";
 
 interface TocItem {
   id: string;
@@ -134,17 +135,18 @@ export function MarkdownTableOfContents({
     }
   }, [open]);
 
-  // Close on Escape key
+  // Close on Escape key, in the active mount only
+  const scope = useWorkbenchScope();
   useEffect(() => {
     if (!open || !onClose) return;
     const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && isActiveWorkbenchScopeForEvent(scope, e)) {
         onClose();
       }
     };
     window.addEventListener("keydown", handleEscape);
     return () => window.removeEventListener("keydown", handleEscape);
-  }, [open, onClose]);
+  }, [open, onClose, scope]);
 
   // Filter headings based on search text
   const filteredHeadings = useMemo(() => {

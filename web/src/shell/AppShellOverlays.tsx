@@ -6,7 +6,7 @@ import type { Conversation } from "@/hooks/useConversations";
 import { isFeatureEnabled, type ServerInfo } from "@/lib/capabilities";
 import { isElectronShell } from "@/lib/nativeBridge";
 import { updateOverlayToastOffset } from "@/lib/updateOverlayInset";
-import { useSettingsJsonEditorStore } from "@/store/settingsJsonEditor";
+import { useSettingsJsonEditorOpen } from "@/store/settingsJsonEditor";
 import { CommandPalette } from "./CommandPalette";
 import { RecentSessionsSwitcher } from "./RecentSessionsSwitcher";
 import { useStore } from "zustand";
@@ -76,8 +76,9 @@ export function AppShellOverlays({
   // Both palettes take the same props; the flag picks one for ⌘K and the session switcher.
   const quickPick = isFeatureEnabled(serverInfo, "quick_pick_palette");
   const Palette = quickPick ? QuickPickCommandPalette : CommandPalette;
-  const settingsJsonOpen = useSettingsJsonEditorStore((state) => state.open);
-  const { toasterId, moveViewPicker } = useWorkbenchScope();
+  const workbench = useWorkbenchScope();
+  const { toasterId, moveViewPicker } = workbench;
+  const settingsJsonOpen = useSettingsJsonEditorOpen(workbench.id);
   const moveViewOpen = useStore(moveViewPicker.store, (state) => state.open);
   return (
     <>

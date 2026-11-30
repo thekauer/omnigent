@@ -4,7 +4,6 @@
 // good values applying until it is fixed.
 
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { useStore } from "zustand";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -15,11 +14,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { closeSettingsJsonEditor, useSettingsJsonEditorStore } from "@/store/settingsJsonEditor";
+import { closeSettingsJsonEditor, useSettingsJsonEditorOpen } from "@/store/settingsJsonEditor";
 import type { SettingsDiagnostic } from "@/configuration/settingsLanguage";
 import { configurationService } from "@/configuration/configurationService";
 import { checkSettings, saveSettings } from "@/theme/settingsEditor";
 import { themeService, useThemeCustomizationsHidden } from "@/theme/themeService";
+import { useWorkbenchScope } from "@/workbench/workbenchScope";
 
 const SettingsJsonEditor = lazy(() =>
   import("./SettingsJsonEditor").then((module) => ({ default: module.SettingsJsonEditor })),
@@ -40,7 +40,8 @@ function lineColumn(text: string, offset: number): { line: number; column: numbe
 const SEVERITY_ORDER = { error: 0, warning: 1, info: 2 } as const;
 
 export function SettingsJsonDialog() {
-  const open = useStore(useSettingsJsonEditorStore, (state) => state.open);
+  const workbench = useWorkbenchScope();
+  const open = useSettingsJsonEditorOpen(workbench.id);
   const hidden = useThemeCustomizationsHidden();
   // A product that turns customizations off has nothing here to edit.
   const shown = open && !hidden;

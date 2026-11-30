@@ -25,6 +25,11 @@ import {
 import { matchesShortcut } from "@/lib/shortcuts/registry";
 import { type ShortcutPageGroup, shortcutPageGroups } from "@/lib/shortcuts/shortcutPage";
 import { ShortcutSettingsRow } from "@/pages/settings/search/ShortcutSettingsRow";
+import {
+  isActiveWorkbenchScope,
+  isActiveWorkbenchScopeForEvent,
+  useWorkbenchScope,
+} from "@/workbench/workbenchScope";
 
 // Custom event the dialog listens for, so non-adjacent surfaces (e.g. the
 // account menu) can open it without threading state through the tree.
@@ -132,25 +137,29 @@ export function KeyboardShortcutsList({
 
 export function KeyboardShortcutsDialog() {
   const [open, setOpen] = useState(false);
+  const scope = useWorkbenchScope();
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       // ⌘/Ctrl + / toggles the panel. Plain `/` is the composer's slash-menu
       // trigger, so require the platform command modifier and no Shift/Alt to
       // avoid clashing (only ⌘/ on macOS, only Ctrl+/ on Win/Linux).
-      if (matchesShortcut(e, "shortcuts.show")) {
+      if (matchesShortcut(e, "shortcuts.show") && isActiveWorkbenchScopeForEvent(scope, e)) {
         e.preventDefault();
         setOpen((prev) => !prev);
       }
     };
-    const onOpenEvent = () => setOpen(true);
+    // The window's open request goes to the active mount's panel only.
+    const onOpenEvent = () => {
+      if (isActiveWorkbenchScope(scope)) setOpen(true);
+    };
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener(KEYBOARD_SHORTCUTS_EVENT, onOpenEvent);
     return () => {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener(KEYBOARD_SHORTCUTS_EVENT, onOpenEvent);
     };
-  }, []);
+  }, [scope]);
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>

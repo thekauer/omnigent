@@ -12,6 +12,11 @@ import { useNavigate } from "@/lib/routing";
 import { matchesShortcut } from "@/lib/shortcuts/registry";
 
 import { conversationDisplayLabel, getConversationAgentType } from "./sidebarNav";
+import {
+  isActiveWorkbenchScope,
+  isActiveWorkbenchScopeForEvent,
+  useWorkbenchScope,
+} from "@/workbench/workbenchScope";
 
 const RECENT_SESSION_LIMIT = 5;
 
@@ -49,6 +54,7 @@ export function RecentSessionsSwitcher({
   enabled: boolean;
 }) {
   const navigate = useNavigate();
+  const scope = useWorkbenchScope();
   const available = useMemo(() => recentSessions(conversations), [conversations]);
   const availableRef = useRef(available);
   const activeSessionIdRef = useRef(activeSessionId);
@@ -96,6 +102,8 @@ export function RecentSessionsSwitcher({
     }
 
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      // The switcher belongs to the active mount: another mount's keys are not its own.
+      if (!isActiveWorkbenchScopeForEvent(scope, event)) return;
       if (event.key === "Escape" && openRef.current) {
         event.preventDefault();
         event.stopPropagation();
@@ -134,8 +142,11 @@ export function RecentSessionsSwitcher({
       setSelection((selectedIndexRef.current + direction + count) % count);
     };
 
+    // A switch another mount started is dropped, not committed, once that mount is inactive.
     const onKeyUp = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Control" && openRef.current) commit();
+      if (event.key !== "Control" || !openRef.current) return;
+      if (isActiveWorkbenchScope(scope)) commit();
+      else cancel();
     };
 
     const onBlur = () => {
@@ -171,7 +182,7 @@ export function RecentSessionsSwitcher({
       unsubscribeBrowserInput();
       void setBrowserRecentSessionSwitchSupported(false);
     };
-  }, [cancel, commit, enabled, setSelection]);
+  }, [cancel, commit, enabled, scope, setSelection]);
 
   const selectedId = items[selectedIndex]?.id ?? "";
 

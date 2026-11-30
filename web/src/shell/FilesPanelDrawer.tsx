@@ -19,6 +19,7 @@ import { useResizablePanel } from "@/hooks/useResizablePanel";
 import { cn } from "@/lib/utils";
 import { ExtensionRailView, MissingBuiltInView } from "./extensionViews/ExtensionRailView";
 import { builtInTabView, useRailViews } from "./railViews";
+import { isActiveWorkbenchScopeForEvent, useWorkbenchScope } from "@/workbench/workbenchScope";
 
 interface FilesPanelDrawerProps {
   open: boolean;
@@ -45,14 +46,15 @@ export function FilesPanelDrawer({
   const filesView = builtInTabView(views, "files");
   const ref = useRef<HTMLElement>(null);
 
+  const scope = useWorkbenchScope();
   useEffect(() => {
     if (!open) return;
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape" && isActiveWorkbenchScopeForEvent(scope, e)) onClose();
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+  }, [open, onClose, scope]);
 
   useEffect(() => {
     if (ref.current) {

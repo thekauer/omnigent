@@ -426,6 +426,7 @@ import { SettingsCustomAgentsSection } from "./settings/SettingsCustomAgentsSect
 import { PickerVisibilitySetting } from "./settings/PickerVisibilitySetting";
 import { GlobalShortcutControl } from "./settings/GlobalShortcutControl";
 import { WidenWindowForRightSidebarControl } from "./settings/WidenWindowForRightSidebarControl";
+import { useWorkbenchScope } from "@/workbench/workbenchScope";
 
 // Admin-only management surfaces, rendered as the Members / Policies settings
 // sub-categories. Visible to admins in all modes (accounts, OIDC, single-user).
@@ -1184,6 +1185,7 @@ const SET_BY_PRODUCT_LABEL = "Set by product";
  * (theming plan M10b), edited in the settings JSON dialog, as VS Code's settings.json.
  */
 function ThemeSettingsJsonControl() {
+  const workbench = useWorkbenchScope();
   return (
     <SettingsItem
       entry={SETTINGS_JSON_ENTRY}
@@ -1197,7 +1199,7 @@ function ThemeSettingsJsonControl() {
         size="sm"
         className="shrink-0"
         data-testid="theme-settings-json-edit"
-        onClick={openSettingsJsonEditor}
+        onClick={() => openSettingsJsonEditor(workbench.id)}
         componentId="settings.appearance.settings_json_open"
       >
         <BracesIcon aria-hidden="true" />

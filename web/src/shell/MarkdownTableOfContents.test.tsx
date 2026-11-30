@@ -2,6 +2,12 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, waitFor, fireEvent, act } from "@testing-library/react";
 import { MarkdownTableOfContents } from "./MarkdownTableOfContents";
 import { useRef, useEffect } from "react";
+import {
+  activateWorkbenchScope,
+  createWorkbenchScope,
+  releaseWorkbenchScope,
+  WorkbenchScopeProvider,
+} from "@/workbench/workbenchScope";
 
 // The active-heading highlight is driven by an IntersectionObserver. jsdom's
 // default stub in test-setup never fires, so tests that assert highlighting
@@ -284,5 +290,46 @@ describe("MarkdownTableOfContents Escape", () => {
     const inline = render(<Toc />);
     await waitFor(() => expect(inline.container.querySelector("nav")).toBeInTheDocument());
     expect(inline.container.querySelector("nav")).not.toHaveAttribute("data-escape-owner");
+  });
+});
+
+describe("MarkdownTableOfContents Escape in two mounts", () => {
+  it("closes only in the active mount", () => {
+    const firstScope = createWorkbenchScope("/toc-first");
+    const secondScope = createWorkbenchScope("/toc-second");
+    const onCloseFirst = vi.fn();
+    const onCloseSecond = vi.fn();
+    const renderIn = (scope: typeof firstScope, onClose: () => void) => (
+      <WorkbenchScopeProvider scope={scope}>
+        <div>
+          <MarkdownTableOfContents
+            content={"# Alpha"}
+            containerRef={{ current: null }}
+            onClose={onClose}
+          />
+        </div>
+      </WorkbenchScopeProvider>
+    );
+    render(
+      <>
+        {renderIn(firstScope, onCloseFirst)}
+        {renderIn(secondScope, onCloseSecond)}
+      </>,
+    );
+    try {
+      activateWorkbenchScope(firstScope);
+      activateWorkbenchScope(secondScope);
+      fireEvent.keyDown(document.body, { key: "Escape" });
+      expect(onCloseSecond).toHaveBeenCalledTimes(1);
+      expect(onCloseFirst).not.toHaveBeenCalled();
+
+      activateWorkbenchScope(firstScope);
+      fireEvent.keyDown(document.body, { key: "Escape" });
+      expect(onCloseFirst).toHaveBeenCalledTimes(1);
+      expect(onCloseSecond).toHaveBeenCalledTimes(1);
+    } finally {
+      releaseWorkbenchScope(firstScope);
+      releaseWorkbenchScope(secondScope);
+    }
   });
 });

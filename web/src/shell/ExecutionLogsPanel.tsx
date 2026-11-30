@@ -46,6 +46,7 @@ import type { SseLogEntry } from "@/lib/sseEventLog";
 import { cn } from "@/lib/utils";
 import { useChatStore } from "@/store/chatStore";
 import { hostPollIntervalMs } from "@/lib/host";
+import { isActiveWorkbenchScopeForEvent, useWorkbenchScope } from "@/workbench/workbenchScope";
 
 /** True when the focused session's agent loop is live. */
 function useFocusedSessionActive(): boolean {
@@ -110,14 +111,15 @@ export function ExecutionLogsPanel({
     if (initialKey) setActiveKey(initialKey);
   }, [open, initialKey]);
 
+  const scope = useWorkbenchScope();
   useEffect(() => {
     if (!open) return;
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape" && isActiveWorkbenchScopeForEvent(scope, e)) onClose();
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+  }, [open, onClose, scope]);
 
   useEffect(() => {
     if (ref.current) {

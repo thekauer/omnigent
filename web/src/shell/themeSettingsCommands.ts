@@ -139,7 +139,7 @@ export function themeSettingsCommands(service: ThemeService): PaletteCommand[] {
       ],
       // The dialog takes focus once the palette has closed.
       movesFocus: true,
-      run: openSettingsJsonEditor,
+      run: () => openSettingsJsonEditor(),
     },
     {
       id: SELECT_THEME_OPTION_COMMAND_ID,
