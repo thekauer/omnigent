@@ -9,11 +9,14 @@ import { useCallback, useSyncExternalStore } from "react";
 import conversationsManifest from "@/builtinExtensions/omnigent.conversations/package.json";
 import { parseContributions } from "@/vscodeExtensions/contributions";
 import type { WhenClause } from "@/vscodeExtensions/when";
-import { useDefaultHiddenViews } from "./defaultHiddenViews";
+import {
+  type DefaultHiddenViews,
+  matchesDefaultHidden,
+  useDefaultHiddenViews,
+} from "./defaultHiddenViews";
 import { LAYOUT_SLOTS, type LayoutStateStore, layoutState } from "./layoutState";
 import {
   isViewHiddenByProduct,
-  matchesIdPattern,
   type ProductLayoutPolicy,
   productLayout,
   useProductLayout,
@@ -176,11 +179,14 @@ export function setNavigationEntryHidden(
 export function isNavigationEntryHidden(
   id: string,
   choices: NavigationEntryChoices,
-  defaults: readonly string[],
+  defaults: DefaultHiddenViews,
   policy: ProductLayoutPolicy = productLayout,
+  extensionId?: string,
 ): boolean {
   if (isViewHiddenByProduct(id, policy)) return true;
-  return Object.hasOwn(choices, id) ? choices[id] === true : matchesIdPattern(id, defaults);
+  return Object.hasOwn(choices, id)
+    ? choices[id] === true
+    : matchesDefaultHidden(id, extensionId, defaults);
 }
 
 /** The last choices read per store: each mount's snapshot stays stable on its own. */
@@ -218,14 +224,17 @@ function useNavigationEntryChoices(given?: LayoutStateStore): NavigationEntryCho
 }
 
 /** Whether an entry is hidden now, by the user's choice or the defaults; re-read on a change. */
-export function useNavigationEntryHidden(given?: LayoutStateStore): (id: string) => boolean {
+export function useNavigationEntryHidden(
+  given?: LayoutStateStore,
+): (id: string, extensionId?: string) => boolean {
   const { productLayout: policy } = useWorkbenchScope();
   // Re-rendered on a change of the product's policy, which the check reads when called.
   useProductLayout(policy);
   const choices = useNavigationEntryChoices(given);
   const defaults = useDefaultHiddenViews();
   return useCallback(
-    (id: string) => isNavigationEntryHidden(id, choices, defaults, policy),
+    (id: string, extensionId?: string) =>
+      isNavigationEntryHidden(id, choices, defaults, policy, extensionId),
     [choices, defaults, policy],
   );
 }

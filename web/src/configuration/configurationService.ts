@@ -11,6 +11,7 @@ import {
   type ConfigurationScope,
   type RegisteredConfigurationProperty,
 } from "./configurationRegistry";
+import { escapeMarkdown } from "./markdownText";
 import { SET_BY_PRODUCT } from "./settingsDocument";
 import { type SettingsSchemaNode, valueProblem } from "./settingsSchema";
 import { type SettingsStore, settingsStore, SettingsWriteError } from "./settingsStore";
@@ -22,6 +23,8 @@ export type ConfigurationTarget = "user" | "memory";
 export interface ConfigurationInspection {
   readonly key: string;
   readonly defaultValue: unknown;
+  /** The extensions whose `configurationDefaults` set the default (none: the schema's). */
+  readonly defaultSources: readonly string[];
   readonly policyDefaultValue?: unknown;
   readonly userValue?: unknown;
   readonly memoryValue?: unknown;
@@ -61,7 +64,16 @@ const REGISTRY_ONLY_FIELDS: ReadonlySet<string> = new Set([
   "order",
   "deprecationMessage",
   "defaultOverridable",
+  "mergeDefaultOverrides",
 ]);
+
+/** `text` as one code span, fenced longer than any backtick run it holds. */
+export function codeSpan(text: string): string {
+  const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
+  const fence = "`".repeat(longest + 1);
+  const pad = longest > 0 || text.startsWith(" ") || text.endsWith(" ") ? " " : "";
+  return `${fence}${pad}${text}${pad}${fence}`;
+}
 
 /** Whether a changed `key` falls under `section`. */
 export function affectsSection(keys: readonly string[], section: string): boolean {
@@ -177,7 +189,7 @@ export class ConfigurationService {
   }
 
   inspect(key: string): ConfigurationInspection {
-    const defaultValue = this.registry.defaultValue(key);
+    const { value: defaultValue, sources: defaultSources } = this.registry.inspectDefault(key);
     const policyDefaultValue = this.policyValue("defaults", key);
     const userValue = this.userValue(key);
     const memoryValue = this.memory.get(key);
@@ -190,6 +202,7 @@ export class ConfigurationService {
     return Object.freeze({
       key,
       defaultValue: copyOf(defaultValue),
+      defaultSources: Object.freeze([...defaultSources]),
       ...(policyDefaultValue === undefined
         ? {}
         : { policyDefaultValue: copyOf(policyDefaultValue) }),
@@ -327,7 +340,9 @@ export class ConfigurationService {
           log.warn(`[configuration] ${extensionId}: configurationDefaults ${key}: ${problem}`);
         }
       }
-      removals.push(this.registry.registerDefaultConfigurations(extensionId, defaults));
+      removals.push(
+        this.registry.registerDefaultConfigurations(extensionId, defaults, { trusted: builtIn }),
+      );
     }
     return () => {
       this.extensionIds.delete(extensionId);
@@ -359,11 +374,21 @@ export class ConfigurationService {
       Object.entries(property.schema).filter(([field]) => !REGISTRY_ONLY_FIELDS.has(field)),
     ) as SettingsSchemaNode;
     const { deprecationMessage } = property.schema;
-    const defaultValue = this.registry.defaultValue(property.key);
+    const { value: defaultValue, sources } = this.registry.inspectDefault(property.key);
+    const policyDefault = this.policyValue("defaults", property.key);
+    // Where the default comes from: the extensions' `configurationDefaults`, then the product's.
     const notes = [
       schema.description,
       deprecationMessage ? `Deprecated: ${deprecationMessage}` : undefined,
-      defaultValue === undefined ? undefined : `Default: \`${JSON.stringify(defaultValue)}\`.`,
+      defaultValue === undefined
+        ? undefined
+        : `Default: ${codeSpan(JSON.stringify(defaultValue))}.`,
+      sources.length === 0
+        ? undefined
+        : `Default set by ${sources.map((source) => escapeMarkdown(source)).join(", ")}.`,
+      policyDefault === undefined
+        ? undefined
+        : `The product's default: ${codeSpan(JSON.stringify(policyDefault))}.`,
     ].filter((note): note is string => Boolean(note));
     const locked = this.lockPresent(property.key)
       ? (this.policyValue("locked", property.key) ?? defaultValue)

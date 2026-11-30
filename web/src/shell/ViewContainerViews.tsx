@@ -13,7 +13,11 @@ import {
   useSyncExternalStore,
 } from "react";
 import { useWorkbenchScope } from "@/workbench/workbenchScope";
-import { NO_DEFAULT_HIDDEN, useDefaultHiddenViews } from "@/workbench/defaultHiddenViews";
+import {
+  type DefaultHiddenViews,
+  NO_DEFAULT_HIDDEN,
+  useDefaultHiddenViews,
+} from "@/workbench/defaultHiddenViews";
 import { allBuiltInContainerViews } from "@/builtinExtensions/builtInContainers";
 import {
   ContextMenu,
@@ -95,7 +99,7 @@ export function containerViews(
   layout: ViewsLayout,
   locations: ViewLocations,
   policy: ProductLayoutPolicy,
-  defaults: readonly string[],
+  defaults: DefaultHiddenViews,
 ): readonly RailViewContribution[] {
   // A container the product removed draws nothing.
   if (isContainerHiddenByProduct(containerId, policy)) return [];
@@ -162,7 +166,7 @@ function sideBarContainersOf(
   layout: ViewsLayout,
   locations: ViewLocations,
   policy: ProductLayoutPolicy,
-  defaults: readonly string[],
+  defaults: DefaultHiddenViews,
 ): { container: ViewContainerDescriptor; views: readonly RailViewContribution[] }[] {
   // The side bar entries moving a view made follow the registered containers.
   const sideBar = [

@@ -61,20 +61,91 @@ describe("the defaults setting", () => {
   it("is an empty list the workbench registers, and configurationDefaults can set", () => {
     expect(readDefaultHiddenViews(configuration())).toEqual([]);
     const service = configuration(["acme.dev", { [DEFAULT_HIDDEN_VIEWS_SETTING]: [FILES_VIEW] }]);
-    expect(readDefaultHiddenViews(service)).toEqual([FILES_VIEW]);
+    expect(readDefaultHiddenViews(service)).toEqual([{ pattern: FILES_VIEW, owner: "acme.dev" }]);
   });
 
-  it("is replaced as a whole: the last registered default wins, a product's sits above all", () => {
+  it("merges every extension's default, a product's and the user's replacing them", () => {
     const service = configuration(
       ["acme.first", { [DEFAULT_HIDDEN_VIEWS_SETTING]: [FILES_VIEW] }],
       ["acme.last", { [DEFAULT_HIDDEN_VIEWS_SETTING]: [NEW_SESSION] }],
     );
-    expect(readDefaultHiddenViews(service)).toEqual([NEW_SESSION]);
+    expect(readDefaultHiddenViews(service)).toEqual([
+      { pattern: FILES_VIEW, owner: "acme.first" },
+      { pattern: NEW_SESSION, owner: "acme.last" },
+    ]);
+    // The settings JSON's default and its provenance show the merge.
+    expect(service.inspect(DEFAULT_HIDDEN_VIEWS_SETTING)).toMatchObject({
+      defaultValue: [FILES_VIEW, NEW_SESSION],
+      defaultSources: ["acme.first", "acme.last"],
+    });
+    const schema = service.getSchema().properties?.[DEFAULT_HIDDEN_VIEWS_SETTING];
+    expect(schema?.description).toContain("Default set by acme.first, acme.last.");
     service.setPolicy("product", { defaults: { [DEFAULT_HIDDEN_VIEWS_SETTING]: [USAGE] } });
     expect(readDefaultHiddenViews(service)).toEqual([USAGE]);
+    expect(service.getSchema().properties?.[DEFAULT_HIDDEN_VIEWS_SETTING]?.description).toContain(
+      'The product\'s default: `["omnigent.openUsage"]`.',
+    );
     // The user's settings JSON sits above the product's default.
     service.update(DEFAULT_HIDDEN_VIEWS_SETTING, [FILES_VIEW]);
     expect(readDefaultHiddenViews(service)).toEqual([FILES_VIEW]);
+  });
+
+  it("limits a third party's patterns to its own views and entries", () => {
+    const service = configuration(["acme.wide", { [DEFAULT_HIDDEN_VIEWS_SETTING]: ["*"] }]);
+    const defaults = readDefaultHiddenViews(service);
+    const policy = NO_PRODUCT_POLICY;
+    // Another's view or entry, the host's included, stays shown.
+    expect(
+      isViewHidden({ id: FILES_VIEW, extensionId: "omnigent.files" }, {}, policy, defaults),
+    ).toBe(false);
+    expect(isViewHidden({ id: "other.view", extensionId: "other.x" }, {}, policy, defaults)).toBe(
+      false,
+    );
+    expect(isNavigationEntryHidden(NEW_SESSION, {}, defaults, policy, "omnigent.sessions")).toBe(
+      false,
+    );
+    expect(isNavigationEntryHidden(NEW_SESSION, {}, defaults, policy)).toBe(false);
+    // Its own are hidden.
+    expect(
+      isViewHidden({ id: "acme.wide.view", extensionId: "acme.wide" }, {}, policy, defaults),
+    ).toBe(true);
+    expect(isNavigationEntryHidden("acme.wide.open", {}, defaults, policy, "acme.wide")).toBe(true);
+  });
+
+  it("lets a built-in's patterns name any view", () => {
+    const service = new ConfigurationService(new ConfigurationRegistry(), new SettingsStore());
+    service.addExtension(
+      "omnigent.workbench",
+      parseConfigurationContributions("omnigent.workbench", workbenchManifest.contributes, {
+        builtIn: true,
+      }).contributions,
+      undefined,
+      { builtIn: true },
+    );
+    service.addExtension(
+      "omnigent.other",
+      parseConfigurationContributions(
+        "omnigent.other",
+        { configurationDefaults: { [DEFAULT_HIDDEN_VIEWS_SETTING]: [FILES_VIEW] } },
+        { builtIn: true },
+      ).contributions,
+      undefined,
+      { builtIn: true },
+    );
+    expect(readDefaultHiddenViews(service)).toEqual([FILES_VIEW]);
+  });
+
+  it("applies only the product's value under lockViewLocations", () => {
+    const service = configuration(["acme.dev", { [DEFAULT_HIDDEN_VIEWS_SETTING]: ["acme.dev.*"] }]);
+    service.update(DEFAULT_HIDDEN_VIEWS_SETTING, [USAGE]);
+    const policy = new ProductLayoutPolicy();
+    policy.set({ lockViewLocations: true });
+    // Neither the user's value nor a third party's default: the user couldn't undo them.
+    expect(readDefaultHiddenViews(service, policy)).toEqual([]);
+    service.setPolicy("product", { defaults: { [DEFAULT_HIDDEN_VIEWS_SETTING]: [FILES_VIEW] } });
+    expect(readDefaultHiddenViews(service, policy)).toEqual([FILES_VIEW]);
+    // Unlocked, the user's value applies again.
+    expect(readDefaultHiddenViews(service, NO_PRODUCT_POLICY)).toEqual([USAGE]);
   });
 
   it("keeps the strings it lists, once each", () => {

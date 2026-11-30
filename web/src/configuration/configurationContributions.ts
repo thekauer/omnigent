@@ -213,6 +213,13 @@ function propertyOf(
       schema.defaultOverridable = raw.defaultOverridable;
     }
   }
+  if (raw.mergeDefaultOverrides !== undefined) {
+    if (!options.builtIn) {
+      warnings.push(`${where}.mergeDefaultOverrides is for built-in extensions; ignoring it`);
+    } else if (raw.mergeDefaultOverrides === true && schema.type === "array") {
+      schema.mergeDefaultOverrides = true;
+    }
+  }
   // A built-in's setting takes no other extension's default unless it opts in.
   if (options.builtIn && schema.defaultOverridable === undefined) {
     schema.defaultOverridable = false;

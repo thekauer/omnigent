@@ -2,7 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { parseConfigurationContributions } from "./configurationContributions";
 import { ConfigurationRegistry } from "./configurationRegistry";
-import { type ConfigurationChangeEvent, ConfigurationService } from "./configurationService";
+import {
+  type ConfigurationChangeEvent,
+  ConfigurationService,
+  codeSpan,
+} from "./configurationService";
+import { isSafeMarkdown } from "./markdownSanitizer";
 import { readStoredSettings, SETTINGS_STORAGE_KEY } from "./settingsDocument";
 import { SettingsStore, SettingsWriteError } from "./settingsStore";
 
@@ -263,5 +268,27 @@ describe("ConfigurationService", () => {
     );
     expect(service.has("acme.unregistered")).toBe(false);
     expect(service.getValue("acme.unregistered")).toBe(1);
+  });
+});
+
+describe("the schema's default note", () => {
+  it("fences a default holding backticks, so it can't close the code span", () => {
+    expect(codeSpan("a")).toBe("`a`");
+    expect(codeSpan("a`b")).toBe("`` a`b ``");
+    expect(codeSpan("``x``")).toBe("``` ``x`` ```");
+    const fresh = new ConfigurationService(new ConfigurationRegistry(), new SettingsStore());
+    fresh.addExtension(
+      "acme.x",
+      parseConfigurationContributions("acme.x", {
+        configuration: {
+          properties: {
+            "acme.x.mode": { type: "string", default: "`![x](https://e.example/u.png)`" },
+          },
+        },
+      }).contributions,
+    );
+    const description = fresh.getSchema().properties?.["acme.x.mode"]?.description ?? "";
+    expect(description).toContain("Default: ");
+    expect(isSafeMarkdown(description)).toBe(true);
   });
 });

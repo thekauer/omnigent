@@ -219,10 +219,10 @@ describe("the markdown sanitizer against the re-attack", () => {
   }
   it("escapes rather than strips, so stripping can't re-form an image", () => {
     expect(sanitizeMarkdown("!<b>[x](https://evil.example/p.png)")).toBe(
-      "\\!\\<b>[x](https://evil.example/p.png)",
+      "\\!&lt;b>[x](https://evil.example/p.png)",
     );
     expect(sanitizeMarkdown("<<img>img src=https://evil.example/p.png>")).toBe(
-      "\\<\\<img>img src=https://evil.example/p.png>",
+      "&lt;&lt;img>img src=https://evil.example/p.png>",
     );
   });
   it("keeps code spans as written", () => {

@@ -4,11 +4,8 @@
 
 import { useCallback, useSyncExternalStore } from "react";
 import { LAYOUT_SLOTS, type LayoutStateStore } from "./layoutState";
-import {
-  isViewRemovedByProduct,
-  matchesIdPattern,
-  type ProductLayoutPolicy,
-} from "./productLayout";
+import { type DefaultHiddenViews, matchesDefaultHidden } from "./defaultHiddenViews";
+import { isViewRemovedByProduct, type ProductLayoutPolicy } from "./productLayout";
 import { createStableSnapshot } from "./stableSnapshot";
 import { useWorkbenchScope } from "./workbenchScope";
 
@@ -86,15 +83,16 @@ export function isViewHidden(
     readonly id: string;
     readonly visibility?: string;
     readonly containerId?: string | undefined;
+    readonly extensionId?: string;
   },
   layout: ViewsLayout,
   policy: ProductLayoutPolicy,
-  defaults: readonly string[],
+  defaults: DefaultHiddenViews,
 ): boolean {
   if (isViewRemovedByProduct(view, policy)) return true;
   const chosen = layout[view.id]?.hidden;
   if (chosen !== undefined) return chosen;
-  return matchesIdPattern(view.id, defaults) || view.visibility === "hidden";
+  return matchesDefaultHidden(view.id, view.extensionId, defaults) || view.visibility === "hidden";
 }
 
 const snapshot = createStableSnapshot<ViewsLayout>();

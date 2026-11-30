@@ -24,6 +24,11 @@ export interface ConfigurationPropertySchema extends SettingsSchemaNode {
    * extension changes the look through a theme, not by default settings.
    */
   readonly defaultOverridable?: boolean;
+  /**
+   * For a list setting: every `configurationDefaults` value applies, merged after the schema's
+   * `default` (each item once), instead of the last one registered. Built-ins only.
+   */
+  readonly mergeDefaultOverrides?: boolean;
 }
 
 /** One `contributes.configuration` entry: a titled group of settings. */
@@ -46,6 +51,23 @@ export interface RegisteredConfigurationProperty {
 interface DefaultOverride {
   readonly source: string;
   readonly overrides: Readonly<Record<string, unknown>>;
+  /** A built-in's: trusted to name what any extension contributes. */
+  readonly trusted: boolean;
+}
+
+/** One `configurationDefaults` value a setting's schema takes, with where it came from. */
+export interface DefaultContribution {
+  readonly source: string;
+  readonly value: unknown;
+  readonly trusted: boolean;
+}
+
+/** A setting's default and the `configurationDefaults` sources it came from (none: the schema). */
+export interface DefaultInspection {
+  readonly value: unknown;
+  /** The last source, when one override applies. */
+  readonly source?: string;
+  readonly sources: readonly string[];
 }
 
 /** What changed: the keys whose schema or default changed. */
@@ -107,13 +129,15 @@ export class ConfigurationRegistry {
 
   /**
    * `contributes.configurationDefaults` of `source`: new defaults for settings, registered or
-   * not yet (they apply once the setting registers). The last registered wins a key.
+   * not yet (they apply once the setting registers). The last registered wins a key, unless
+   * its schema merges them (`mergeDefaultOverrides`).
    */
   registerDefaultConfigurations(
     source: string,
     overrides: Readonly<Record<string, unknown>>,
+    { trusted = false }: { trusted?: boolean } = {},
   ): () => void {
-    const entry: DefaultOverride = { source, overrides };
+    const entry: DefaultOverride = { source, overrides, trusted };
     this.defaultOverrides.push(entry);
     const keys = Object.keys(overrides);
     if (keys.length > 0) this.changed(keys);
@@ -145,28 +169,44 @@ export class ConfigurationRegistry {
 
   /**
    * A registered setting's default: the last `configurationDefaults` value its schema takes
-   * (when it may be overridden), else the schema's `default`. Undefined for a key no one
-   * registered.
+   * (when it may be overridden), or all of them merged (`mergeDefaultOverrides`), else the
+   * schema's `default`. Undefined for a key no one registered.
    */
   defaultValue(key: string): unknown {
     return this.inspectDefault(key).value;
   }
 
-  /** The default, and the source of the override that set it (if one did). */
-  inspectDefault(key: string): { value: unknown; source?: string } {
+  /** The `configurationDefaults` values `key`'s schema takes, in registration order. */
+  defaultContributions(key: string): readonly DefaultContribution[] {
     const property = this.properties.get(key);
-    if (!property) return { value: undefined };
-    if (property.schema.defaultOverridable !== false) {
-      for (let index = this.defaultOverrides.length - 1; index >= 0; index -= 1) {
-        const entry = this.defaultOverrides[index]!;
-        if (!Object.hasOwn(entry.overrides, key)) continue;
-        const value = entry.overrides[key];
-        if (valueProblem(property.schema, value) === undefined) {
-          return { value, source: entry.source };
-        }
-      }
+    if (!property || property.schema.defaultOverridable === false) return [];
+    return this.defaultOverrides
+      .filter((entry) => Object.hasOwn(entry.overrides, key))
+      .map((entry) => ({
+        source: entry.source,
+        value: entry.overrides[key],
+        trusted: entry.trusted,
+      }))
+      .filter(({ value }) => valueProblem(property.schema, value) === undefined);
+  }
+
+  /** The default, and the sources of the overrides that set it (if any did). */
+  inspectDefault(key: string): DefaultInspection {
+    const property = this.properties.get(key);
+    if (!property) return { value: undefined, sources: [] };
+    const contributions = this.defaultContributions(key);
+    if (contributions.length === 0) return { value: property.schema.default, sources: [] };
+    if (property.schema.mergeDefaultOverrides && Array.isArray(property.schema.default)) {
+      const merged = [
+        ...new Set([
+          ...property.schema.default,
+          ...contributions.flatMap(({ value }) => (Array.isArray(value) ? value : [])),
+        ]),
+      ];
+      return { value: merged, sources: [...new Set(contributions.map(({ source }) => source))] };
     }
-    return { value: property.schema.default };
+    const last = contributions[contributions.length - 1]!;
+    return { value: last.value, source: last.source, sources: [last.source] };
   }
 
   /** Why a `configurationDefaults` value for `key` doesn't apply, or undefined. */

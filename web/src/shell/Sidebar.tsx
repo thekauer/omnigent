@@ -1946,7 +1946,9 @@ function useNavigationEntries(keys: Readonly<Record<string, boolean>>): readonly
   const { productLayout: policy } = useWorkbenchScope();
   useProductLayout(policy);
   const lookup = useContextKeyLookup(keys);
-  return allNavigationEntries(lookup, contributed, policy).filter((entry) => !hidden(entry.id));
+  return allNavigationEntries(lookup, contributed, policy).filter(
+    (entry) => !hidden(entry.id, entry.extensionId),
+  );
 }
 
 /**
@@ -2009,7 +2011,7 @@ function SidebarNavigationMenu({ children }: { children: ReactNode }) {
         {listed.map((entry) => (
           <ContextMenuCheckboxItem
             key={entry.id}
-            checked={!hidden(entry.id)}
+            checked={!hidden(entry.id, entry.extensionId)}
             onCheckedChange={(checked) => {
               if (setNavigationEntryHidden(entry.id, !checked, navigationState, policy)) return;
               showToast(

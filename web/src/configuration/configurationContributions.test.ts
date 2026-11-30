@@ -228,7 +228,11 @@ describe("ConfigurationRegistry", () => {
         "acme.k.fixed": { type: "string", default: "a", defaultOverridable: false },
       },
     });
-    expect(registry.inspectDefault("acme.k.mode")).toEqual({ value: "b", source: "acme.early" });
+    expect(registry.inspectDefault("acme.k.mode")).toEqual({
+      value: "b",
+      source: "acme.early",
+      sources: ["acme.early"],
+    });
     const later = registry.registerDefaultConfigurations("acme.later", {
       "acme.k.mode": "c",
       "acme.k.fixed": "b",
