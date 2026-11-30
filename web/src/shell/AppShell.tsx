@@ -298,10 +298,11 @@ function restoredRailOpen(
   conversationId: string,
   canvasMode: boolean,
   searchParams: URLSearchParams,
+  store: LayoutStateStore,
 ): boolean {
   return (
     (readSessionWorkspaceState(conversationId).open ??
-      (canvasMode ? false : readDefaultWorkspacePanelOpen())) ||
+      (canvasMode ? false : readDefaultWorkspacePanelOpen(store))) ||
     hasWorkspaceUrlSignal(searchParams)
   );
 }
@@ -1688,7 +1689,12 @@ function AppShellImpl() {
       // it closed, so the linked target isn't rendered into a collapsed panel.
       // While the window is narrower than `autoHideBelow`, a session that would open the rail
       // starts with it auto-hidden, to reopen when the window widens.
-      const restoredOpen = restoredRailOpen(conversationId, canvasMode, searchParams);
+      const restoredOpen = restoredRailOpen(
+        conversationId,
+        canvasMode,
+        searchParams,
+        workbenchState,
+      );
       setRightPanelOpen(restoredOpen && !narrowerThanAutoHide);
       setRestoredAutoHidden(restoredOpen && narrowerThanAutoHide);
     }
@@ -2191,7 +2197,7 @@ function AppShellImpl() {
       // this. Guarded on a conversation like the per-session write: off a
       // session route the rail can't render, so the hotkey's flip is inert and
       // must not rewrite the remembered state.
-      writeDefaultWorkspacePanelOpen(next);
+      writeDefaultWorkspacePanelOpen(next, workbenchState);
     }
     if (next) {
       // Reopening lands back on the remembered file, so keep its URL shareable.
@@ -2206,6 +2212,7 @@ function AppShellImpl() {
     setRightPanelOpenAnimated(next);
   }, [
     workbenchScope.layout,
+    workbenchState,
     rightPanelOpen,
     conversationId,
     clearFileViewerUrl,
@@ -2232,7 +2239,7 @@ function AppShellImpl() {
     setFilesPanelOpen(false);
     if (rightPanelOpen) return;
     writeSessionWorkspaceState(conversationId, { open: true });
-    writeDefaultWorkspacePanelOpen(true);
+    writeDefaultWorkspacePanelOpen(true, workbenchState);
     setRightPanelOpenAnimated(true);
   }, [
     conversationId,
@@ -2241,6 +2248,7 @@ function AppShellImpl() {
     setRightPanelOpenAnimated,
     terminalFirst,
     workbenchScope.layout,
+    workbenchState,
   ]);
   // One press toggles: a rail on screen closes, a closed or covered one opens
   // with focus on its tabs.

@@ -222,6 +222,15 @@ describe("sanitizeMarkdown", () => {
   });
 });
 
+describe("sanitizeMarkdown on texts too long or deep to parse", () => {
+  it("escapes them as plain text instead", () => {
+    expect(sanitizeMarkdown("*a".repeat(5000))).toBe(escapeMarkdown("*a".repeat(5000)));
+    // Deep enough to overflow the parser's stack if it were parsed.
+    const deep = ">".repeat(10_000) + " ![x](https://e.example/u.png)";
+    expect(unsafeHtml(sanitizeMarkdown(deep))).toEqual([]);
+  });
+});
+
 describe("MarkdownBudget", () => {
   it("escapes the texts past its character budget as plain text", () => {
     const budget = new MarkdownBudget(10, 1000);
@@ -248,6 +257,7 @@ describe("escapeMarkdown", () => {
       .replace(/&gt;/g, ">")
       .replace(/&quot;/g, '"')
       .replace(/&#39;/g, "'")
+      .replace(/&#(\d+);/g, (_, code: string) => String.fromCharCode(Number(code)))
       .replace(/&amp;/g, "&")
       .replace(/\s+/g, " ")
       .trim();
@@ -274,6 +284,8 @@ describe("escapeMarkdown", () => {
     "a\\b and a\\",
     "![x](https://example.com/u.png)",
     "[ref]: https://example.com",
+    "    *bold* and _x_",
+    "\tTabbed `code`",
   ])("draws %j exactly", (text) => {
     expect(drawn(escapeMarkdown(text))).toBe(text.replace(/\s+/g, " ").trim());
   });

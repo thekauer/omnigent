@@ -59,6 +59,19 @@ function escapeAllPunctuation(text: string): string {
  * is checked with the renderer's parser; anything it still reads as unsafe is escaped whole.
  */
 export function sanitizeMarkdown(markdown: string): string {
+  // Parsing is superlinear on some inputs, and deep nesting overflows the parser's stack.
+  if (markdown.length > MAX_SANITIZED_LENGTH) return escapeMarkdown(markdown);
+  try {
+    return sanitizeParsed(markdown);
+  } catch {
+    return escapeMarkdown(markdown);
+  }
+}
+
+/** The longest text parsed as markdown; a longer one is escaped as plain text. */
+export const MAX_SANITIZED_LENGTH = 4000;
+
+function sanitizeParsed(markdown: string): string {
   const kept = codeRanges(markdown);
   let out = "";
   let index = 0;

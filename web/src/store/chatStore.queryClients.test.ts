@@ -1,9 +1,14 @@
 // Store updates reach every wired query client, each patched from its own cache.
 import { QueryClient } from "@tanstack/react-query";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { childSessionsQueryKey } from "@/hooks/useChildSessions";
-import { handleSessionEvent, initChatStore, resetChatStoreForTest } from "@/store/chatStore";
+import {
+  handleSessionEvent,
+  initChatStore,
+  resetChatStoreForTest,
+  useChatStore,
+} from "@/store/chatStore";
 
 function newClient(): QueryClient {
   return new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -65,6 +70,32 @@ describe("chat store updates across query clients", () => {
         busy: true,
       });
     } finally {
+      release();
+      resetChatStoreForTest(standalone);
+    }
+  });
+
+  it("reads a background conversation's status from the client that loaded it", () => {
+    const standalone = newClient();
+    resetChatStoreForTest(standalone);
+    const embed = newClient();
+    const release = initChatStore(embed);
+    // The send itself never settles here: only that it started matters.
+    const fetchMock = vi.fn(() => new Promise<Response>(() => {}));
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      // Only the embed's list holds the conversation (idle); the standalone's has none.
+      embed.setQueryData(["conversations", "embed"], {
+        pages: [{ data: [{ id: "conv_bg", status: "idle" }] }],
+        pageParams: [undefined],
+      });
+      useChatStore.setState({
+        queuedMessages: [{ queueId: "q_1", text: "hi", conversationId: "conv_bg" }],
+      } as never);
+      useChatStore.getState().flushBackgroundQueues();
+      expect(useChatStore.getState().queuedMessages).toEqual([]);
+    } finally {
+      vi.unstubAllGlobals();
       release();
       resetChatStoreForTest(standalone);
     }

@@ -1414,11 +1414,14 @@ Deviations and why:
   takes `workbench.view.defaultHidden`.
 - `workbench.view.defaultHidden` (layout plan L11, decision 11) is a list of view ids, navigation
   entry command ids or `*` patterns that start hidden: `omnigent.files.view` hides the Files tab,
-  `omnigent.newSession` the New session row. It is an array, and a setting's value is replaced
-  as a whole, not merged: the built-in `omnigent.workbench` extension registers it, and
-  `configurationDefaults` of other extensions override it, the last registered default winning
-  (VS Code's rule for `configurationDefaults`). A product's `settings.defaults` sits above all of
-  them, and the user's settings JSON above that. The user's own choice wins: a view or entry shown
+  `omnigent.newSession` the New session row. The built-in `omnigent.workbench` extension
+  registers it with `mergeDefaultOverrides`: every extension's `configurationDefaults` value
+  applies, merged (not the last one, VS Code's rule for other settings), but another extension's
+  patterns match only its own views and navigation entries, so a `*` from one extension can't
+  hide the host's or another's. Built-ins may name any. A product's `settings.defaults` replaces
+  them all, and the user's settings JSON replaces that; under the product's `lockViewLocations`
+  only the product's value (or a built-in's) applies, as the user can't show a view again there.
+  The settings JSON hover names the extensions that set the default and the product's default. The user's own choice wins: a view or entry shown
   again from a right-click menu (the side bar's header row, the rail's tab strip, the navigation's
   padding) is stored shown, so it stays shown across reloads, until View: Reset Layout returns to
   the defaults. A product's `hiddenViews` still removes what it names, whatever the user chose.

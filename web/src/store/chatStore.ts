@@ -1835,17 +1835,26 @@ async function adoptSnapshotModel(conversationId: string): Promise<void> {
  * @returns the row's status, or `undefined` when no loaded page holds the row.
  */
 function cachedConversationStatus(conversationId: string): string | undefined {
-  if (queryClient === null) return undefined;
-  for (const [, data] of queryClient.getQueriesData<ConversationsInfiniteData>({
-    queryKey: ["conversations"],
-  })) {
-    for (const page of data?.pages ?? []) {
-      for (const row of page.data) {
-        if (row.id === conversationId) return row.status;
+  // Every wired client's list: the row may be loaded only in an embed's.
+  let status: string | undefined;
+  let found = false;
+  eachQueryClient((client) => {
+    if (found) return;
+    for (const [, data] of client.getQueriesData<ConversationsInfiniteData>({
+      queryKey: ["conversations"],
+    })) {
+      for (const page of data?.pages ?? []) {
+        for (const row of page.data) {
+          if (row.id === conversationId) {
+            status = row.status;
+            found = true;
+            return;
+          }
+        }
       }
     }
-  }
-  return undefined;
+  });
+  return status;
 }
 
 /**
@@ -2732,17 +2741,20 @@ export const useChatStore = create<ChatState>((_rootSet, get) => ({
     // scrolled past the loaded pages has no row here → treated as not-idle and
     // left for the foreground flush when the user navigates back to it.
     const statusById = new Map<string, string | undefined>();
-    for (const [, data] of queryClient.getQueriesData<ConversationsInfiniteData>({
-      queryKey: ["conversations"],
-    })) {
-      for (const page of data?.pages ?? []) {
-        for (const row of page.data) {
-          if (candidateIds.has(row.id) && !statusById.has(row.id)) {
-            statusById.set(row.id, row.status);
+    // Every wired client's list: a conversation may be loaded only in an embed's.
+    eachQueryClient((client) => {
+      for (const [, data] of client.getQueriesData<ConversationsInfiniteData>({
+        queryKey: ["conversations"],
+      })) {
+        for (const page of data?.pages ?? []) {
+          for (const row of page.data) {
+            if (candidateIds.has(row.id) && !statusById.has(row.id)) {
+              statusById.set(row.id, row.status);
+            }
           }
         }
       }
-    }
+    });
 
     // One message per idle conversation per call: POSTing makes it busy, so the
     // next idle (via WS/poll) triggers this again for the next message (FIFO).

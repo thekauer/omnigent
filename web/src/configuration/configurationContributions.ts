@@ -202,9 +202,16 @@ function propertyOf(
     if (typeof raw.order === "number" && Number.isFinite(raw.order)) schema.order = raw.order;
     else warnings.push(`${where}.order must be a number`);
   }
-  const deprecation =
-    textOf(raw.deprecationMessage, MAX_DESCRIPTION_LENGTH) ??
-    textOf(raw.markdownDeprecationMessage, MAX_DESCRIPTION_LENGTH);
+  // Drawn in the same hovers as the description: text, or sanitized markdown, for a third party.
+  const plainDeprecation = textOf(raw.deprecationMessage, MAX_DESCRIPTION_LENGTH);
+  const richDeprecation = textOf(raw.markdownDeprecationMessage, MAX_DESCRIPTION_LENGTH);
+  const deprecation = trusted
+    ? (plainDeprecation ?? richDeprecation)
+    : plainDeprecation !== undefined
+      ? escapeMarkdown(plainDeprecation)
+      : richDeprecation !== undefined
+        ? markdown.sanitize(richDeprecation)
+        : undefined;
   if (deprecation !== undefined) schema.deprecationMessage = deprecation;
   if (raw.defaultOverridable !== undefined) {
     if (!options.builtIn) {

@@ -14,6 +14,8 @@ export function escapeMarkdown(text: string): string {
       .replace(/^([ \t]*)([#>+=-])/gm, "$1\\$2")
       // Ordered list markers (`1.` and `1)`), not numbers such as `1.5`.
       .replace(/^([ \t]*\d{1,9})([.)])(?=[ \t]|$)/gm, "$1\\$2")
+      // Leading spaces and tabs as entities: indented, a line would draw as a code block.
+      .replace(/^[ \t]+/gm, (indent) => indent.replace(/ /g, "&#32;").replace(/\t/g, "&#9;"))
   );
 }
 

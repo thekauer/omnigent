@@ -42,6 +42,7 @@ import { conversationRegistry } from "@/store/conversationRegistry";
 import { cn } from "@/lib/utils";
 import { readSessionWorkspaceState, writeSessionWorkspaceState } from "@/lib/sessionWorkspaceState";
 import { readDefaultWorkspacePanelOpen } from "@/lib/workspacePanelPreferences";
+import { useWorkbenchScope } from "@/workbench/workbenchScope";
 import { SidebarEditRow } from "@/shell/SidebarEditRow";
 import {
   SIDEBAR_ROW,
@@ -229,9 +230,13 @@ export function RearrangeableGrid({
     };
   }, [title]);
   const workspaceKey = `grid:${grid.id}`;
+  const { state: mountLayoutState } = useWorkbenchScope();
   const [workspace, setWorkspace] = useState(() => {
     const saved = readSessionWorkspaceState(workspaceKey);
-    return { open: saved.open ?? readDefaultWorkspacePanelOpen(), widthPx: saved.widthPx };
+    return {
+      open: saved.open ?? readDefaultWorkspacePanelOpen(mountLayoutState),
+      widthPx: saved.widthPx,
+    };
   });
   useEffect(() => writeSessionWorkspaceState(workspaceKey, workspace), [workspaceKey, workspace]);
   const [maximized, setMaximized] = useState(false);

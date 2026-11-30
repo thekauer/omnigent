@@ -9,7 +9,7 @@
 // `SessionWorkspaceState.open` wins on restore.
 
 import { configurationService } from "@/configuration/configurationService";
-import { LAYOUT_SLOTS, layoutState } from "@/workbench/layoutState";
+import { LAYOUT_SLOTS, layoutState, type LayoutStateStore } from "@/workbench/layoutState";
 import {
   readSecondarySideBarDefaultVisibility,
   SECONDARY_SIDE_BAR_DEFAULT_VISIBILITY_SETTING,
@@ -80,8 +80,8 @@ configurationService.onDidChangeConfiguration((event) => {
 });
 
 /** How the rail was last left (layout state), when that differs from the intent. */
-function lastLeftState(): WorkspacePanelDefault | null {
-  const stored = layoutState.get(LAYOUT_SLOTS.auxiliaryBarLastVisibility);
+function lastLeftState(store: LayoutStateStore): WorkspacePanelDefault | null {
+  const stored = store.get(LAYOUT_SLOTS.auxiliaryBarLastVisibility);
   return typeof stored === "string" && isWorkspacePanelDefault(stored) ? stored : null;
 }
 
@@ -95,10 +95,13 @@ function intendedDefault(): WorkspacePanelDefault {
  * the settings JSON's `workbench.secondarySideBar.defaultVisibility` (`hidden` by default).
  * Never throws, so a corrupt entry can't break app boot.
  */
-export function readWorkspacePanelDefault(): WorkspacePanelDefault {
+export function readWorkspacePanelDefault(
+  store: LayoutStateStore = layoutState,
+): WorkspacePanelDefault {
   if (typeof window === "undefined") return WORKSPACE_PANEL_DEFAULT;
   return (
-    lastLeftState() ?? (readSecondarySideBarDefaultVisibility() === "hidden" ? "collapsed" : "open")
+    lastLeftState(store) ??
+    (readSecondarySideBarDefaultVisibility() === "hidden" ? "collapsed" : "open")
   );
 }
 
@@ -130,16 +133,19 @@ export function writeWorkspacePanelDefault(value: WorkspacePanelDefault): void {
  * Boolean form of {@link readWorkspacePanelDefault} for AppShell's
  * `rightPanelOpen` fallback when a session has no saved `open` state.
  */
-export function readDefaultWorkspacePanelOpen(): boolean {
-  return readWorkspacePanelDefault() === "open";
+export function readDefaultWorkspacePanelOpen(store: LayoutStateStore = layoutState): boolean {
+  return readWorkspacePanelDefault(store) === "open";
 }
 
 /**
  * Record the rail's visibility as the state the next chat starts from: what the user dragged
  * and toggled is layout state, not the settings JSON (decision 4).
  */
-export function writeDefaultWorkspacePanelOpen(open: boolean): void {
+export function writeDefaultWorkspacePanelOpen(
+  open: boolean,
+  store: LayoutStateStore = layoutState,
+): void {
   const intent = intendedDefault();
   const value: WorkspacePanelDefault = open ? "open" : "collapsed";
-  layoutState.set(LAYOUT_SLOTS.auxiliaryBarLastVisibility, value === intent ? undefined : value);
+  store.set(LAYOUT_SLOTS.auxiliaryBarLastVisibility, value === intent ? undefined : value);
 }

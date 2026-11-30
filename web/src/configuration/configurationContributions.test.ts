@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { parseConfigurationContributions } from "./configurationContributions";
 import { ConfigurationRegistry } from "./configurationRegistry";
+import { isSafeMarkdown } from "./markdownSanitizer";
 
 describe("parseConfigurationContributions", () => {
   it("reads VS Code's shape: one node or an array of titled nodes", () => {
@@ -153,6 +154,20 @@ describe("parseConfigurationContributions", () => {
     expect(properties["acme.x.md"]?.description).toBe(
       "See \\![beacon](https://tracker.example/p.gif) and \\![r][ref] &lt;img src=x> [docs](https://example.com)",
     );
+    // A deprecation message is drawn in the same hovers: text, or markdown without images.
+    const deprecated = parseConfigurationContributions("acme.x", {
+      configuration: {
+        properties: {
+          "acme.x.old": { type: "string", deprecationMessage: "Use <b>new</b> *now*" },
+          "acme.x.older": {
+            type: "string",
+            markdownDeprecationMessage: "![x](https://evil.example/t.png) [y](javascript:alert(1))",
+          },
+        },
+      },
+    }).contributions.nodes[0]!.properties;
+    expect(deprecated["acme.x.old"]?.deprecationMessage).toBe("Use &lt;b>new&lt;/b> \\*now\\*");
+    expect(isSafeMarkdown(deprecated["acme.x.older"]!.deprecationMessage!)).toBe(true);
     // A built-in's description stays markdown.
     const builtIn = parseConfigurationContributions(
       "omnigent.x",

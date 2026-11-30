@@ -5656,7 +5656,7 @@ describe("Mobile session menu", () => {
       button: 0,
       ctrlKey: false,
     });
-    expect(screen.getByRole("menuitem", { name: /Agents\s*1/i })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: /Agents,?\s*1/i })).toBeInTheDocument();
     expect(screen.queryByRole("menuitem", { name: /Files/i })).toBeNull();
     expect(screen.queryByRole("menuitem", { name: /Changes/i })).toBeNull();
     expect(screen.queryByRole("menuitem", { name: /Shells/i })).toBeNull();

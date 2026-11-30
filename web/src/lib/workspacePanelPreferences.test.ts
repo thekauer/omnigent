@@ -9,7 +9,7 @@ import {
   writeWorkspacePanelDefault,
 } from "./workspacePanelPreferences";
 import { readStoredSettings, SETTINGS_STORAGE_KEY } from "@/configuration/settingsDocument";
-import { LAYOUT_SLOTS, layoutState } from "@/workbench/layoutState";
+import { LAYOUT_SLOTS, layoutState, LayoutStateStore } from "@/workbench/layoutState";
 import { configurationService } from "@/configuration/configurationService";
 
 const STORAGE_KEY = "omnigent:default-workspace-panel";
@@ -89,6 +89,17 @@ describe("workspacePanelPreferences — read/write", () => {
     configurationService.reload();
     expect(layoutState.get(LAYOUT_SLOTS.auxiliaryBarLastVisibility)).toBeUndefined();
     expect(readWorkspacePanelDefault()).toBe("collapsed");
+  });
+});
+
+describe("workspacePanelPreferences: per mount", () => {
+  it("keeps the rail's last state in the mount's own layout state", () => {
+    const embed = new LayoutStateStore("omnigent:layout-state@embed:panel-test");
+    writeDefaultWorkspacePanelOpen(true, embed);
+    expect(readDefaultWorkspacePanelOpen(embed)).toBe(true);
+    // The standalone app's state is not the embed's.
+    expect(layoutState.get(LAYOUT_SLOTS.auxiliaryBarLastVisibility)).toBeUndefined();
+    expect(readDefaultWorkspacePanelOpen()).toBe(false);
   });
 });
 
