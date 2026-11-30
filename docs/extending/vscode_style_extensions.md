@@ -1454,7 +1454,9 @@ Deviations and why:
 - A product's settings and layout (layout plan L8, decision 9; `product/productConfig.ts`):
   `OmnigentAppProps.product.settings` and `.layout` over a build's `web/product.json` over the
   server's `product: settings:` and `product: layout:` (snake_case there, as `/v1/info` serves
-  them). `settings.defaults` and `settings.locked` map any registered setting key to a value:
+  them). A dev server can serve another file in place of `web/product.json`:
+  `OMNIGENT_PRODUCT_JSON=/path/product.json` (`web/vite.omnigentProductFile.ts`; the theme, settings
+  and layout from it, a bad file failing startup, an edit reloading the page). `settings.defaults` and `settings.locked` map any registered setting key to a value:
   the configuration service's product defaults (a first run and a reset) and locks (applied
   last, refused on write, "Set by product" in the settings JSON); each value is checked
   against the setting's schema as the user's are. The maps merge per key across the sources

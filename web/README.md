@@ -38,6 +38,17 @@ mount and authenticates with your `databricks auth login` token automatically:
 OMNIGENT_URL=https://my-workspace.databricks.com pnpm run dev
 ```
 
+To try a product's theme, settings and layout against a server whose config you
+don't control, set `OMNIGENT_PRODUCT_JSON` to a product file (the shape of
+`web/product.json`: `{ "theme": ..., "settings": ..., "layout": ... }`). The dev
+server serves it in place of `web/product.json`, so it sits below an embed's
+`product` prop and above the server's `/v1/info` blocks. A missing or invalid file
+stops the dev server at startup; an edit reloads the page. Builds and tests ignore it.
+
+```bash
+OMNIGENT_PRODUCT_JSON=$PWD/my-product.json pnpm run dev
+```
+
 Additional `omnigent server` options:
 
 | Flag                  | Default                | Description                          |

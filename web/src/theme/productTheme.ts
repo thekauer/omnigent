@@ -5,6 +5,7 @@
 // comes from the highest source that sets it; the locked maps merge per key.
 
 import { SERVER_INFO_OFFLINE_FALLBACK } from "@/lib/bootCapabilities";
+import { BUILD_PRODUCT_FILE } from "@/product/buildProductFile";
 import type { ProductSettingsConfig } from "@/product/productConfig";
 import type { ProductLayoutConfig } from "@/workbench/productLayout";
 import { FALLBACK_SERVER_INFO, type ServerInfo } from "@/lib/capabilities";
@@ -392,12 +393,6 @@ export function getProductTheme(): ProductThemeConfig | null {
   return themeService.getProductPolicy();
 }
 
-// The build's `web/product.json` (`{ "theme": { ... } }`), when a product build ships one.
-const BUILD_FILES = import.meta.glob<unknown>("../../product.json", {
-  eager: true,
-  import: "default",
-});
-
 /** Where the server's last product theme is kept, for the first paint of the next load. */
 export const LAST_SERVER_PRODUCT_THEME_STORAGE_KEY = "omnigent:ui-product-theme-server";
 
@@ -424,7 +419,7 @@ export function applyServerProductTheme(info: ServerInfo): void {
 
 /** Reads the build's product file into its source; call once, before the theme first applies. */
 export function applyBuildProductTheme(options: { apply?: boolean } = {}): void {
-  const file = Object.values(BUILD_FILES)[0];
+  const file = BUILD_PRODUCT_FILE;
   if (file === undefined) return;
   setProductTheme(
     "build",

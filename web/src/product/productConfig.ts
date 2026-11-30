@@ -20,6 +20,7 @@ import {
   INVALID_LOCKED_VALUE,
 } from "@/configuration/configurationService";
 import { snapshotPlainData } from "@/theme/validate";
+import { BUILD_PRODUCT_FILE } from "./buildProductFile";
 import {
   type ProductLayoutConfig,
   type ProductLayoutPolicy,
@@ -548,12 +549,6 @@ export function createEmbedProductConfigSource(
   };
 }
 
-// The build's `web/product.json` (`{ "settings": ..., "layout": ... }`), when a build ships one.
-const BUILD_FILES = import.meta.glob<unknown>("../../product.json", {
-  eager: true,
-  import: "default",
-});
-
 /**
  * The base of the key where an identified server's last product settings and layout are kept, for
  * the next load's start: `<base>@<server identity>`, so a server change (or another embed's server)
@@ -619,7 +614,7 @@ function setServerConfig(
 
 /** The build's file and the server's last-known configuration, before the server answers. */
 export function applyBootProductConfigs(options: { apply?: boolean } = {}): void {
-  const file = Object.values(BUILD_FILES)[0];
+  const file = BUILD_PRODUCT_FILE;
   if (file !== undefined) {
     setProductConfig("build", parseProductConfig(file, "product.json"), { apply: false });
   }

@@ -6,6 +6,7 @@ import type { Plugin, ProxyOptions } from "vite";
 import { defineConfig } from "vitest/config";
 import { checkStartupToken, DevProxyToken } from "./vite.devProxyToken";
 import { omnigentExtensionsDev } from "./vite.omnigentExtensions";
+import { omnigentProductFileDev } from "./vite.omnigentProductFile";
 import { shikiManualChunk } from "./vite.shiki";
 import { streamdownManualChunk } from "./vite.streamdown";
 import { workerBuildOptions } from "./vite.workerExports";
@@ -305,6 +306,8 @@ export default defineConfig(({ command }) => ({
     devProxyAuth(),
     // VS Code-style extensions from OMNIGENT_WEB_EXTENSION_DEV_PATHS (dev only).
     omnigentExtensionsDev(),
+    // The product file from OMNIGENT_PRODUCT_JSON in place of web/product.json (dev only).
+    omnigentProductFileDev(),
     safariLookbehindWorkarounds(),
     react(),
     tailwindcss(),
