@@ -7,6 +7,7 @@ import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react"
 import type { ContextKeyValue } from "@/vscodeExtensions/contextKeys";
 import { LAYOUT_SLOTS, type LayoutStateStore, layoutState } from "@/workbench/layoutState";
 import {
+  hasActiveWorkbenchScopes,
   isActiveWorkbenchScope,
   subscribeActiveWorkbenchScope,
   useWorkbenchScope,
@@ -102,7 +103,8 @@ export function useRememberSidebarVisible(open: boolean, remember: boolean): voi
 /**
  * Publishes the shell's workbench context keys while this mount is the active one, and again
  * when it becomes active: the window's keys are the active mount's, so an inactive mount
- * publishes nothing, and the keys go when the mount does.
+ * publishes nothing. The keys go when the mount does, and when the last mount goes they are
+ * cleared even if this one was not the active one (no mount is left to publish them).
  */
 export function useWorkbenchContextKeys(
   values: Readonly<Record<string, ContextKeyValue>>,
@@ -121,7 +123,7 @@ export function useWorkbenchContextKeys(
     const unsubscribe = subscribeActiveWorkbenchScope(publishIfActive);
     return () => {
       unsubscribe();
-      if (isActiveWorkbenchScope(scope)) context.replace({});
+      if (isActiveWorkbenchScope(scope) || !hasActiveWorkbenchScopes()) context.replace({});
     };
   }, [context, scope]);
 }
