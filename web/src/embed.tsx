@@ -88,6 +88,8 @@ import {
   applyBootProductConfigs,
   applyServerProductConfig,
   createEmbedProductConfigSource,
+  createServerProductConfigOwner,
+  releaseServerProductConfig,
   parseProductConfig,
 } from "./product/productConfig";
 import {
@@ -201,6 +203,8 @@ export interface OmnigentAppProps extends OmnigentHostConfig {
  */
 function EmbedCapabilitiesProvider({ children }: { children: ReactNode }) {
   const [info, setInfo] = useState<ServerInfo | "loading">("loading");
+  // This app's own slot for an unidentified server's product policy.
+  const [serverOwner] = useState(createServerProductConfigOwner);
   useEffect(() => {
     let alive = true;
     const boot = createBootServerInfo(resolveServerInfo());
@@ -210,13 +214,15 @@ function EmbedCapabilitiesProvider({ children }: { children: ReactNode }) {
     void boot.settled.then((resolved) => {
       // The server's product theme, settings and layout, below the embed's and the build's.
       applyServerProductTheme(resolved);
-      applyServerProductConfig(resolved);
+      // A probe answered after unmount must not re-install the policy the unmount released.
+      if (alive) applyServerProductConfig(resolved, serverOwner);
       if (alive) setInfo(resolved);
     });
     return () => {
       alive = false;
+      releaseServerProductConfig(serverOwner);
     };
-  }, []);
+  }, [serverOwner]);
   return <CapabilitiesContext.Provider value={info}>{children}</CapabilitiesContext.Provider>;
 }
 

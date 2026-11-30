@@ -414,14 +414,16 @@ export function mergeProductConfigs(configs: readonly (ProductSettingsAndLayout 
 
 // --- the sources -----------------------------------------------------------------------
 
-/** The sources the window shares: every mount's layout policy is built over them. */
-export const PRODUCT_CONFIG_SOURCES = ["build", "server"] as const;
+/** The sources the window shares: every mount's layout policy is built over them (the server's are in `serverConfigs`). */
+export const PRODUCT_CONFIG_SOURCES = ["build"] as const;
 export type ProductConfigSource = (typeof PRODUCT_CONFIG_SOURCES)[number];
 
 /** The configuration service's source name for the product's settings. */
 export const PRODUCT_SETTINGS_POLICY_SOURCE = "product";
 
 const configured = new Map<ProductConfigSource, ProductSettingsAndLayout>();
+/** The server's policy per slot: `identity:<server identity>`, or an unidentified app's own slot. */
+const serverConfigs = new Map<string, ProductSettingsAndLayout>();
 /** Each mounted `OmnigentApp`: its own configuration and the layout policy it is built into. */
 interface MountedProduct {
   readonly config: ProductSettingsAndLayout | undefined;
@@ -455,7 +457,7 @@ export function setProductConfigSinks(next: Partial<Sinks>): () => void {
 
 function applyMerged(): void {
   const embeds = [...mounted.entries()].sort(([a], [b]) => b - a).map(([, mount]) => mount.config);
-  const shared = PRODUCT_CONFIG_SOURCES.map((source) => configured.get(source));
+  const shared = [configured.get("build"), ...serverConfigs.values()];
   // Each layout is its own policy: the standalone app's, then each mount's over the shared sources.
   sinks.standaloneLayout.set(mergeProductConfigs(shared).layout);
   for (const mount of mounted.values()) {
@@ -553,11 +555,9 @@ const BUILD_FILES = import.meta.glob<unknown>("../../product.json", {
 });
 
 /**
- * The base of the key where the server's last product settings and layout are kept, for the next
- * load's start: `<base>@<server identity>`, so a server change (or another embed's server) never
- * reads them. A server with no identity (an embedder's `fetcher` and no `serverIdentity`) is kept
- * under `<base>@unidentified:<origin>`: its servers aren't told apart, so a failed probe still
- * keeps the last-known policy, and such embedders should set `serverIdentity`.
+ * The base of the key where an identified server's last product settings and layout are kept, for
+ * the next load's start: `<base>@<server identity>`, so a server change (or another embed's server)
+ * never reads them.
  *
  * The unkeyed entry of earlier builds has no known owner. It is read only for the same-origin
  * server (a wrong owner's locks fail closed, which is acceptable), and removed only when that
@@ -570,26 +570,51 @@ function sameOriginLegacyKey(): string {
   return `${LAST_SERVER_PRODUCT_CONFIG_STORAGE_KEY}@${window.location.origin}`;
 }
 
+/** Which app an unidentified server's policy belongs to; see `createServerProductConfigOwner`. */
+export interface ServerProductConfigOwner {
+  readonly slot: string;
+}
+
+let serverOwners = 0;
+
+/** One mounted app's owner for its server's answers. Release it on unmount. */
+export function createServerProductConfigOwner(): ServerProductConfigOwner {
+  serverOwners += 1;
+  return { slot: `app:${serverOwners}` };
+}
+
+/** The owner of an answer that names none. */
+const defaultServerOwner = createServerProductConfigOwner();
+
 /**
- * Origins already warned about an embedder without a `serverIdentity`. Its entry is shared by
- * every such embed on the origin: one embed's server policy can then apply to another's after a
- * failed probe. The key is kept anyway, since it fails closed for locks (a server's locks hold
- * rather than lift); a `serverIdentity` per server keeps each one's policy apart.
+ * Origins already warned about an embedder without a `serverIdentity`. Such an embed keeps its
+ * server's policy in memory for its own app only, and nothing is kept across loads.
  */
 const warnedUnidentifiedOrigins = new Set<string>();
 
-/** The key the server the app talks to keeps its last-known configuration under. */
-export function lastServerProductConfigKey(): string {
-  const identity = getOmnigentServerIdentity();
-  if (identity !== null) return `${LAST_SERVER_PRODUCT_CONFIG_STORAGE_KEY}@${identity}`;
+function warnUnidentified(): void {
   const origin = window.location.origin;
-  if (!warnedUnidentifiedOrigins.has(origin)) {
-    warnedUnidentifiedOrigins.add(origin);
-    console.warn(
-      `[product] an embed on ${origin} has a fetcher but no serverIdentity; its last-known product policy is shared with other such embeds on this origin. Set serverIdentity to keep each server's policy apart.`,
-    );
-  }
-  return `${LAST_SERVER_PRODUCT_CONFIG_STORAGE_KEY}@unidentified:${origin}`;
+  if (warnedUnidentifiedOrigins.has(origin)) return;
+  warnedUnidentifiedOrigins.add(origin);
+  console.warn(
+    `[product] an embed on ${origin} has a fetcher but no serverIdentity; its server's product policy is kept in memory for that app only and is not kept across loads. Set serverIdentity to keep each server's policy across loads.`,
+  );
+}
+
+/** The key an identified server keeps its last-known configuration under; null without an identity. */
+export function lastServerProductConfigKey(): string | null {
+  const identity = getOmnigentServerIdentity();
+  return identity === null ? null : `${LAST_SERVER_PRODUCT_CONFIG_STORAGE_KEY}@${identity}`;
+}
+
+function setServerConfig(
+  slot: string,
+  config: ProductSettingsAndLayout | undefined,
+  options: { apply?: boolean } = {},
+): void {
+  if (config && (config.settings || config.layout)) serverConfigs.set(slot, config);
+  else serverConfigs.delete(slot);
+  if (options.apply !== false) applyMerged();
 }
 
 /** The build's file and the server's last-known configuration, before the server answers. */
@@ -602,18 +627,19 @@ export function applyBootProductConfigs(options: { apply?: boolean } = {}): void
   if (options.apply !== false) applyMerged();
 }
 
+/** An unidentified server has no stored policy, so only an identified server's is read. */
 function applyLastServerProductConfig(options: { apply?: boolean } = {}): void {
-  if (configured.has("server")) return;
+  const identity = getOmnigentServerIdentity();
+  if (identity === null) return;
+  const slot = `identity:${identity}`;
+  if (serverConfigs.has(slot)) return;
   let last: unknown;
-  const key = lastServerProductConfigKey();
+  const key = `${LAST_SERVER_PRODUCT_CONFIG_STORAGE_KEY}@${identity}`;
   try {
     let text = window.localStorage.getItem(key);
     // The unkeyed entry of earlier builds still applies to the same-origin server until that
     // server answers, so an upgrade never starts without its locks.
-    if (
-      text === null &&
-      key === `${LAST_SERVER_PRODUCT_CONFIG_STORAGE_KEY}@${window.location.origin}`
-    ) {
+    if (text === null && key === sameOriginLegacyKey()) {
       text = window.localStorage.getItem(LAST_SERVER_PRODUCT_CONFIG_STORAGE_KEY);
     }
     last =
@@ -621,26 +647,35 @@ function applyLastServerProductConfig(options: { apply?: boolean } = {}): void {
   } catch {
     last = undefined;
   }
-  setProductConfig("server", parseProductConfig(last, "server, last known"), options);
+  setServerConfig(slot, parseProductConfig(last, "server, last known"), options);
 }
 
 /**
- * Takes the server's `/v1/info` product settings and layout as the lowest source, kept for the
- * next load. A failed probe (the fallback info) says nothing new: the policy this server last
- * gave, kept under its key, holds, so a network error never lifts the locks it set (a server
- * never seen before has none to keep).
+ * Takes the server's `/v1/info` product settings and layout as the lowest source. An identified
+ * server's answer is kept for the next load under its identity; an unidentified one's stays in
+ * memory, in the owner's slot, so another embed's answer never replaces it. A failed probe (the
+ * fallback info) says nothing new: the last-known policy holds, so a network error never lifts
+ * the locks the server set.
  */
-export function applyServerProductConfig(info: ServerInfo): void {
+export function applyServerProductConfig(
+  info: ServerInfo,
+  owner: ServerProductConfigOwner = defaultServerOwner,
+): void {
   if (info === FALLBACK_SERVER_INFO || info === SERVER_INFO_OFFLINE_FALLBACK) {
     applyLastServerProductConfig();
     return;
   }
   const config = parseServerProductConfig(info.product);
-  const key = lastServerProductConfigKey();
+  const identity = getOmnigentServerIdentity();
+  if (identity === null) {
+    warnUnidentified();
+    setServerConfig(owner.slot, config);
+    return;
+  }
   try {
-    if (config.settings || config.layout) {
-      window.localStorage.setItem(key, JSON.stringify(config));
-    } else window.localStorage.removeItem(key);
+    const key = `${LAST_SERVER_PRODUCT_CONFIG_STORAGE_KEY}@${identity}`;
+    if (config.settings || config.layout) window.localStorage.setItem(key, JSON.stringify(config));
+    else window.localStorage.removeItem(key);
     // The unkeyed entry is the same-origin server's only by assumption: its answer replaces it.
     if (key === sameOriginLegacyKey()) {
       window.localStorage.removeItem(LAST_SERVER_PRODUCT_CONFIG_STORAGE_KEY);
@@ -648,12 +683,20 @@ export function applyServerProductConfig(info: ServerInfo): void {
   } catch {
     // Storage errors only lose the next start's server policy.
   }
-  setProductConfig("server", config);
+  setServerConfig(`identity:${identity}`, config);
+}
+
+/** Drops an unmounted app's own policy from an unidentified server; identified policies stay. */
+export function releaseServerProductConfig(owner: ServerProductConfigOwner): void {
+  if (!serverConfigs.has(owner.slot)) return;
+  serverConfigs.delete(owner.slot);
+  applyMerged();
 }
 
 /** For tests: forgets every source. */
 export function resetProductConfigsForTests(): void {
   configured.clear();
+  serverConfigs.clear();
   mounted.clear();
   appliedKey = "";
   warnedUnidentifiedOrigins.clear();

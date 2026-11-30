@@ -9,6 +9,7 @@ import {
   applyBootProductConfigs,
   applyServerProductConfig,
   createEmbedProductConfigSource,
+  createServerProductConfigOwner,
   LAST_SERVER_PRODUCT_CONFIG_STORAGE_KEY,
   lastServerProductConfigKey,
   mergeProductConfigs,
@@ -20,6 +21,7 @@ import {
   PRODUCT_VALUE_MAX_DEPTH,
   PRODUCT_VALUE_MAX_NODES,
   productValueCost,
+  releaseServerProductConfig,
   resetProductConfigsForTests,
   setProductConfig,
   setProductConfigSinks,
@@ -388,35 +390,63 @@ describe("the server's last-known policy, per server", () => {
     expect(localStorage.getItem(LAST_SERVER_PRODUCT_CONFIG_STORAGE_KEY)).toBeNull();
   });
   // The host config keeps a fetcher once set (its guard), so this runs last in the file.
-  it("keeps an unidentified server's last-known policy, so a failed probe on reload keeps its locks", () => {
+  it("keeps an unidentified server's policy per app: another app's answer never lifts it", () => {
     const service = configuration();
     restore = setProductConfigSinks({
       configuration: service,
       standaloneLayout: new ProductLayoutPolicy(),
     });
-    // An embedder's fetcher alone: its servers aren't told apart, so the page's origin keys them.
+    // An embedder's fetcher alone: no identity, so nothing is stored under a shared key.
     setOmnigentHostConfig({ fetcher: vi.fn() } as unknown as Parameters<
       typeof setOmnigentHostConfig
     >[0]);
-    const key = `${LAST_SERVER_PRODUCT_CONFIG_STORAGE_KEY}@unidentified:${window.location.origin}`;
-    expect(lastServerProductConfigKey()).toBe(key);
-    applyServerProductConfig(serverInfoLocking("acme.layout.location", "b"));
-    expect(localStorage.getItem(key)).toContain("acme.layout.location");
-    // The next load's probe fails: the server's locks hold.
-    resetProductConfigsForTests();
-    applyServerProductConfig(FALLBACK_SERVER_INFO);
+    const firstApp = createServerProductConfigOwner();
+    const secondApp = createServerProductConfigOwner();
+    applyServerProductConfig(serverInfoLocking("acme.layout.location", "b"), firstApp);
     expect(service.isLocked("acme.layout.location")).toBe(true);
+    // The second app's probe succeeds without a product block: the first app's lock holds.
+    applyServerProductConfig({} as unknown as ServerInfo, secondApp);
+    expect(service.isLocked("acme.layout.location")).toBe(true);
+    // The first app's probe fails: its last answer holds.
+    applyServerProductConfig(FALLBACK_SERVER_INFO, firstApp);
+    expect(service.isLocked("acme.layout.location")).toBe(true);
+    // Unmounting the first app drops its policy.
+    releaseServerProductConfig(firstApp);
+    expect(service.isLocked("acme.layout.location")).toBe(false);
+  });
+
+  it("neither stores nor clears the shared persisted entry for an unidentified server", () => {
+    const service = configuration();
+    restore = setProductConfigSinks({
+      configuration: service,
+      standaloneLayout: new ProductLayoutPolicy(),
+    });
+    setOmnigentHostConfig({ fetcher: vi.fn() } as unknown as Parameters<
+      typeof setOmnigentHostConfig
+    >[0]);
+    const sharedKey = `${LAST_SERVER_PRODUCT_CONFIG_STORAGE_KEY}@unidentified:${window.location.origin}`;
+    localStorage.setItem(
+      sharedKey,
+      JSON.stringify({ settings: { locked: { "acme.layout.location": "b" } } }),
+    );
+    applyServerProductConfig(serverInfoLocking("acme.layout.visible", "x"));
+    applyServerProductConfig({} as unknown as ServerInfo);
+    expect(localStorage.getItem(sharedKey)).not.toBeNull();
+    // Nothing is read back from it either, on a reload.
+    resetProductConfigsForTests();
+    applyBootProductConfigs();
+    expect(service.isLocked("acme.layout.location")).toBe(false);
   });
 });
 
 describe("an embedder without a serverIdentity", () => {
-  it("warns once per origin that its last-known policy is shared with other such embeds", () => {
+  it("warns once per origin that its server policy is kept for that app only", () => {
     const warn = vi.mocked(console.warn);
     setOmnigentHostConfig({ fetcher: vi.fn() } as unknown as Parameters<
       typeof setOmnigentHostConfig
     >[0]);
-    lastServerProductConfigKey();
-    lastServerProductConfigKey();
+    applyServerProductConfig({} as unknown as ServerInfo);
+    applyServerProductConfig({} as unknown as ServerInfo);
     const embedWarnings = warn.mock.calls.filter(([message]) =>
       String(message).includes("serverIdentity"),
     );
