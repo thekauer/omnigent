@@ -183,6 +183,31 @@ describe("LayoutService root removal", () => {
   });
 });
 
+describe("LayoutService root attribute", () => {
+  it("marks a root with no box with the window's layout, which its CSS variants read", () => {
+    const layout = new LayoutService();
+    const setAttribute = vi.fn();
+    const root = {
+      getBoundingClientRect: () => ({ width: 0, height: 0 }),
+      setAttribute,
+      removeAttribute: vi.fn(),
+    } as unknown as HTMLElement;
+    vi.stubGlobal("window", {
+      matchMedia: (query: string) => ({
+        matches: query.includes("max-width"),
+        addEventListener() {},
+        removeEventListener() {},
+      }),
+    });
+    try {
+      layout.setRoot(root);
+      expect(setAttribute).toHaveBeenLastCalledWith("data-layout-width", "mobile");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
 describe("LayoutService part boxes", () => {
   it("reports whether the shell maximized a part, false when it doesn't", () => {
     const layout = new LayoutService();

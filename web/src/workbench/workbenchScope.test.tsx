@@ -255,9 +255,10 @@ describe("an embed's breakpoints (decision 14)", () => {
     expect(root.root).toHaveAttribute(LAYOUT_WIDTH_ATTRIBUTE, "desktop");
     expect(mobile.result.current).toEqual([false, false]);
     expect(isDesktopLayout(scope.layout)).toBe(true);
-    // A root with no box (not laid out) follows the window again, unmarked.
+    // A root with no box (not laid out) follows the window again, and is marked with its layout.
     root.resize({ width: 0, height: 0 });
-    expect(root.root).not.toHaveAttribute(LAYOUT_WIDTH_ATTRIBUTE);
+    expect(root.root).toHaveAttribute(LAYOUT_WIDTH_ATTRIBUTE, "desktop");
+    expect(mobile.result.current).toEqual([false, false]);
     root.remove();
     expect(root.root).not.toHaveAttribute(LAYOUT_WIDTH_ATTRIBUTE);
   });

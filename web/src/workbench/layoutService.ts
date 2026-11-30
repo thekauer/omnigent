@@ -185,11 +185,11 @@ export class LayoutService {
     }
     this.rootSize = next;
     const viewport = next ? viewportOfSize(next.width, next.height) : null;
-    if (viewport) {
-      this.root?.setAttribute(LAYOUT_WIDTH_ATTRIBUTE, layoutWidthAttributeValue(viewport));
-    } else {
-      this.root?.removeAttribute(LAYOUT_WIDTH_ATTRIBUTE);
-    }
+    // Without a box the root follows the window, as getViewport() does, so its CSS does too.
+    this.root?.setAttribute(
+      LAYOUT_WIDTH_ATTRIBUTE,
+      layoutWidthAttributeValue(viewport ?? windowViewport()),
+    );
     const viewportChanged = viewport !== this.rootViewport;
     this.rootViewport = viewport;
     fire(this.rootListeners, undefined);
