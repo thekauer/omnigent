@@ -16,6 +16,13 @@ import {
   type SubmenuContribution,
   type TitleBarItemKind,
 } from "./menuItems";
+import {
+  customizedGroup,
+  isHiddenByCustomization,
+  type MenuCustomization,
+  type MenuCustomizations,
+  NO_MENU_CUSTOMIZATIONS,
+} from "./menuCustomizations";
 import { titleSkeleton } from "./plainText";
 
 /** A command as `contributes.commands` declares it. */
@@ -143,6 +150,13 @@ export interface ResolvedMenuItem {
 
 type Listener = () => void;
 
+/** An entry's id in its menu: its submenu's, its command's or its built-in item's. */
+export function keyOfEntry(item: MenuItemContribution): string {
+  return (
+    item.submenu ?? (item.command === "" ? `builtInItem:${item.builtInItem ?? ""}` : item.command)
+  );
+}
+
 function groupRank(name: string): number {
   return name === "navigation" ? 0 : name === "" ? 2 : 1;
 }
@@ -173,6 +187,40 @@ export class MenuRegistry {
   private version = 0;
   /** Look-alike entries already reported, so a refresh doesn't repeat the warning. */
   private readonly reported = new Set<string>();
+  /** The settings' hiding and order (`workbench.menus.customizations`). */
+  private customizations: MenuCustomizations = NO_MENU_CUSTOMIZATIONS;
+  private readonly customizationListeners = new Set<Listener>();
+
+  /** Applies the settings' hiding and order to every menu. */
+  setCustomizations(customizations: MenuCustomizations): void {
+    if (customizations === this.customizations) return;
+    this.customizations = customizations;
+    this.version += 1;
+    for (const listener of [...this.customizationListeners]) listener();
+  }
+
+  /** Called after {@link setCustomizations} changed what menus draw. */
+  onDidChangeCustomizations = (listener: Listener): (() => void) => {
+    this.customizationListeners.add(listener);
+    return () => {
+      this.customizationListeners.delete(listener);
+    };
+  };
+
+  /** The extension that contributed submenu `id`. */
+  submenuOwner(id: string): string | undefined {
+    return this.submenus.get(id)?.extensionId;
+  }
+
+  /** The settings' hiding and order of `menuId`, if they name it. */
+  customizationOf(menuId: string): MenuCustomization | undefined {
+    return this.customizations.get(menuId);
+  }
+
+  /** The ids of the submenus registered now. */
+  submenuIds(): readonly string[] {
+    return [...this.submenus.keys()];
+  }
 
   /** Changes with every registration, for snapshot caches. */
   getVersion = (): number => this.version;
@@ -327,7 +375,7 @@ export class MenuRegistry {
    */
   resolve(menuId: string, context: MenuContext): readonly ResolvedMenuItem[] {
     const entries = this.entries.get(menuId) ?? [];
-    return this.resolveEntries(entries, context, 1, this.builtInTitles(entries));
+    return this.resolveEntries(menuId, entries, context, 1, this.builtInTitles(entries));
   }
 
   /**
@@ -359,17 +407,24 @@ export class MenuRegistry {
   }
 
   private resolveEntries(
-    entries: readonly MenuEntry[],
+    menuId: string,
+    all: readonly MenuEntry[],
     context: MenuContext,
     depth: number,
     builtInTitles: ReadonlySet<string>,
   ): ResolvedMenuItem[] {
     const { lookup, surfaceOwner, includeInactive = false } = context;
+    // The settings' hiding (`workbench.menus.customizations`) before anything else.
+    const customization = this.customizations.get(menuId);
+    const entries = customization
+      ? all.filter(
+          (entry) =>
+            !isHiddenByCustomization(customization, keyOfEntry(entry.item), entry.extensionId),
+        )
+      : all;
     const holds = (entry: MenuEntry) => !entry.item.when || entry.item.when.evaluate(lookup);
     const owners = [...this.loaded.keys()];
-    const keyOf = (item: MenuItemContribution) =>
-      item.submenu ??
-      (item.command === "" ? `builtInItem:${item.builtInItem ?? ""}` : item.command);
+    const keyOf = keyOfEntry;
     // One entry per command: one whose `when` holds, then the command's owner's, a built-in's,
     // then by extension id, so registering first never wins the slot. A third party's entry
     // for a host command never stands in for a built-in's own entry.
@@ -410,14 +465,15 @@ export class MenuRegistry {
     });
     const resolved = capped.flatMap((entry): (ResolvedMenuItem & { sequence: number })[] => {
       const { item, extensionId, builtIn } = entry;
-      const { name, order } = parseMenuGroup(item.group);
+      const group = customizedGroup(customization, keyOf(item), extensionId) ?? item.group;
+      const { name, order } = parseMenuGroup(group);
       // Another extension's entry for a command doesn't color it either.
       const ownEntry =
         builtIn || item.command === "" || ownsCommand(extensionId, item.command, owners);
       const base = {
         builtInItem: item.builtInItem,
         tone: ownEntry ? item.tone : undefined,
-        group: item.group,
+        group,
         groupName: name,
         order,
         extensionId,
@@ -434,6 +490,7 @@ export class MenuRegistry {
         if (submenu && depth >= MAX_SUBMENU_DEPTH) return [];
         const items = submenu
           ? this.resolveEntries(
+              submenu.id,
               submenu.items.map((child, index) => ({
                 extensionId,
                 builtIn,

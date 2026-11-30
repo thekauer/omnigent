@@ -390,12 +390,17 @@ export class ViewsService {
     // The context keys' owner check reads the loaded extensions from here.
     options.contextKeys.setExtensionIds(() => this.menuRegistry.loadedExtensions());
     const subscription = options.contextKeys.onDidChange(() => this.refreshActions());
+    // The settings' menu hiding and order changes what every menu draws.
+    const customizationsSubscription = this.menuRegistry.onDidChangeCustomizations(() =>
+      this.refreshActions(),
+    );
     this.workspaceSession = options.workspace?.activeSessionId;
     const workspaceSubscription = options.workspace?.onDidChangeChangedFiles(() =>
       this.workspaceChanged(),
     );
     this.unsubscribe = () => {
       subscription.dispose();
+      customizationsSubscription();
       workspaceSubscription?.dispose();
     };
   }

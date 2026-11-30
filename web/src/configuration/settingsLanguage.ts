@@ -230,7 +230,7 @@ function looseTree(text: string): JsonNode | undefined {
  */
 export function spanOfPath(
   text: string,
-  path: readonly string[],
+  path: readonly (string | number)[],
 ): { offset: number; length: number } {
   const root = looseTree(text);
   const node = root ? findNodeAtLocation(root, [...path]) : undefined;

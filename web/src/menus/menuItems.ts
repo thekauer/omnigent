@@ -17,6 +17,8 @@ export interface MenuDescriptor {
   readonly submenus: boolean;
   /** Built-in extensions may put host-drawn items (`builtInItem`) here. */
   readonly builtInItems?: boolean;
+  /** What the menu is, for the settings JSON's hover (markdown). */
+  readonly description?: string;
 }
 
 /** The title bar's menus, one per region (layout plan L7). */
@@ -66,21 +68,48 @@ export function registerMenu(descriptor: MenuDescriptor): () => void {
   };
 }
 
+/** Every registered menu, in registration order. */
+export function registeredMenus(): readonly MenuDescriptor[] {
+  return [...descriptors.values()];
+}
+
 /** The descriptor of a registered menu id, if the host registered it. */
 export function menuDescriptor(id: string): MenuDescriptor | undefined {
   return descriptors.get(id);
 }
 
-registerMenu({ id: MenuIds.viewTitle, kind: "toolbar", contextKeys: ["view"], submenus: true });
+registerMenu({
+  id: MenuIds.viewTitle,
+  kind: "toolbar",
+  contextKeys: ["view"],
+  submenus: true,
+  description:
+    'The title bars of views (Files, Changes, Agents, extension views): `navigation` buttons, the rest in the "..." menu. Context key `view`.',
+});
 registerMenu({
   id: MenuIds.viewContainerTitle,
   kind: "toolbar",
   contextKeys: ["viewContainer"],
   submenus: false,
+  description:
+    "The title bars of view containers (the side bar's header, the right panel's controls). Context key `viewContainer`.",
 });
-registerMenu({ id: MenuIds.sidebarNavigation, kind: "list", contextKeys: [], submenus: false });
-for (const id of Object.keys(TITLE_BAR_MENUS)) {
-  registerMenu({ id, kind: "toolbar", contextKeys: [], submenus: false, builtInItems: true });
+registerMenu({
+  id: MenuIds.sidebarNavigation,
+  kind: "list",
+  contextKeys: [],
+  submenus: false,
+  description: "The side bar's navigation rows.",
+});
+for (const [id, region] of Object.entries(TITLE_BAR_MENUS)) {
+  registerMenu({
+    id,
+    kind: "toolbar",
+    contextKeys: [],
+    submenus: false,
+    builtInItems: true,
+    description: `The title bar's ${region} region (\`window.titleBar.visible\`).`,
+  });
 }
 
 /** Menu entries the host draws itself: the filter's fields toggle and the Open In menu. */

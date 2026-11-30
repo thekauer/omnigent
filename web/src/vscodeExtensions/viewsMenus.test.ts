@@ -58,7 +58,7 @@ function setup() {
     },
   });
   const actions = () => registry.get(VIEW)!.actions;
-  return { load, actions, executeCommand, contextKeys };
+  return { load, actions, executeCommand, contextKeys, views };
 }
 
 describe("view/title menu entries", () => {
@@ -131,5 +131,25 @@ describe("view/title menu entries", () => {
     expect(actions().findIndex((action) => action.id === "other.ext.c1")).toBeGreaterThan(
       actions().findIndex((action) => action.id === "acme.view.c"),
     );
+  });
+
+  it("follow the settings' hiding and order as they change", () => {
+    const { actions, views } = setup();
+    views.menus.setCustomizations(
+      new Map([
+        [
+          "view/title",
+          {
+            hidden: [{ pattern: "acme.view.b" }],
+            order: new Map([["acme.view.c", { group: "navigation@-1" }]]),
+          },
+        ],
+      ]),
+    );
+    expect(actions().map((action) => action.id)).toEqual([
+      "acme.view.c",
+      "acme.view.a",
+      "acme.view.gated",
+    ]);
   });
 });

@@ -15,6 +15,13 @@ import {
   spanOfPath,
 } from "@/configuration/settingsLanguage";
 import type { SettingsSchemaNode } from "@/configuration/settingsSchema";
+import { MENU_CUSTOMIZATIONS_SETTING } from "@/menus/menuCustomizations";
+import {
+  menuCustomizationsDiagnostics,
+  menuCustomizationsSchema,
+} from "@/menus/menuCustomizationsSchema";
+import type { MenuRegistry } from "@/menus/menuRegistry";
+import { currentExtensionHost } from "@/vscodeExtensions/extensionHost";
 import { COLOR_CUSTOMIZATIONS_SETTING } from "./themeSettingKeys";
 import { buildSettingsSchema } from "./themeSettingsSchema";
 import { themeService, type ThemeService } from "./themeService";
@@ -22,7 +29,10 @@ import { themeService, type ThemeService } from "./themeService";
 // The schema of each service pair, by the versions it was built at.
 const schemas = new WeakMap<
   ThemeService,
-  WeakMap<ConfigurationService, { version: string; schema: SettingsSchemaNode }>
+  WeakMap<
+    ConfigurationService,
+    { version: string; schema: SettingsSchemaNode; menus: MenuRegistry | undefined }
+  >
 >();
 
 /**
@@ -33,12 +43,19 @@ const schemas = new WeakMap<
 export function unionSettingsSchema(
   themeSchema: SettingsSchemaNode,
   configurationSchema: SettingsSchemaNode,
+  menus?: MenuRegistry,
 ): SettingsSchemaNode {
-  return {
-    type: "object",
-    properties: { ...configurationSchema.properties, ...themeSchema.properties },
-    additionalProperties: false,
-  };
+  const properties = { ...configurationSchema.properties, ...themeSchema.properties };
+  // The menus' hiding and order offers the menus and entries registered now (menus plan MN3).
+  const menusNode = properties[MENU_CUSTOMIZATIONS_SETTING];
+  if (menusNode)
+    properties[MENU_CUSTOMIZATIONS_SETTING] = menuCustomizationsSchema(menusNode, menus);
+  return { type: "object", properties, additionalProperties: false };
+}
+
+/** The window's menu registry, when the extension host runs. */
+function windowMenus(): MenuRegistry | undefined {
+  return currentExtensionHost()?.menus;
 }
 
 /**
@@ -50,19 +67,22 @@ export function getSettingsSchema(
   service: ThemeService = themeService,
   configuration: ConfigurationService = configurationService,
 ): SettingsSchemaNode {
-  const version = `${service.getVersion()}:${configuration.getVersion()}`;
+  const menus = windowMenus();
+  const version = `${service.getVersion()}:${configuration.getVersion()}:${menus?.getVersion() ?? ""}`;
   let byConfiguration = schemas.get(service);
   if (!byConfiguration) {
     byConfiguration = new WeakMap();
     schemas.set(service, byConfiguration);
   }
   const cached = byConfiguration.get(configuration);
-  if (cached?.version === version) return cached.schema;
+  if (cached?.version === version && cached.menus === menus) return cached.schema;
   const schema = unionSettingsSchema(
     buildSettingsSchema(service.getSettingsSchemaInput()),
     configuration.getSchema(),
+    menus,
   );
-  byConfiguration.set(configuration, { version, schema });
+  // A registry replaced (another runtime) is a new schema even at the same version.
+  byConfiguration.set(configuration, { version, schema, menus });
   return schema;
 }
 
@@ -83,9 +103,29 @@ export function checkSettings(
   service: ThemeService = themeService,
   configuration: ConfigurationService = configurationService,
 ): SettingsDiagnostic[] {
-  const diagnostics = settingsDiagnostics(text, getSettingsSchema(service, configuration));
+  const schema = getSettingsSchema(service, configuration);
+  const diagnostics = settingsDiagnostics(text, schema);
   const parsed = parseSettingsText(text);
-  if (!parsed.ok || service.getProductPolicy()?.hideCustomizations) return diagnostics;
+  if (!parsed.ok) return diagnostics;
+  const menusNode = schema.properties?.[MENU_CUSTOMIZATIONS_SETTING];
+  const menusValue = parsed.values[MENU_CUSTOMIZATIONS_SETTING];
+  if (menusValue !== undefined && menusNode && !menusNode.locked && !menusNode.hidden) {
+    for (const problem of menuCustomizationsDiagnostics(menusValue, windowMenus())) {
+      const path = [
+        MENU_CUSTOMIZATIONS_SETTING,
+        ...problem.path.map((segment, index) =>
+          problem.path[index - 1] === "hidden" && /^\d+$/.test(segment) ? Number(segment) : segment,
+        ),
+      ];
+      diagnostics.push({
+        ...spanOfPath(text, path),
+        severity: problem.severity,
+        message: problem.message,
+        path: path.map(String),
+      });
+    }
+  }
+  if (service.getProductPolicy()?.hideCustomizations) return diagnostics;
   const customizations = parsed.values[COLOR_CUSTOMIZATIONS_SETTING];
   if (customizations === undefined) return diagnostics;
   for (const problem of service.checkCustomizationsValue(customizations)) {

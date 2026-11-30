@@ -17,8 +17,10 @@ import type { TitleBarItemKind } from "@/vscodeExtensions/contributions";
 import { currentExtensionHost } from "@/vscodeExtensions/extensionHost";
 import { type LayoutService, Parts, partHook } from "@/workbench/layoutService";
 import { useWorkbenchScope } from "@/workbench/workbenchScope";
+import { customizedGroup, isHiddenByCustomization } from "@/menus/menuCustomizations";
 import {
   builtInTitleBarEntries,
+  compareTitleBarEntries,
   TITLE_BAR_REGIONS,
   type TitleBarItemSnapshot,
   type TitleBarMenuEntry,
@@ -60,11 +62,41 @@ function useConfigurationVersion(): number {
   );
 }
 
+/** The `titleBar/*` menu of a region. */
+function titleBarMenuOf(region: string): string {
+  return `titleBar/${region}`;
+}
+
+/** A built-in item's id in its menu, as `workbench.menus.customizations` names it. */
+function builtInItemId(entry: TitleBarMenuEntry): string {
+  return entry.builtInItem === undefined ? entry.command : `builtInItem:${entry.builtInItem}`;
+}
+
 export function TitleBar({ onOpenCommandCenter }: { onOpenCommandCenter: () => void }) {
   useConfigurationVersion();
   const contributed = useContributedTitleBarEntries();
   const items = useTitleBarItems();
-  const builtIns = builtInTitleBarEntries().filter(builtInHolds);
+  // The settings' hiding and order of the built-in items (`workbench.menus.customizations`).
+  const menus = currentExtensionHost()?.menus;
+  const builtIns = builtInTitleBarEntries()
+    .filter(builtInHolds)
+    .filter(
+      (entry) =>
+        !isHiddenByCustomization(
+          menus?.customizationOf(titleBarMenuOf(entry.region)),
+          builtInItemId(entry),
+          entry.extensionId,
+        ),
+    )
+    .map((entry) => {
+      const group = customizedGroup(
+        menus?.customizationOf(titleBarMenuOf(entry.region)),
+        builtInItemId(entry),
+        entry.extensionId,
+      );
+      return group === undefined ? entry : { ...entry, group };
+    })
+    .sort(compareTitleBarEntries);
   return (
     <TooltipProvider>
       <div

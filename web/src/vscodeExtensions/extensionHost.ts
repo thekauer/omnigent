@@ -41,6 +41,12 @@ import { SessionTreeService } from "./sessionTreeService";
 import { PullRequestsService } from "./pullRequestsService";
 import { TasksService } from "./tasksService";
 import { ViewsService } from "./viewsService";
+import {
+  MENU_CUSTOMIZATIONS_SETTING,
+  menuCustomizationsKey,
+  NO_MENU_CUSTOMIZATIONS,
+  readMenuCustomizations,
+} from "@/menus/menuCustomizations";
 import { MenuRegistry } from "@/menus/menuRegistry";
 import { WorkspaceService } from "./workspaceService";
 
@@ -134,6 +140,26 @@ export function createExtensionRuntime(options: ExtensionRuntimeOptions = {}): E
   };
   mirrorShellContext(Object.keys(shellContext.snapshot()));
   const shellContextSubscription = new Disposable(shellContext.subscribe(mirrorShellContext));
+  // The settings' menu hiding and order (menus plan MN3), kept current with the setting and
+  // its defaults (an extension's `configurationDefaults` arrive with the extension).
+  const menuSettings = options.configuration ?? configurationService;
+  const syncMenuCustomizations = () => {
+    const next = readMenuCustomizations(menuSettings);
+    const text = menuCustomizationsKey(next);
+    if (text === menuCustomizationsText) return;
+    menuCustomizationsText = text;
+    menus.setCustomizations(next);
+  };
+  let menuCustomizationsText = menuCustomizationsKey(NO_MENU_CUSTOMIZATIONS);
+  syncMenuCustomizations();
+  const menuCustomizationsSubscription = new Disposable(
+    menuSettings.onDidChangeConfiguration((event) => {
+      if (event.affectsConfiguration(MENU_CUSTOMIZATIONS_SETTING)) syncMenuCustomizations();
+    }),
+  );
+  const menuDefaultsSubscription = new Disposable(
+    menuSettings.onDidChangeSchema(syncMenuCustomizations),
+  );
   const keybindings = new KeybindingService({
     contextKeys,
     executeCommand: (command) => commands.execute(command, [], () => {}),
@@ -241,6 +267,8 @@ export function createExtensionRuntime(options: ExtensionRuntimeOptions = {}): E
       navigationCommands.dispose();
       settingsSubscription.dispose();
       shellContextSubscription.dispose();
+      menuCustomizationsSubscription.dispose();
+      menuDefaultsSubscription.dispose();
       railSubscription.dispose();
       keybindings.dispose();
       views.dispose();

@@ -523,6 +523,19 @@ sandboxProvider, resumable }`.
       deep; a third party's entry whose title reads like a built-in entry's on the same
       surface is refused. Unknown containers, menus and malformed entries are warnings; an
       invalid `when` never holds.
+    - The user hides and orders entries in the settings JSON only (menus plan MN3), with no UI
+      of its own: `workbench.menus.customizations`, `{ "<menu id>": { "hidden": [<command or
+      submenu id, or * pattern>], "order": { "<id>": "group@order" } } }`. Menu ids are the
+      registered menus' (`view/title`, `viewContainer/title`, `sidebar/navigation`,
+      `titleBar/left|center|right`) and submenus' ids; the title bar's built-in items are
+      `builtInItem:<kind>` (`brand`, `commandCenter`, `layoutControls`, `account`). The settings
+      JSON editor completes the menu ids and, per menu, its entries' ids, describes them on
+      hover, and reports unknown menus, ids and patterns that name nothing, and malformed
+      `group@order` values. An extension's `configurationDefaults` for the key hide and order
+      only its own entries (a built-in's any); a product's default (`product.settings`) and then
+      the user's value apply over them, a menu's `hidden` there replacing the defaults' for that
+      menu; under a product lock of the key only the product's value applies. The side bar
+      navigation's built-in rows can be hidden but keep their order, before other extensions'.
 15. **`when` clauses and context keys** (`when.ts`, `contextKeys.ts`). `key`,
     `!`, `==`/`===`, `!=`/`!==`, `&&`, `||`, parentheses, `true`/`false`,
     quoted or bare values; precedence `!`, then comparisons, `&&`, `||`. Values

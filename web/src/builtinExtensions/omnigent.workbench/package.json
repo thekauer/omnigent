@@ -76,6 +76,13 @@
           "defaultOverridable": true,
           "description": "Hides the secondary side bar while the window is narrower than this many pixels (0: never), and shows it again when the window widens."
         },
+        "workbench.menus.customizations": {
+          "type": "object",
+          "default": {},
+          "scope": "window",
+          "defaultOverridable": true,
+          "description": "Hides and orders menu and toolbar entries, by menu id: `{ \"view/title\": { \"hidden\": [\"acme.tools.run\", \"acme.tools.*\"], \"order\": { \"acme.tools.refresh\": \"navigation@1\" } } }`. `hidden` lists command or submenu ids or `*` patterns; `order` gives an entry a new `group@order`. A menu's `hidden` here replaces the defaults' for that menu (`[]` shows them again). Every extension's `configurationDefaults` value applies, but another extension's ids name only its own entries; under a product lock of this setting only the product's value applies."
+        },
         "workbench.view.defaultHidden": {
           "type": "array",
           "items": {

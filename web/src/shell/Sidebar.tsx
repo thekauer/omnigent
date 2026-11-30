@@ -31,6 +31,9 @@ import { ActivityBar } from "./ActivityBar";
 import { useInboxCount } from "./sideBarListViews";
 import { useActiveViewContainer } from "./useWorkbenchParts";
 import { useActivityBarLocation } from "@/workbench/activityBar";
+import { isHiddenByCustomization, MENU_CUSTOMIZATIONS_SETTING } from "@/menus/menuCustomizations";
+import { MenuIds } from "@/menus/menuItems";
+import { useConfigurationValue } from "@/configuration/useConfiguration";
 import { useSideBarLocation } from "@/workbench/sideBars";
 import {
   builtInNavigationEntries,
@@ -1946,6 +1949,8 @@ function useNavigationEntries(keys: Readonly<Record<string, boolean>>): readonly
   const { productLayout: policy } = useWorkbenchScope();
   useProductLayout(policy);
   const lookup = useContextKeyLookup(keys);
+  // Re-rendered as the settings' hiding changes.
+  useConfigurationValue(MENU_CUSTOMIZATIONS_SETTING);
   return allNavigationEntries(lookup, contributed, policy).filter(
     (entry) => !hidden(entry.id, entry.extensionId),
   );
@@ -1961,8 +1966,13 @@ function allNavigationEntries(
   policy: ProductLayoutPolicy,
 ): readonly NavigationEntry[] {
   const holds = (entry: NavigationEntry) => !entry.when || entry.when.evaluate(lookup);
-  // An entry the product removed (`layout.hiddenViews`) is neither drawn nor offered.
-  return [...builtInNavigationEntries().filter(holds), ...contributed.filter(holds)].filter(
+  // An entry the product removed (`layout.hiddenViews`) is neither drawn nor offered; a
+  // built-in one the settings hide (`workbench.menus.customizations`) isn't drawn either.
+  const customization = currentExtensionHost()?.menus.customizationOf(MenuIds.sidebarNavigation);
+  const builtIns = builtInNavigationEntries().filter(
+    (entry) => !isHiddenByCustomization(customization, entry.id, entry.extensionId),
+  );
+  return [...builtIns.filter(holds), ...contributed.filter(holds)].filter(
     (entry) => !isViewHiddenByProduct(entry.id, policy),
   );
 }
@@ -1973,6 +1983,7 @@ function SidebarNavigationMenu({ children }: { children: ReactNode }) {
     useSidebarViewProps().navigation;
   const { productLayout: policy } = useWorkbenchScope();
   useProductLayout(policy);
+  useConfigurationValue(MENU_CUSTOMIZATIONS_SETTING);
   const contributed = useContributedNavigation();
   const lookup = useContextKeyLookup({
     [WorkbenchContextKeys.automationsEnabled]: automationsEnabled,

@@ -114,6 +114,8 @@ class ContributedTitleBarEntries {
           entry.tooltip,
           entry.extensionId,
           entry.active,
+          entry.group,
+          entry.provenance,
         ]),
       );
     if (key(entries) === key(this.entries)) return;
