@@ -292,3 +292,78 @@ describe("the schema's default note", () => {
     expect(isSafeMarkdown(description)).toBe(true);
   });
 });
+
+describe("several keys in one write, maps and schema additions", () => {
+  it("writes all keys in one edit, or none when one is refused", () => {
+    service.addExtension("acme.layout", ACME);
+    const listener = vi.fn();
+    service.onDidChangeConfiguration(listener);
+    service.updateUserValues([
+      ["acme.layout.location", "top"],
+      ["acme.layout.hidden", ["a"]],
+    ]);
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(stored().values).toEqual({ "acme.layout.location": "top", "acme.layout.hidden": ["a"] });
+    expect(() =>
+      service.updateUserValues([
+        ["acme.layout.location", "default"],
+        ["acme.layout.width", -1],
+      ]),
+    ).toThrow(SettingsWriteError);
+    expect(service.getValue("acme.layout.location")).toBe("top");
+  });
+
+  it("reads a map setting's values against its additionalProperties schema", () => {
+    const { contributions, warnings } = parseConfigurationContributions("acme.layout", {
+      configuration: {
+        properties: {
+          "acme.layout.places": {
+            type: "object",
+            additionalProperties: { type: "string" },
+            default: {},
+          },
+          "acme.layout.wrong": { type: "string", additionalProperties: { type: "string" } },
+        },
+      },
+    });
+    expect(warnings).toEqual([
+      expect.stringContaining("additionalProperties is taken for object settings only"),
+    ]);
+    service.addExtension("acme.layout", contributions);
+    service.update("acme.layout.places", { a: "b" });
+    expect(() => service.update("acme.layout.places", { a: 1 })).toThrow(/Expected a string/);
+    expect(service.getValue("acme.layout.places")).toEqual({ a: "b" });
+  });
+
+  it("adds to a key's editor schema, refreshed when told, without changing its checks", () => {
+    service.addExtension("acme.layout", ACME);
+    let ids = ["one"];
+    let notify = () => {};
+    const schemaChanged = vi.fn();
+    service.onDidChangeSchema(schemaChanged);
+    const remove = service.augmentSchema(
+      "acme.layout.hidden",
+      (schema) => ({
+        ...schema,
+        items: { ...schema.items, suggestions: ids.map((value) => ({ value })) },
+      }),
+      (listener) => {
+        notify = listener;
+        return () => {};
+      },
+    );
+    const suggestions = () =>
+      service.getSchema().properties?.["acme.layout.hidden"]?.items?.suggestions;
+    expect(suggestions()).toEqual([{ value: "one" }]);
+    const version = service.getVersion();
+    ids = ["two"];
+    notify();
+    expect(service.getVersion()).toBeGreaterThan(version);
+    expect(suggestions()).toEqual([{ value: "two" }]);
+    expect(schemaChanged).toHaveBeenCalled();
+    // Any string is still taken.
+    service.update("acme.layout.hidden", ["three"]);
+    remove();
+    expect(suggestions()).toBeUndefined();
+  });
+});

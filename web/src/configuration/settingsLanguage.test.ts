@@ -400,3 +400,73 @@ describe("registered settings of every type", () => {
     expect(settingsHover(text, 5, REGISTERED)?.contents).toBe("**acme.x.visible**\n\nShows it.");
   });
 });
+
+describe("suggested ids (layout keys)", () => {
+  const SUGGESTED: SettingsSchemaNode = {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      "workbench.view.hidden": {
+        type: "array",
+        description: "Hidden views.",
+        items: {
+          type: "string",
+          suggestions: [
+            { value: "acme.tools.list", description: "Hides the view Things." },
+            { value: "!omnigent.files.view", description: "Shows the view Files." },
+          ],
+        },
+      },
+      "workbench.views.locations": {
+        type: "object",
+        description: "Where views are.",
+        additionalProperties: {
+          type: "string",
+          suggestions: [{ value: "omnigent.inbox", description: "Side bar: Inbox." }],
+        },
+        propertySuggestions: [{ value: "acme.tools.list", description: "The view Things." }],
+      },
+    },
+  };
+
+  it("completes a list's items with the ids, without checking against them", () => {
+    const text = '{ "workbench.view.hidden": [""] }';
+    const items = settingsCompletions(text, text.indexOf('""') + 1, SUGGESTED);
+    expect(items.map((item) => item.label)).toEqual([
+      '"acme.tools.list"',
+      '"!omnigent.files.view"',
+    ]);
+    expect(items[0]?.detail).toBe("Hides the view Things.");
+    // Any string is a valid value: an id of an extension not loaded yet.
+    expect(
+      settingsDiagnostics('{ "workbench.view.hidden": ["acme.later.view"] }', SUGGESTED),
+    ).toEqual([]);
+  });
+
+  it("completes a map's keys with the view ids and its values with the containers", () => {
+    const keys = '{ "workbench.views.locations": { "" } }';
+    const keyItems = settingsCompletions(keys, keys.indexOf('""') + 1, SUGGESTED);
+    expect(keyItems.map((item) => item.label)).toEqual(["acme.tools.list"]);
+    expect(keyItems[0]?.insertText).toBe('"acme.tools.list": "${1|omnigent.inbox|}"');
+    // Matched with its quote: the span it replaces starts at the key's opening quote.
+    expect(keyItems[0]?.filterText).toBe('"acme.tools.list"');
+    const values = '{ "workbench.views.locations": { "acme.tools.list": "" } }';
+    const valueItems = settingsCompletions(values, values.lastIndexOf('""') + 1, SUGGESTED);
+    expect(valueItems.map((item) => item.label)).toEqual(['"omnigent.inbox"']);
+  });
+
+  it("checks a map's values against its schema", () => {
+    const text = '{ "workbench.views.locations": { "acme.tools.list": 3 } }';
+    expect(settingsDiagnostics(text, SUGGESTED).map((entry) => entry.message)).toEqual([
+      "Expected a string.",
+    ]);
+  });
+
+  it("says what a suggested value and a map's suggested key name in the hover", () => {
+    const text = '{ "workbench.views.locations": { "acme.tools.list": "omnigent.inbox" } }';
+    const onValue = settingsHover(text, text.indexOf('"omnigent.inbox"') + 2, SUGGESTED);
+    expect(onValue?.contents).toContain("Side bar: Inbox.");
+    const onKey = settingsHover(text, text.indexOf('"acme.tools.list"') + 2, SUGGESTED);
+    expect(onKey?.contents).toContain("The view Things.");
+  });
+});

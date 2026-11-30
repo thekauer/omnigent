@@ -56,6 +56,7 @@ export function installSettingsJsonLanguage(
       return {
         suggestions: items.map((item) => ({
           label: item.label,
+          ...(item.filterText === undefined ? {} : { filterText: item.filterText }),
           kind:
             item.kind === "property"
               ? monaco.languages.CompletionItemKind.Property

@@ -117,12 +117,15 @@ export class SettingsStore {
     return settings;
   }
 
-  private write(settings: StoredSettings): void {
+  /** Stores the document; false when storage refused it (quota, access). */
+  private write(settings: StoredSettings): boolean {
     try {
       if (settings.text.trim() === "") window.localStorage.removeItem(SETTINGS_STORAGE_KEY);
       else window.localStorage.setItem(SETTINGS_STORAGE_KEY, serializeSettings(settings));
+      return true;
     } catch {
       // Quota or access errors keep the in-memory state.
+      return false;
     }
   }
 
@@ -133,9 +136,10 @@ export class SettingsStore {
 
   /**
    * Sets (or with `undefined`, removes) the values at `paths` in the text, keeping its
-   * comments; refused while it doesn't parse. One change event for all of them.
+   * comments; refused while it doesn't parse. One change event for all of them. Returns
+   * whether storage kept the document.
    */
-  edit(edits: readonly SettingsWrite[], origin?: unknown): void {
+  edit(edits: readonly SettingsWrite[], origin?: unknown): boolean {
     const current = this.read();
     if (!current.valid) throw new SettingsWriteError(SETTINGS_WRITE_BLOCKED);
     let text = current.text;
@@ -144,8 +148,9 @@ export class SettingsStore {
       if (!edit.ok) throw new SettingsWriteError(edit.reason);
       text = edit.text;
     }
-    this.write(storeSettings(text, current.values));
+    const stored = this.write(storeSettings(text, current.values));
     this.fire({ paths: edits.map(([path]) => path), origin });
+    return stored;
   }
 
   /**

@@ -187,6 +187,24 @@ function propertyOf(
       );
     }
   }
+  // A map's values, as VS Code's `additionalProperties` schema (one level, as `items`).
+  if (raw.additionalProperties !== undefined) {
+    if (schema.type !== "object") {
+      warnings.push(`${where}.additionalProperties is taken for object settings only; ignoring it`);
+    } else if (!isRecord(raw.additionalProperties)) {
+      warnings.push(`${where}.additionalProperties must be an object`);
+    } else {
+      schema.additionalProperties = Object.freeze(
+        valueSchemaOf(
+          raw.additionalProperties,
+          `${where}.additionalProperties`,
+          warnings,
+          trusted,
+          markdown,
+        ),
+      );
+    }
+  }
   if (raw.scope !== undefined) {
     const scope =
       typeof raw.scope === "string"

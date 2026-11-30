@@ -114,6 +114,11 @@ export class ConfigurationService {
   private readonly schemaListeners = new Set<() => void>();
   private snapshot: Map<string, unknown> | null = null;
   private version = 0;
+  /** What the editor's schema adds to a key from outside the registry (ids to complete). */
+  private readonly schemaAugmentations = new Map<
+    string,
+    Set<(schema: SettingsSchemaNode) => SettingsSchemaNode>
+  >();
 
   constructor(
     registry: ConfigurationRegistry = new ConfigurationRegistry(),
@@ -213,6 +218,11 @@ export class ConfigurationService {
     });
   }
 
+  /** Whether the user's settings JSON has `key`, whether or not its schema takes the value. */
+  hasUserEntry(key: string): boolean {
+    return Object.hasOwn(this.userValues(), key);
+  }
+
   /** Whether `key` is a registered setting. */
   has(key: string): boolean {
     return this.registry.getProperty(key) !== undefined;
@@ -282,6 +292,60 @@ export class ConfigurationService {
       if (hadMemory) this.memory.set(key, memoryValue);
       throw error;
     }
+  }
+
+  /**
+   * Writes several keys to the user's settings JSON in one edit: all of them, or (throwing
+   * {@link SettingsWriteError}) none, when any is refused. Returns whether storage kept the
+   * document (false: the browser refused it, and the values are not kept).
+   */
+  updateUserValues(entries: readonly (readonly [string, unknown])[]): boolean {
+    if (entries.length === 0) return true;
+    for (const [key, value] of entries) {
+      const problem = this.writeProblem(key, value, "user");
+      if (problem) throw new SettingsWriteError(problem);
+    }
+    const memory = new Map<string, unknown>();
+    for (const [key] of entries) {
+      if (this.memory.has(key)) memory.set(key, this.memory.get(key));
+      this.memory.delete(key);
+    }
+    try {
+      return this.store.edit(
+        entries.map(([key, value]) => [[key], value === undefined ? undefined : copyOf(value)]),
+        this,
+      );
+    } catch (error) {
+      for (const [key, value] of memory) this.memory.set(key, value);
+      throw error;
+    }
+  }
+
+  /**
+   * Adds to the editor's schema of `key` (the registered schema stays what values are checked
+   * with): `augment` gets the schema and returns it with more, such as the ids to complete.
+   * `subscribe` tells when what it adds changed. Returns the removal.
+   */
+  augmentSchema(
+    key: string,
+    augment: (schema: SettingsSchemaNode) => SettingsSchemaNode,
+    subscribe?: (listener: () => void) => () => void,
+  ): () => void {
+    const augmentations = this.schemaAugmentations.get(key) ?? new Set();
+    augmentations.add(augment);
+    this.schemaAugmentations.set(key, augmentations);
+    const refresh = () => {
+      this.version += 1;
+      this.schemaChanged();
+    };
+    const unsubscribe = subscribe?.(refresh);
+    refresh();
+    return () => {
+      unsubscribe?.();
+      augmentations.delete(augment);
+      if (augmentations.size === 0) this.schemaAugmentations.delete(key);
+      refresh();
+    };
   }
 
   /**
@@ -394,12 +458,20 @@ export class ConfigurationService {
       ? (this.policyValue("locked", property.key) ?? defaultValue)
       : undefined;
     const lockPresent = this.lockPresent(property.key);
-    return {
+    let node: SettingsSchemaNode = {
       ...schema,
       ...(defaultValue === undefined ? {} : { default: defaultValue }),
       ...(notes.length > 0 ? { description: notes.join(" ") } : {}),
       ...(lockPresent ? { locked: { value: locked } } : {}),
     };
+    for (const augment of this.schemaAugmentations.get(property.key) ?? []) {
+      try {
+        node = augment(node);
+      } catch (error) {
+        console.error(`[configuration] the schema of ${property.key} couldn't be completed`, error);
+      }
+    }
+    return node;
   }
 
   /** The scope `key` is registered with (`window` when it doesn't say). */

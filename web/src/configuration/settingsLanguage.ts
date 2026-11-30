@@ -240,6 +240,11 @@ export function spanOfPath(
 
 export interface SettingsCompletion {
   readonly label: string;
+  /**
+   * What the typed text is matched against (the label otherwise): a key's quoted form, since
+   * the span it replaces starts at the key's opening quote.
+   */
+  readonly filterText?: string;
   /** Text to insert; a snippet (`${1|a,b|}` choices) when `snippet` is set. */
   readonly insertText: string;
   readonly snippet?: boolean;
@@ -257,12 +262,19 @@ function documentation(node: SettingsSchemaNode): string | undefined {
   return node.description;
 }
 
+/** A snippet's choices from suggestions: enough to pick from, not every id there is. */
+const MAX_SNIPPET_CHOICES = 50;
+
 const escapeSnippet = (value: string) => value.replace(/[$}\\,|]/g, (char) => `\\${char}`);
 
 function valueSnippet(node: SettingsSchemaNode): string {
   if (node.type === "object") return "{\n\t$1\n}";
   if (node.enum && node.enum.length > 0) {
     return `"\${1|${node.enum.map(escapeSnippet).join(",")}|}"`;
+  }
+  if (node.suggestions && node.suggestions.length > 0) {
+    const values = node.suggestions.slice(0, MAX_SNIPPET_CHOICES).map((entry) => entry.value);
+    return `"\${1|${values.map(escapeSnippet).join(",")}|}"`;
   }
   const fallback = node.default === undefined ? undefined : JSON.stringify(node.default);
   switch (node.type) {
@@ -311,10 +323,29 @@ export function settingsCompletions(
         .map((key) => String(key!.value)),
     );
     const replace = typing ? span(typing) : { offset, length: 0 };
+    // A map's keys: the ids it offers (a map's values share one schema).
+    if (node.propertySuggestions && typeof node.additionalProperties === "object") {
+      const valueNode = node.additionalProperties;
+      return node.propertySuggestions
+        .filter((entry) => !existing.has(entry.value))
+        .map((entry) => ({
+          label: entry.value,
+          filterText: quote(entry.value),
+          insertText: `${quote(entry.value)}: ${valueSnippet(valueNode)}`,
+          snippet: true,
+          kind: "property" as const,
+          ...(entry.description === undefined
+            ? {}
+            : { detail: markdownToPlainText(entry.description) }),
+          documentation: documentation(valueNode),
+          ...replace,
+        }));
+    }
     return Object.entries(node.properties ?? {})
       .filter(([key, child]) => !existing.has(key) && !child.locked && !child.hidden)
       .map(([key, child]) => ({
         label: key,
+        filterText: quote(key),
         insertText: `${quote(key)}: ${valueSnippet(child)}`,
         snippet: true,
         kind: "property" as const,
@@ -331,6 +362,19 @@ export function settingsCompletions(
       label: value,
       insertText: value,
       kind: "value" as const,
+      documentation: documentation(node),
+      ...replace,
+    }));
+  }
+  if (!node.enum && node.suggestions) {
+    const replace = previous && previous.type === "string" ? span(previous) : { offset, length: 0 };
+    return node.suggestions.map((entry) => ({
+      label: quote(entry.value),
+      insertText: quote(entry.value),
+      kind: "value" as const,
+      ...(entry.description === undefined
+        ? {}
+        : { detail: markdownToPlainText(entry.description) }),
       documentation: documentation(node),
       ...replace,
     }));
@@ -388,6 +432,15 @@ function hoverAt(text: string, offset: number, schema: SettingsSchemaNode): Sett
     const index = entry.enum.indexOf(node.value);
     const label = index >= 0 ? entry.enumDescriptions?.[index] : undefined;
     if (label) lines.unshift(`${escapeMarkdown(quote(node.value))}: ${label}`);
+  }
+  // An offered id (a value, or a map's key) says what it names.
+  const named = !isKey
+    ? entry.suggestions?.find((suggestion) => suggestion.value === node.value)
+    : schemaAt(schema, path.slice(0, -1))?.propertySuggestions?.find(
+        (suggestion) => suggestion.value === node.value,
+      );
+  if (named?.description && typeof node.value === "string") {
+    lines.splice(isKey ? 1 : 0, 0, `${escapeMarkdown(quote(node.value))}: ${named.description}`);
   }
   // A lock or a hidden key is the marker's to say, shown in the same hover.
   if (lines.length === 0) return null;

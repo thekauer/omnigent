@@ -24,6 +24,12 @@ export interface SettingsLock {
   readonly label?: string;
 }
 
+/** A value or key the editor offers, and what it names. */
+export interface SettingsSuggestion {
+  readonly value: string;
+  readonly description?: string;
+}
+
 export interface SettingsSchemaNode {
   readonly type?: SettingsValueType;
   readonly description?: string;
@@ -39,8 +45,18 @@ export interface SettingsSchemaNode {
   readonly properties?: Readonly<Record<string, SettingsSchemaNode>>;
   /** The schema of keys `properties` doesn't name, by key pattern. */
   readonly patternProperties?: Readonly<Record<string, SettingsSchemaNode>>;
-  /** False: any other key is unknown (a warning). */
-  readonly additionalProperties?: false;
+  /**
+   * False: any other key is unknown (a warning). A schema: the schema of every key `properties`
+   * and `patternProperties` don't name (a map, as VS Code's `additionalProperties`).
+   */
+  readonly additionalProperties?: false | SettingsSchemaNode;
+  /**
+   * Values the editor offers for a string (completions and hovers), without checking against
+   * them: ids of things registered now, such as views, which may be valid before they register.
+   */
+  readonly suggestions?: readonly SettingsSuggestion[];
+  /** Keys the editor offers for a map (`additionalProperties`), with what each names. */
+  readonly propertySuggestions?: readonly SettingsSuggestion[];
   /** Set by the product: shown, never applied. */
   readonly locked?: SettingsLock;
   /** The product turned these customizations off: they don't apply. */
@@ -64,7 +80,7 @@ export function childSchema(
   for (const [pattern, child] of Object.entries(node.patternProperties ?? {})) {
     if (new RegExp(pattern).test(key)) return child;
   }
-  return undefined;
+  return typeof node.additionalProperties === "object" ? node.additionalProperties : undefined;
 }
 
 /** The node at `path` from the root. */
@@ -144,7 +160,7 @@ export function valueProblem(node: SettingsSchemaNode, value: unknown): string |
       if (problem) return `An item: ${problem}`;
     }
   }
-  if (isRecord(value) && node.properties) {
+  if (isRecord(value) && (node.properties || typeof node.additionalProperties === "object")) {
     for (const [key, child] of Object.entries(value)) {
       const childNode = childSchema(node, key);
       if (!childNode) {
