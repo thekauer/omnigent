@@ -305,10 +305,12 @@ transcript and composer.
 
 What the window does today:
 
-- `initChatStore` is idempotent: the first call wires the query client, a later call with the
-  same client does nothing, so a second embed no longer drops the first one's live streams. A
-  different client rewires the chat store's cache updates to it and warns when conversations
-  are live. Tests reset per case with `resetChatStoreForTest`.
+- `initChatStore` never drops live conversations: a call with a client already wired only takes
+  another hold on it, so a second embed no longer drops the first one's live streams. A
+  different client is wired on its own (its mutation-cache subscription, released with its last
+  hold); the first wired client stays the store's default for cache reads, and workspace
+  invalidations reach every wired client. Nothing warns. Tests reset per case with
+  `resetChatStoreForTest`.
 - Each mount holds a view on its conversation (`conversationRegistry.view`, one per mount).
   A viewed conversation is never evicted, so both mounts' streams stay live while the other
   mount is active.
