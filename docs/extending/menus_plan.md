@@ -16,7 +16,8 @@ The durable state to resume from. Update it in the same commit that lands each m
 | MN0 | Done | Harness (my-extensions `d6754ea`, `4756d2d`): `verify/menus.py` (`--only-menus`) opens each inventory menu on the mock backend into `menus.json` (`menus/<name>`), and the fixture `acme.menus-fixture`'s menus (`fixture/<name>`); the screens add `menu-session-row-context`, `menu-session-header`, `menu-project-row-dropdown`, `menu-message-hover`, `menu-code-block`, `menu-account` (default light and dark), dumped like `layout.json`. Two runs: 0 px, identical dumps. Left out: the workspace tabs' and their Files tree's menus (only under `workspace_sidebar_v2`), the pane strip (no page draws it), the Files tab's row menu (Reveal, desktop only); their milestones add them. |
 | MN1 | Done | `web/src/menus/` (`menuItems.ts`, `menuRegistry.ts`, `plainText.ts`), the four menus on it, `setContext` ownership (rule 9, also closing the layout validation's host-key overwrite and delete). 0 px, `layout.json` and the menus dump identical; the fixture's view title now draws its `navigation@<order>` entries. Decisions taken: VS Code's sort (`@order`, then title, then registration), so built-in manifests pin today's order with `@order` and third-party entries without `@order` sort by title; an entry whose `when` holds beats an inactive owner's (drawn in the owner's words, no tone of its own), as the layout stage's validated test requires; the confusables table is a hand-kept subset, not TR39. |
 | MN2 | In progress | WIP on the fork's `menus-wip-mn2`: `MenuView.tsx` (both primitives, overflow, `alt`, key labels, `data-menu`/`data-menu-item`), `keybindingLabels.ts`, third-party inline cap and provenance. |
-| MN3 to MN14 | Not started | |
+| MN3 | Not started | Settings JSON only (decisions 7 and 20 changed, user 2026-11-30); none of the dropped UI was built. |
+| MN4 to MN14 | Not started | |
 
 Paths are relative to `web/src/` unless they start with `my-extensions/`, `docs/` or `omnigent/`.
 Line numbers are from `fe8c061888`; "~" marks one read from a search offset.
@@ -124,7 +125,7 @@ VS Code ([contribution points: menus](https://code.visualstudio.com/api/referenc
 | `commandPalette` | Every contributed command appears; `{ command, when: "false" }` hides it, any `when` gates it; `category` prefixes the title; `enablement` disables everywhere | Same |
 | Webviews | `data-vscode-context` on elements (`webviewSection`, `preventDefaultContextMenuItems`) | No webviews: host-drawn surfaces supply their own keys and args |
 | Keybinding labels | A menu row shows the command's first keybinding whose `when` holds | Same, over app shortcuts and extension keybindings |
-| Hiding built-ins | Right-click a toolbar item (title bars, command center, layout controls): "Hide 'X'"; "Reset Menu"; "View: Reset All Menus"; stored as `menu.hiddenCommands` in storage, not settings. Context menu items can't be hidden; there is no user `menus.json` (the closest is `keybindings.json`'s `-command` removal) | Hide everywhere; defaults in the settings JSON (decision 7) |
+| Hiding built-ins | Right-click a toolbar item (title bars, command center, layout controls): "Hide 'X'"; "Reset Menu"; "View: Reset All Menus"; stored as `menu.hiddenCommands` in storage, not settings. Context menu items can't be hidden; there is no user `menus.json` (the closest is `keybindings.json`'s `-command` removal) | Hiding and order in the settings JSON only, no new UI (decision 7) |
 | Layout and menu settings | "Customize Layout" (`workbench.action.customizeLayout`: parts, positions, modes), `workbench.editor.editorActionsLocation` (`default`, `titleBar`, `hidden`), `window.menuBarVisibility`, `window.commandCenter`, `workbench.layoutControl.enabled`/`.type` | Layout stage has the parts; this stage adds the actions location |
 | Products | No product-level menu control (policies cover settings only) | Omnigent's `product.menus` (beyond VS Code) |
 
@@ -148,7 +149,7 @@ data fills; ids are paths of groups.
 3. Every built-in item is a contribution of a built-in extension (manifest entries naming
    built-in commands), so the user can hide it and a product can hide, replace or lock it.
 4. Extension commands in the Command Palette, gated by `commandPalette` `when`.
-5. User hiding (gestures in layout state) and defaults and order (settings JSON).
+5. User hiding and order in the settings JSON only, no new UI affordances (user, 2026-11-30).
 6. Product control (`product.menus`) through the three product sources, per mount, never failing
    open.
 7. A trusted-tier seam: host-drawn React items and dynamic submenus, built-ins only for now.
@@ -272,18 +273,18 @@ the menu still agree.
 
 ### User hiding and order
 
-Follows the layout precedent (intent in settings, gestures in layout state, L11's
-`workbench.view.defaultHidden` with stored choices over it):
+Settings JSON only, no new UI affordances (user, 2026-11-30; decisions 7 and 20):
 
 | Kind | Store | Shape |
 |---|---|---|
-| Defaults and order (intent) | Settings JSON: `workbench.menus.customizations` (built-in `omnigent.workbench`, `defaultOverridable`) | `{ "<menuId>": { "hidden"?: ["<command or submenu id>" or "*" pattern], "order"?: { "<id>": "group@order" } } }` |
-| Hide and show gestures | Layout state `workbench.menus.hidden` | `{ "<menuId>": { "<id>": true or false } }` over the setting's defaults |
+| Hiding and order | Settings JSON: `workbench.menus.customizations` (built-in `omnigent.workbench`, `defaultOverridable`) | `{ "<menuId>": { "hidden"?: ["<command or submenu id>" or "*" pattern], "order"?: { "<id>": "group@order" } } }` |
 
-- A toolbar button's right-click has "Hide '<title>'"; a context menu ends with "Customize
-  menu...", a checklist quick pick of its items (decision 20); toolbars and menus get "Reset
-  Menu"; "View: Reset All Menus" (`workbench.action.resetMenus`)
-  clears the layout state slot; View: Reset Layout leaves menus alone (VS Code's split).
+- The key is schema-backed in the existing settings JSON language service: completion of the
+  registered menu ids and, per menu, its command and submenu ids, and validation (unknown menu
+  ids, malformed `group@order`, a pattern that matches nothing are reported as problems).
+- No "Hide" on right-click, no "Customize menu..." row, no layout state store for menus, no
+  "Reset Menu" or "View: Reset All Menus" commands; resetting is removing the key from the
+  settings JSON. View: Reset Layout leaves menus alone.
 - Order only through the setting (no drag in menus, as VS Code).
 - `configurationDefaults` can hide and order (DevHub's way), the user's settings over them.
 
@@ -304,7 +305,7 @@ interface ProductMenusConfig {
 ```
 
 - Layering per item: built-in or contributed entry < `configurationDefaults` < product `order`
-  and defaults < the user's setting < the user's gestures < product `hidden`, `hiddenCommands`,
+  and defaults < the user's setting < product `hidden`, `hiddenCommands`,
   `replace`, `lock`.
 - Never fail open: a malformed `lock` locks every menu; a malformed `hiddenCommands` or
   `contributions.deny` entry that can't be parsed is reported and its menu takes no third-party
@@ -347,9 +348,9 @@ drawn from the resolver only).
 
 ### Embed and per mount
 
-- The registry and the extension host stay one per window; evaluation, hidden gestures (the
-  mount's layout state), `workbench.menus.customizations` (settings, per window as today) and
-  `product.menus` (per mount) are each mount's.
+- The registry and the extension host stay one per window; evaluation and `product.menus`
+  (per mount) are each mount's; `workbench.menus.customizations` is in the settings, per window
+  as today.
 - A menu runs its command in the mount that drew it: the mount activates first (layout L10), so
   window-level commands and the args agree.
 - Menus portal into the mount's overlay root (`useOverlayRoot`).
@@ -404,7 +405,7 @@ the MN0 menu dump.
 | MN0 | Harness (`my-extensions/dev/verify/menus.py`, `--only-menus`): a menu dump `menus.json` (per screen and menu: items, groups, order, disabled, checked, shortcut labels, hooks) by opening each menu of the inventory on the mock backend; new screens with menus open (session row, header menu, project row, composer "+", message hover, code block, file row, tab, pane, account) in default light and dark; the fixture extension `verify/fixtures/menus-fixture` (`acme.menus-fixture`); baselines of today | Two runs: 0 px and identical dumps |
 | MN1 | Registry (`web/src/menus/`): generic parse of any registered menu id, `alt`, `group@order`, nested submenus, `category`, `enablement`; owner and dedupe rules 1, 2, 7, 8; the four menus moved onto it; navigation's built-in `when` on the context key store; `setContext` ownership (rule 9) | Vitest: parse, sort, dedupe, caps, ownership, the old menus' tests unchanged; 0 px, menus identical |
 | MN2 | Renderer: one `MenuView` for both Radix primitives (the `MenuComponents` bundle pattern of `Sidebar.tsx`), a toolbar with "..." overflow, `alt` on Alt, args and per-call context; keybinding resolver and labels; `data-menu`/`data-menu-item` hooks (`theme_hooks.md`) | Vitest and RTL; `--only-menus`: a fixture overflow entry in `view/title`, an `alt`, a keybinding label; 0 px |
-| MN3 | User hiding and order: `workbench.menus.customizations`, layout state `workbench.menus.hidden`, Hide, Customize menu..., Reset Menu, View: Reset All Menus | Vitest; `--only-menus`: hide kept across a reload, reset, a setting's order; 0 px |
+| MN3 | User hiding and order, settings JSON only: `workbench.menus.customizations` with its schema (completion of menu, command and submenu ids, validation) in the settings JSON language service; `configurationDefaults` and product locks as planned; no new UI (user, 2026-11-30) | Vitest; `--only-menus`: a setting hiding and ordering entries, its completion and a problem in the settings JSON editor; 0 px |
 | MN4 | Command Palette: contributed commands, `commandPalette`, `category`, `enablement`, automatic hiding of arg-only commands, both palettes | Vitest; `--only-menus`: the fixture's command in ⌘K with its keybinding, hidden by `when`; 0 px. Then validation 1 |
 | MN5 | Sessions and projects: `omnigent.sessions`, `omnigent.projects`, `session/context`, `project/context`, `conversations/section/title`, `session/new`; built-in commands with args; `builtInSubmenu` (move to project, open in grid) | Vitest for each command; the existing `tests/e2e_ui/sessions/test_sidebar_context_menu.py`, `test_header_session_menu.py`, `test_archived_session_header_menu.py`, `test_export_chat_menu.py` sources unchanged; 0 px, menus identical; `--only-menus`: a fixture entry in the row and header menus receiving `{ sessionId }` |
 | MN6 | Product menus: `product.menus` from the three sources, server block and `/v1/info` (`openapi.json`), per mount, layering, fail-closed rules, budgets | Vitest, `embed.test.tsx`; pytest `test_server_config.py`, `test_openapi_drift.py`; `--only-menus`: a product hides Share everywhere (menus, ⌘K, keybinding), replaces Fork, locks `session/context`, denies the fixture in one menu, two embeds with two policies |
@@ -437,7 +438,8 @@ for its menus) and are otherwise independent; MN13 follows each; MN14 needs MN7.
 
 ## Decisions for the user
 
-Accepted 2026-11-30, all 20 recommended options (a).
+Accepted 2026-11-30, all 20 recommended options (a); decisions 7 and 20 changed the same day to
+settings JSON only, no new UI affordances (user, 2026-11-30).
 
 1. **Omnigent-only menu ids.** (a) VS Code's style without a prefix (`session/context`,
    `chat/message/title`), documented as Omnigent's; (b) prefixed (`omnigent/session/context`).
@@ -456,10 +458,11 @@ Accepted 2026-11-30, all 20 recommended options (a).
 6. **Content in args.** (a) Ids only, content through the API, except where the gesture is the
    content (`chat/codeBlock/title`'s `code`, `chat/selection`'s `text`); (b) ids only everywhere;
    (c) content everywhere (message text). Recommend (a).
-7. **User hiding.** (a) Hide on every menu and toolbar, gestures in layout state, defaults and
-   order in `workbench.menus.customizations` in the settings JSON; (b) VS Code's: toolbars only,
-   layout state only. Recommend (a): the user asked for full customization, and
-   `configurationDefaults` then lets an extension like DevHub hide built-in items.
+7. **User hiding.** Settings JSON only, no new UI affordances (user, 2026-11-30): hiding and
+   order on every menu and toolbar in `workbench.menus.customizations`, schema-backed, no
+   gestures and no layout state store. Was: (a) Hide on every menu and toolbar, gestures in
+   layout state, defaults and order in the settings JSON; (b) VS Code's: toolbars only, layout
+   state only.
 8. **Reordering.** (a) Only through the setting (`group@order` per item); (b) also drag in
    toolbars. Recommend (a), as VS Code.
 9. **Extension commands in ⌘K.** (a) Every contributed command, unless `commandPalette` hides it
@@ -487,6 +490,7 @@ Accepted 2026-11-30, all 20 recommended options (a).
 19. **Context key ownership.** (a) Extensions may write only keys under their own id (rule 9,
     a deviation from VS Code); (b) any key, as VS Code and today. Recommend (a): host keys gate
     built-in items and product-visible state.
-20. **Customize affordance in context menus.** (a) A "Customize menu..." row at the end of each
-    context menu opening a checklist quick pick, plus "Hide" on toolbar buttons' right-click;
-    (b) a hover "Hide" on every row. Recommend (a): no change to rows, so 0 px menus.
+20. **Customize affordance in context menus.** Settings JSON only, no new UI affordances (user,
+    2026-11-30): no "Customize menu..." row, no "Hide" on right-click, no reset commands. Was:
+    (a) a "Customize menu..." row and "Hide" on toolbar buttons' right-click; (b) a hover "Hide"
+    on every row.
