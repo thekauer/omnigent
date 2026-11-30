@@ -1,8 +1,8 @@
 # Menus plan: every menu and action surface contributable (Stage 3)
 
-Proposed, awaiting the user's review. No implementation before the decisions at the end are
-answered. Stage 1 (theming) is [theming_plan.md](theming_plan.md), Stage 2 (layout) is
-[layout_plan.md](layout_plan.md); the extension API is
+Accepted 2026-11-30, all 20 recommended options (a). Stage 1 (theming) is
+[theming_plan.md](theming_plan.md), Stage 2 (layout) is [layout_plan.md](layout_plan.md); the
+extension API is
 [vscode_style_extensions.md](vscode_style_extensions.md); stable selectors are
 [theme_hooks.md](theme_hooks.md).
 
@@ -12,7 +12,7 @@ The durable state to resume from. Update it in the same commit that lands each m
 
 | # | State | Notes |
 |---|---|---|
-| Plan | Proposed | Awaiting review of the decisions at the end of this doc. |
+| Plan | Accepted | 2026-11-30, all 20 recommended options (a) of the decisions at the end of this doc. |
 | MN0 to MN14 | Not started | |
 
 Paths are relative to `web/src/` unless they start with `my-extensions/`, `docs/` or `omnigent/`.
@@ -433,6 +433,8 @@ for its menus) and are otherwise independent; MN13 follows each; MN14 needs MN7.
 | Scope creep into pickers and slash commands | Non-goals; decision 14 |
 
 ## Decisions for the user
+
+Accepted 2026-11-30, all 20 recommended options (a).
 
 1. **Omnigent-only menu ids.** (a) VS Code's style without a prefix (`session/context`,
    `chat/message/title`), documented as Omnigent's; (b) prefixed (`omnigent/session/context`).
