@@ -226,10 +226,10 @@ describe("variants.css", () => {
     expect(variantsCss.replace(/\s+/g, " ")).toContain(
       '[data-omni-sheet="floating"] .app-shell:not([data-sidebar-open]) [data-slot="main-area"]:where(:not([data-layout-width="mobile"] *))',
     );
-    // The same breakpoint and desktop-app rule as index.css's md variant.
+    // The same desktop-app and attribute selector as index.css's md variant.
     const indexCss = readFileSync(resolve(__dirname, "../index.css"), "utf8");
     expect(indexCss).toMatch(
-      /@custom-variant md \{\s*@media \(width >= 73\.8125rem\)[\s\S]*?&:where\(\s*\[data-desktop-app\],\s*\[data-desktop-app\] \*,\s*\[data-layout-width="desktop"\]/,
+      /@custom-variant md \{\s*&:where\(\s*\[data-desktop-app\],\s*\[data-desktop-app\] \*,\s*\[data-layout-width="desktop"\]/,
     );
     // Any run of whitespace between a selector's parts: a formatter wraps long ones.
     const rule = (selector: string) =>

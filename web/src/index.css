@@ -30,16 +30,10 @@
 @source not "./test/themeFixtures.ts";
 
 /* Width picks the layout: below md the mobile touch UI, md and up the mouse-driven desktop UI.
- * The desktop app marks its style root `data-desktop-app` and keeps the desktop UI at every width.
- * An embed's root carries `data-layout-width` (its own box's layout, workbench/layoutViewport.ts),
- * which wins over the window's width inside it.
- * Raw rules nest `@variant md` / `@variant max-md`; a selector list shares its highest specificity. */
+ * `data-layout-width` on <html> (standalone, from the window) or on an embed's root (from its box)
+ * decides for the element and its descendants; the desktop app is always `desktop`. One selector
+ * per variant: a media-query branch doubled the built CSS (+90 kB raw). */
 @custom-variant md {
-  @media (width >= 73.8125rem) {
-    &:where(:not([data-layout-width="mobile"], [data-layout-width="mobile"] *)) {
-      @slot;
-    }
-  }
   &:where(
     [data-desktop-app],
     [data-desktop-app] *,
@@ -50,18 +44,6 @@
   }
 }
 @custom-variant max-md {
-  @media (width < 73.8125rem) {
-    &:where(
-      :not(
-        [data-desktop-app],
-        [data-desktop-app] *,
-        [data-layout-width="desktop"],
-        [data-layout-width="desktop"] *
-      )
-    ) {
-      @slot;
-    }
-  }
   &:where([data-layout-width="mobile"], [data-layout-width="mobile"] *) {
     @slot;
   }

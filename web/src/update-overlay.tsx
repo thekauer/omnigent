@@ -13,7 +13,10 @@
 
 import { createRoot } from "react-dom/client";
 import { UpdateBanner } from "./components/UpdateBanner";
+import { applyWindowLayoutAttribute } from "./workbench/layoutViewport";
 import "./index.css";
+
+applyWindowLayoutAttribute();
 
 // Theme: the shell passes `?theme=dark|light` (from nativeTheme). Fall back to
 // the OS preference so the card matches the app in either case.

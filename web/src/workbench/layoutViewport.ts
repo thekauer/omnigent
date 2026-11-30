@@ -58,13 +58,26 @@ export function onDidChangeWindowViewport(listener: () => void): () => void {
 }
 
 /**
- * The root's attribute the `md` / `max-md` variants in index.css read inside an embed, so its
- * CSS follows its box as its components do.
+ * The attribute the `md` / `max-md` variants in index.css read: on an embed's root (its box's
+ * layout) or on the standalone app's <html> (the window's).
  */
 export const LAYOUT_WIDTH_ATTRIBUTE = "data-layout-width";
 
 export function layoutWidthAttributeValue(viewport: LayoutViewport): "mobile" | "desktop" {
   return viewport.mobile ? "mobile" : "desktop";
+}
+
+/**
+ * Marks the standalone app's <html> with the window's layout and keeps it in step with the window.
+ * Called once per standalone entry before its first render; an embed's host page is never marked.
+ */
+export function applyWindowLayoutAttribute(): () => void {
+  if (typeof document === "undefined") return () => {};
+  const html = document.documentElement;
+  const sync = () =>
+    html.setAttribute(LAYOUT_WIDTH_ATTRIBUTE, layoutWidthAttributeValue(windowViewport()));
+  sync();
+  return onDidChangeWindowViewport(sync);
 }
 
 /** The width class extensions read (`window.layout.width`, `omnigent.layoutWidth`). */

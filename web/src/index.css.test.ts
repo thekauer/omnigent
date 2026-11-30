@@ -1037,7 +1037,7 @@ describe("index.css layout variants", () => {
   const variantBlock = (name: string) =>
     indexCssSource.match(new RegExp(String.raw`@custom-variant ${name} \{[\s\S]*?\n\}`))?.[0];
 
-  it("compiles the variants to the desktop-app split, alone and stacked", async () => {
+  it("compiles each variant to one selector, alone and stacked", async () => {
     const dark = indexCssSource.match(/@custom-variant dark [^\n]*/)?.[0];
     const compiler = await compile(
       `${variantBlock("md")}\n${variantBlock("max-md")}\n${dark}\n@tailwind utilities;`,
@@ -1052,14 +1052,11 @@ describe("index.css layout variants", () => {
     const desktopRoot = '[data-layout-width="desktop"], [data-layout-width="desktop"] *';
     const mobileRoot = '[data-layout-width="mobile"], [data-layout-width="mobile"] *';
     const desktopApp = `[data-desktop-app], [data-desktop-app] *, ${desktopRoot}`;
-    const mobileOnly = (declaration: string) =>
-      `@media (width < ${BREAKPOINT_MD}) { &:where(:not(${desktopApp})) { ${declaration} } } ` +
-      `&:where(${mobileRoot}) { ${declaration} }`;
+    // One rule per variant: a media-query branch doubled the built CSS.
+    const mobileOnly = (declaration: string) => `&:where(${mobileRoot}) { ${declaration} }`;
 
-    expect(css).toContain(
-      String.raw`.md\:flex { @media (width >= ${BREAKPOINT_MD}) { &:where(:not(${mobileRoot})) { display: flex; } } ` +
-        `&:where(${desktopApp}) { display: flex; } }`,
-    );
+    expect(css).toContain(String.raw`.md\:flex { &:where(${desktopApp}) { display: flex; } }`);
+    expect(css).not.toContain("73.8125rem");
     expect(css).toContain(String.raw`.max-md\:hidden { ${mobileOnly("display: none;")} }`);
     expect(css).toContain(
       String.raw`.dark\:max-md\:block { &:is(.dark *) { ${mobileOnly("display: block;")} } }`,

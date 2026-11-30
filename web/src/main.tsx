@@ -28,6 +28,7 @@ import { createBootServerInfo, withBootTimeout } from "./lib/bootCapabilities";
 import { isLoginRedirectPending, resolveIdentity, setSessionHostResolver } from "./lib/identity";
 import { hideNativeChatTerminalBar } from "./lib/nativeChatTerminalBar";
 import { applyDesktopAppAttribute } from "./lib/desktopAppLayout";
+import { applyWindowLayoutAttribute } from "./workbench/layoutViewport";
 import { applyMacElectronShellAttribute } from "./lib/nativeBridge";
 import { applyMobileAppTargetAttribute } from "./lib/mobileAppTargets";
 import { initNativeInsets } from "./lib/nativeInsets";
@@ -127,6 +128,8 @@ initNativeInsets();
 applyMacElectronShellAttribute();
 // Keep the desktop layout in the desktop app, whatever its window width.
 applyDesktopAppAttribute();
+// The window's layout for the `md` / `max-md` variants (before the first render).
+applyWindowLayoutAttribute();
 applyMobileAppTargetAttribute();
 
 // The Chat/Terminal switcher lives in the header (ViewModeToggle) on every

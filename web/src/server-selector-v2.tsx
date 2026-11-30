@@ -16,7 +16,10 @@ import {
   type SetupResult,
 } from "./pages/onboarding/ServerSelectorV2";
 import { maybeMockSetup } from "./pages/onboarding/mockSetup";
+import { applyWindowLayoutAttribute } from "./workbench/layoutViewport";
 import "./index.css";
+
+applyWindowLayoutAttribute();
 
 const DEFAULT_URL = "http://localhost:6767";
 const CLOUD_DOCS_URL = "https://omnigent.ai/docs/deploy/overview";
