@@ -36,6 +36,8 @@ export interface MenuCommandContribution {
   readonly category?: string;
   /** VS Code's `enablement`: the command is disabled everywhere while this doesn't hold. */
   readonly enablement?: WhenClause;
+  /** `"omnigent.requiresArgs": true`: it needs a menu's args, so the palette doesn't list it. */
+  readonly requiresArgs?: boolean;
 }
 
 /** Host command namespaces: only built-in extensions title them. */
@@ -210,6 +212,12 @@ export class MenuRegistry {
   /** The extension that contributed submenu `id`. */
   submenuOwner(id: string): string | undefined {
     return this.submenus.get(id)?.extensionId;
+  }
+
+  /** Whether `command`'s `enablement` holds under `lookup` (no `enablement`: always). */
+  isEnabled(command: string, lookup: (key: string) => unknown): boolean {
+    const enablement = this.commandInfo(command)?.enablement;
+    return !enablement || enablement.evaluate(lookup);
   }
 
   /** The settings' hiding and order of `menuId`, if they name it. */

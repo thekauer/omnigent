@@ -533,6 +533,8 @@ export class ViewsService {
         // A link of a view that is gone runs nothing: never as the host.
         const extensionId = entry()?.extensionId;
         if (extensionId === undefined) return;
+        // A command whose `enablement` doesn't hold runs from no link either.
+        if (!this.menuRegistry.isEnabled(command, this.options.contextKeys.lookup())) return;
         this.options.executeCommand(command, args, { extensionId }).catch((error: unknown) => {
           this.options.showError(`${command}: ${errorText(error)}`);
         });

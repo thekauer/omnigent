@@ -26,6 +26,8 @@ interface MenuInfo {
   readonly ids: readonly MenuIdInfo[];
 }
 
+type MenuItem = Parameters<typeof keyOfEntry>[0];
+
 const menusByRegistry = new WeakMap<MenuRegistry, { version: number; menus: MenuInfo[] }>();
 
 /** Every menu (registered menus, then submenus) and the ids of its entries now, once each. */
@@ -39,7 +41,7 @@ export function customizableMenus(registry: MenuRegistry): MenuInfo[] {
     entries: readonly {
       readonly extensionId: string;
       readonly builtIn?: boolean;
-      readonly item: Parameters<typeof keyOfEntry>[0];
+      readonly item: MenuItem;
     }[],
   ): MenuIdInfo[] => {
     const seen = new Map<string, MenuIdInfo>();
@@ -55,10 +57,23 @@ export function customizableMenus(registry: MenuRegistry): MenuInfo[] {
     }
     return [...seen.values()];
   };
+  // The palette lists every extension's command, entry or not.
+  const paletteCommands = registry
+    .declaredCommands()
+    .filter((info) => !info.builtIn)
+    .map((info) => ({
+      extensionId: info.extensionId,
+      item: { command: info.command } as MenuItem,
+    }));
   const menus: MenuInfo[] = registeredMenus().map((descriptor) => ({
     id: descriptor.id,
     description: descriptor.description ?? `The ${descriptor.id} menu.`,
-    ids: idsOf(descriptor.id, registry.entriesOf(descriptor.id)),
+    ids: idsOf(
+      descriptor.id,
+      descriptor.id === MenuIds.commandPalette
+        ? paletteCommands
+        : registry.entriesOf(descriptor.id),
+    ),
   }));
   for (const id of registry.submenuIds()) {
     const submenu = registry.submenu(id);

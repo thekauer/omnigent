@@ -523,6 +523,14 @@ sandboxProvider, resumable }`.
       deep; a third party's entry whose title reads like a built-in entry's on the same
       surface is refused. Unknown containers, menus and malformed entries are warnings; an
       invalid `when` never holds.
+    - Every command a third party declares has a Command Palette row (menus plan MN4), in
+      both palettes, under "Extensions": `Category: Title`, its icon and its key. Its owner's
+      `contributes.menus["commandPalette"]` entries gate it (`{ "command": ..., "when":
+      "false" }` hides it); a command that needs a menu's args declares
+      `"omnigent.requiresArgs": true` and gets no row. While its `enablement` doesn't hold the
+      row is greyed, and no menu entry, button, navigation row or key runs it (a key then
+      reaches whatever else takes it); `commands.executeCommand` still runs it, as in VS Code.
+      Built-in commands keep the palette's own rows.
     - The user hides and orders entries in the settings JSON only (menus plan MN3), with no UI
       of its own: `workbench.menus.customizations`, `{ "<menu id>": { "hidden": [<command or
       submenu id, or * pattern>], "order": { "<id>": "group@order" } } }`. Menu ids are the
@@ -1312,7 +1320,8 @@ Plain ESM with `// @ts-check`; no build step.
 | `window.createTreeView(id, { treeDataProvider })`                    | same                                                          | Host-drawn rows; no DnD or multi-select             |
 | `TreeDataProvider`, `TreeItem`, `TreeItemCollapsibleState`           | same, plain data                                              | Plus `decoration` and `gitStatus` on items          |
 | `TreeView.title`, `.description`, `.message`, `.badge`               | same                                                          |                                                     |
-| `contributes.commands` (`title`, `icon`, `toggled`)                  | same                                                          | Lucide icon names from an allowlist                 |
+| `contributes.commands` (`title`, `icon`, `toggled`, `category`, `enablement`) | same                                                 | Lucide icon names from an allowlist                 |
+| Command Palette rows of extension commands, `contributes.menus["commandPalette"]` | same (menus plan MN4)                          | Plus `"omnigent.requiresArgs": true` for no row     |
 | `contributes.menus["view/title"]`, groups, `alt`                     | same                                                          | Other groups in the "..." menu; a third party's inline buttons capped at 2 |
 | `when` clauses, `setContext`                                         | same, a subset                                                | No `=~`, `in`, `<`/`>` or `not in` yet              |
 | `ExtensionContext.workspaceState` (`Memento`)                        | same                                                          | Per chat session, not per workspace                 |

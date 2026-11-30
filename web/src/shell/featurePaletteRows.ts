@@ -44,7 +44,7 @@ function rowFor(source: string, heading: string, command: PaletteCommand): Featu
     ? shortcutKeys(command.shortcut)
     : command.nativeShortcut
       ? chordKeys(command.nativeShortcut)
-      : [];
+      : [...(command.shortcutKeys ?? [])];
   const availability = command.availability;
   return {
     id: rowId(source, command),

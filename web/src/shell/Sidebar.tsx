@@ -2054,8 +2054,11 @@ function CommandNavigationRow({ entry }: { entry: NavigationEntry }) {
         SIDEBAR_HOVER_HIGHLIGHT,
       )}
       onClick={() => {
-        currentExtensionHost()
-          ?.commands.execute(entry.id, [], () => {}, { extensionId: entry.extensionId })
+        const runtime = currentExtensionHost();
+        // A command whose `enablement` doesn't hold runs from no row.
+        if (!runtime?.isCommandEnabled(entry.id)) return;
+        runtime.commands
+          .execute(entry.id, [], () => {}, { extensionId: entry.extensionId })
           .catch((error: unknown) => {
             showToast(`${entry.title}: ${error instanceof Error ? error.message : String(error)}`);
           });

@@ -61,6 +61,8 @@ export interface PaletteCommand {
    * The palette registers nothing for it; `shortcut` wins when both are set.
    */
   nativeShortcut?: Chord;
+  /** Key caps drawn as they are, such as an extension keybinding's; the others win when set. */
+  shortcutKeys?: readonly string[];
   /** Where it can run, computed from the command context when built; absent means always. */
   availability?: CommandAvailability;
   /** Ends or removes something, styled as a menu's destructive item is. */

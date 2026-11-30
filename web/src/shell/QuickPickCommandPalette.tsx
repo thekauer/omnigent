@@ -18,8 +18,17 @@ import {
 } from "@/components/ui/quick-pick";
 import { occurrenceRanges } from "@/components/ui/quick-pick/match";
 import {
+  EXTENSION_COMMANDS_HEADING,
+  EXTENSION_COMMANDS_SOURCE,
+  currentContributedPaletteCommands,
+  useContributedPaletteCommands,
+} from "@/menus/useContributedPaletteCommands";
+import {
   groupsOfMount,
   isCommandAvailable,
+  mountedSourceKey,
+  type PaletteCommand,
+  type PaletteCommandGroup,
   usePaletteCommandsStore,
 } from "@/store/paletteCommands";
 import { useAppCommands } from "./appCommands";
@@ -106,9 +115,21 @@ export function QuickPickCommandPalette({
   // The rows of the app this palette is open in.
   const mount = useWorkbenchScope().id;
   const allFeatureGroups = usePaletteCommandsStore((state) => state.groups);
+  // Extensions' commands (menus plan MN4), after the features' own.
+  const extensionCommands = useContributedPaletteCommands(open && !sessionsOnly);
+  const extensionGroup = (commands: PaletteCommand[]): Record<string, PaletteCommandGroup> =>
+    commands.length === 0
+      ? {}
+      : {
+          [mountedSourceKey(mount, EXTENSION_COMMANDS_SOURCE)]: {
+            heading: EXTENSION_COMMANDS_HEADING,
+            commands,
+          },
+        };
   const featureGroups = useMemo(
-    () => groupsOfMount(allFeatureGroups, mount),
-    [allFeatureGroups, mount],
+    () => ({ ...groupsOfMount(allFeatureGroups, mount), ...extensionGroup(extensionCommands) }),
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- extensionGroup reads only mount
+    [allFeatureGroups, mount, extensionCommands],
   );
   const context = useCommandContext();
   // Only an open palette follows focus between regions; a closed one skips those renders.
@@ -133,7 +154,11 @@ export function QuickPickCommandPalette({
   ) =>
     currentPaletteCommand(itemId, rowTargetKey, {
       appCommands: latestAppCommands.current,
-      featureGroups: groupsOfMount(usePaletteCommandsStore.getState().groups, mount),
+      featureGroups: {
+        ...groupsOfMount(usePaletteCommandsStore.getState().groups, mount),
+        // Read again: a row accepted runs after the palette closed (and stopped listing them).
+        ...extensionGroup(currentContributedPaletteCommands()),
+      },
       targetKey: commandTargetKey(latestContext.current, inRegion),
     });
   /** The command `item` runs now, or null once it no longer applies. */

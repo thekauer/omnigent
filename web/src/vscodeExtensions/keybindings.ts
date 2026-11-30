@@ -35,6 +35,8 @@ export interface KeybindingServiceOptions {
   target?: Pick<Window, "addEventListener" | "removeEventListener">;
   /** `window` by default. */
   scope?: KeybindingScope;
+  /** Whether a command's `enablement` holds now: a disabled command's binding passes the key on. */
+  isEnabled?: (command: string) => boolean;
 }
 
 type KeyEventLike = Pick<
@@ -165,6 +167,7 @@ export class KeybindingService {
         (!candidate.when || candidate.when.evaluate(lookup)),
     );
     if (!binding) return;
+    if (this.options.isEnabled && !this.options.isEnabled(binding.command)) return;
     event.preventDefault();
     event.stopPropagation();
     let running: Promise<unknown>;

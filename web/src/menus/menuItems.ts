@@ -45,6 +45,7 @@ export const TITLE_BAR_ITEM_KINDS = Object.freeze([
 export type TitleBarItemKind = (typeof TITLE_BAR_ITEM_KINDS)[number];
 
 export const MenuIds = Object.freeze({
+  commandPalette: "commandPalette",
   viewTitle: "view/title",
   viewContainerTitle: "viewContainer/title",
   sidebarNavigation: "sidebar/navigation",
@@ -93,6 +94,14 @@ registerMenu({
   submenus: false,
   description:
     "The title bars of view containers (the side bar's header, the right panel's controls). Context key `viewContainer`.",
+});
+registerMenu({
+  id: MenuIds.commandPalette,
+  kind: "list",
+  contextKeys: [],
+  submenus: false,
+  description:
+    "The Command Palette's rows of extensions' commands: an entry's `when` gates its command there (`\"false\"` hides it).",
 });
 registerMenu({
   id: MenuIds.sidebarNavigation,

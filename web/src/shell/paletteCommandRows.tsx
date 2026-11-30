@@ -34,7 +34,7 @@ export function paletteCommandItem(
     ? shortcutKeys(command.shortcut)
     : command.nativeShortcut
       ? chordKeys(command.nativeShortcut)
-      : [];
+      : [...(command.shortcutKeys ?? [])];
   return {
     id: feature ? `${feature.source}:${command.id}` : `command:${command.id}`,
     label: command.label,

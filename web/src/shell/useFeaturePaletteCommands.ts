@@ -3,6 +3,13 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
+import {
+  EXTENSION_COMMANDS_HEADING,
+  EXTENSION_COMMANDS_SOURCE,
+  runContributedPaletteCommand,
+  useContributedPaletteCommands,
+} from "@/menus/useContributedPaletteCommands";
+import type { PaletteCommand } from "@/store/paletteCommands";
 import { useWorkbenchScope } from "@/workbench/workbenchScope";
 
 import type { FeaturePaletteRow, FeaturePaletteSource } from "./featurePaletteRows";
@@ -29,6 +36,24 @@ function loadSource(): Promise<FeaturePaletteSource> {
 }
 
 const NO_ROWS: readonly FeaturePaletteRow[] = [];
+
+/** An extension command's row id: no feature row's (`<source>\u0000<id>`) starts so. */
+const EXTENSION_ROW_PREFIX = "\u0001extension\u0001";
+
+function extensionRow(command: PaletteCommand): FeaturePaletteRow {
+  const id = command.id.slice(`${EXTENSION_COMMANDS_SOURCE}:`.length);
+  return {
+    id: `${EXTENSION_ROW_PREFIX}${id}`,
+    heading: EXTENSION_COMMANDS_HEADING,
+    label: command.label,
+    icon: command.icon,
+    keywords: command.keywords,
+    ...(command.shortcutKeys ? { shortcut: command.shortcutKeys } : {}),
+    ...(command.availability?.available === false
+      ? { disabledReason: command.availability.reason }
+      : {}),
+  };
+}
 const noSubscription = () => () => {};
 
 export interface FeaturePaletteCommands {
@@ -58,14 +83,30 @@ export function useFeaturePaletteCommands(open: boolean): FeaturePaletteCommands
     );
   }, [enabled, source]);
   const listed = enabled && open ? source : null;
-  const rows = useSyncExternalStore(
+  const featureRows = useSyncExternalStore(
     listed?.subscribe ?? noSubscription,
     () => listed?.rows(mount) ?? NO_ROWS,
+  );
+  // Extensions' commands (menus plan MN4), wherever the sidebar shows.
+  const extensionCommands = useContributedPaletteCommands(open);
+  const rows = useMemo(
+    () =>
+      extensionCommands.length === 0
+        ? featureRows
+        : [...featureRows, ...extensionCommands.map(extensionRow)],
+    [featureRows, extensionCommands],
   );
 
   const runAfterClose = useRef<(() => void) | null>(null);
   const accept = useCallback(
     (row: FeaturePaletteRow, close: () => void) => {
+      if (row.id.startsWith(EXTENSION_ROW_PREFIX)) {
+        // Run once the palette closed and gave focus back, so the command may move it.
+        const command = row.id.slice(EXTENSION_ROW_PREFIX.length);
+        runAfterClose.current = () => runContributedPaletteCommand(command);
+        close();
+        return;
+      }
       const command = source?.command(row.id, mount) ?? null;
       if (command === null) {
         close();

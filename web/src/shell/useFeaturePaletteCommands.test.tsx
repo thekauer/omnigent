@@ -8,6 +8,15 @@ import { FALLBACK_SERVER_INFO, type ServerInfo } from "@/lib/capabilities";
 
 import type { FeaturePaletteRow } from "./featurePaletteRows";
 
+// The extensions' rows are their own tests' (CommandPalette.extensionCommands.test.tsx); here the
+// hook loads without the extension runtime.
+vi.mock("@/menus/useContributedPaletteCommands", () => ({
+  EXTENSION_COMMANDS_HEADING: "Extensions",
+  EXTENSION_COMMANDS_SOURCE: "omnigent.extensionCommands",
+  runContributedPaletteCommand: vi.fn(),
+  useContributedPaletteCommands: () => [],
+}));
+
 /** The part of a palette command that accepting a row reads. */
 interface PaletteCommandStub {
   run: () => void;

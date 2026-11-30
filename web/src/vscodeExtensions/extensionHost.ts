@@ -56,6 +56,10 @@ export interface ExtensionRuntime {
   readonly contextKeys: ContextKeyService;
   /** Every extension's commands and menu entries. */
   readonly menus: MenuRegistry;
+  /** The contributed keybindings, for the keys a row shows. */
+  readonly keybindings: KeybindingService;
+  /** Whether `command`'s `enablement` holds now: a menu, a row or a key runs it only then. */
+  readonly isCommandEnabled: (command: string) => boolean;
   readonly workspace: WorkspaceService;
   /** Resolves once the built-in extensions settled. */
   readonly builtInsStarted: Promise<void>;
@@ -167,6 +171,7 @@ export function createExtensionRuntime(options: ExtensionRuntimeOptions = {}): E
       commands.execute(command, [], () => {}, { extensionId }),
     logError: (message, error) => console.error(`[omnigent-extensions] ${message}`, error),
     scope: options.keybindingScope,
+    isEnabled: (command) => menus.isEnabled(command, contextKeys.lookup()),
   });
   const containerRegistry = options.containers ?? viewContainers;
   const views = new ViewsService({
@@ -257,6 +262,8 @@ export function createExtensionRuntime(options: ExtensionRuntimeOptions = {}): E
     commands,
     contextKeys,
     menus,
+    keybindings,
+    isCommandEnabled: (command) => menus.isEnabled(command, contextKeys.lookup()),
     workspace,
     builtInsStarted,
     dispose: async () => {

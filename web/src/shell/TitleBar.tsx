@@ -39,8 +39,11 @@ const ITEM_BUTTON =
 
 /** Runs an extension's entry or item command, for that extension. */
 function runCommand(command: string, extensionId: string, args: readonly unknown[] = []): void {
-  void currentExtensionHost()
-    ?.commands.execute(command, [...args], () => {}, { extensionId })
+  const runtime = currentExtensionHost();
+  // A command whose `enablement` doesn't hold runs from no button.
+  if (!runtime?.isCommandEnabled(command)) return;
+  void runtime.commands
+    .execute(command, [...args], () => {}, { extensionId })
     .catch((error: unknown) => console.error(`[titlebar] ${command} failed`, error));
 }
 

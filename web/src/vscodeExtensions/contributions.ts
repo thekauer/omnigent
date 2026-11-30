@@ -632,6 +632,10 @@ export function parseContributions(
           warnings.push(`${where}: "category" must be a non-empty string; ignoring it`);
         }
         const enablement = whenOf(entry.enablement, where, warnings);
+        const requiresArgs = entry["omnigent.requiresArgs"];
+        if (requiresArgs !== undefined && typeof requiresArgs !== "boolean") {
+          warnings.push(`${where}: "omnigent.requiresArgs" must be a boolean; ignoring it`);
+        }
         commands.push(
           Object.freeze({
             command: entry.command,
@@ -640,6 +644,7 @@ export function parseContributions(
             toggled: whenOf(entry.toggled, where, warnings),
             ...(category === undefined ? {} : { category }),
             ...(enablement === undefined ? {} : { enablement }),
+            ...(requiresArgs === true ? { requiresArgs: true } : {}),
           }),
         );
       });
