@@ -128,6 +128,12 @@ export class ContextKeyService {
     if (typeof key !== "string" || !KEY_PATTERN.test(key)) {
       throw new TypeError(`invalid context key ${JSON.stringify(key)}`);
     }
+    // A key the host set is the host's: no other write overwrites or deletes it.
+    if (!host && this.hostKeys.has(key)) {
+      const problem = `context key ${JSON.stringify(key)} is set by the host`;
+      console.warn(`[omnigent-extensions] setContext refused: ${problem}`);
+      throw new Error(problem);
+    }
     if (value === undefined) {
       this.hostKeys.delete(key);
       if (this.values.delete(key)) this.fire(key);

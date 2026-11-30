@@ -95,6 +95,36 @@ describe("context key ownership (menus plan rule 9)", () => {
     expect(contextKeys.get("omnigent.x")).toBeUndefined();
   });
 
+  it("never lets setContext overwrite or delete a host key (layout keys among them)", async () => {
+    const commands = new CommandRegistry();
+    const contextKeys = new ContextKeyService();
+    contextKeys.setExtensionIds(() => ["acme.tools"]);
+    registerBuiltInCommands(commands, { contextKeys, workspace: new WorkspaceBridge() });
+    contextKeys.setHost("omnigent.layoutWidth", "desktop");
+    contextKeys.setHost("sideBarFocus", true);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const run = (key: string, value: unknown, extensionId?: string) =>
+        commands.execute(
+          SET_CONTEXT_COMMAND,
+          [key, value],
+          () => {},
+          extensionId === undefined ? undefined : { extensionId },
+        );
+      await expect(run("omnigent.layoutWidth", "phone", "acme.tools")).rejects.toThrow(
+        /omnigent.layoutWidth/,
+      );
+      await expect(run("sideBarFocus", undefined, "acme.tools")).rejects.toThrow(/sideBarFocus/);
+      // Not through a call for no extension either: host keys are written with setHost.
+      await expect(run("omnigent.layoutWidth", "phone")).rejects.toThrow(/set by the host/);
+      expect(() => contextKeys.set("sideBarFocus", undefined)).toThrow(/set by the host/);
+    } finally {
+      warn.mockRestore();
+    }
+    expect(contextKeys.get("omnigent.layoutWidth")).toBe("desktop");
+    expect(contextKeys.get("sideBarFocus")).toBe(true);
+  });
+
   it("passes the caller only to handlers that ask for it", async () => {
     const commands = new CommandRegistry();
     const plain = vi.fn();
