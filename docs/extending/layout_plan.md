@@ -54,6 +54,28 @@ Known limits:
 - The layout key race: two mounts created on one key before either commits keep the later one's layout in memory (and warn).
 - A design-outbox request for a session that is not live yet waits until it is.
 
+Validation fixes after the stage (one commit each):
+- Settings markdown (defects 1, 6, 11): a third party's `markdownDescription` and deprecation message are escaped outside code and checked with Monaco's own bundled marked (`markdownSanitizer.ts`): no image, raw HTML or reference definition, and links only to https, http and mailto; anything else, a text over 4000 characters, a text the parser fails on, or one past the extension's character and time budget, falls back to the plain-text escape.
+- `workbench.view.defaultHidden` (defect 2): every extension's `configurationDefaults` value is merged; a third party's patterns match only its own views and entries; under the product's `lockViewLocations` only the product's value (or a built-in's) applies. DevHub's list naming the built-ins moved to `my-extensions/dev/product.json`.
+- `window.layout` events (defect 4): visibility and active container events are delivered coalesced in microtasks, after the change, at most 10 deliveries per macrotask.
+- The chat store (defect 5): each query client's own cache is patched for child, terminal and status updates.
+- Unidentified embedders (defect 7): no shared `@unidentified` entry; the server's answer stays in memory in the mounted app's own slot.
+- Em dashes (defect 8) replaced.
+- The `md` variants (defect 9): one selector per layout variant, on the standalone `<html>`'s `data-layout-width`, instead of a media-query branch and a selector branch per utility. An embed root with no box yet is marked with the window's layout.
+- The overscroll lock (defect 10): only under `(pointer: coarse)`, so a narrow desktop window keeps the trackpad's back and forward gesture.
+- Several mounts (defect 12): a released layout key goes to the waiting mount; the window's context keys clear when the last mount goes; Escape, the switcher, the shortcuts dialog and the settings JSON editor act in the active mount; the list's preferences and the rail's last state are the mount's own.
+- The title bar's tooltips (defect 13) are out of the drag strip; the phone menu's badges read with a label.
+- Context key ownership (defect 3) is handled by the menus stage (MN1).
+- A dev server can serve a product file in place of `web/product.json` (`OMNIGENT_PRODUCT_JSON`, `web/vite.omnigentProductFile.ts`); `my-extensions/bin/omni-ui` serves `my-extensions/dev/product.json` by default, so the DevHub look holds against a backend whose server config doesn't carry it.
+
+Accepted open items from the validation:
+- The server's policy is merged into every mount.
+- `inspect` shows the merged `defaultHidden` without the owners of each entry.
+- Bare URL autolinks stay in a third party's markdown.
+- A built-in's plain `description` is treated as markdown.
+- The cap of 10 `window.layout` deliveries per macrotask drops further changes (reported).
+- An unidentified embedder loses its server's policy on a failed probe after a reload (nothing is kept across loads without `serverIdentity`).
+
 Paths are relative to the omnigent repo root unless they start with `my-extensions/`.
 
 ## Context
