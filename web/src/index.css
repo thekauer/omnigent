@@ -1906,11 +1906,10 @@ html[data-electron-mac] .breadcrumb-folder {
   body:has(.app-shell) {
     overflow: hidden;
   }
-  /* The standalone app's phone layout: horizontal swipes belong to the drawers, so a browser's
-   * overscroll back navigation (from a swipe at the edge the drawers leave to the OS) must not
-   * leave the app. Only the standalone entry marks the document: an embed's host page keeps its
-   * own overscroll. The width is the phone layout's (`MOBILE_QUERY`). */
-  @media (max-width: 1180.98px) {
+  /* Touch phone layout: horizontal swipes belong to the drawers, so an edge swipe must not
+   * trigger the OS back navigation. Coarse pointers only: a narrow desktop window keeps the
+   * trackpad's back/forward. Standalone entry only; an embed's host keeps its own overscroll. */
+  @media (max-width: 1180.98px) and (pointer: coarse) {
     html[data-omnigent-standalone]:has(.app-shell),
     html[data-omnigent-standalone]:has(.app-shell) body {
       overscroll-behavior-x: none;

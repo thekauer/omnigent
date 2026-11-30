@@ -439,9 +439,9 @@ describe("index.css overscroll in the standalone phone layout", () => {
     expect(overscrollRules).toHaveLength(1);
   });
 
-  it("applies only in the phone layout, to the document the standalone entry marks", () => {
+  it("applies only to coarse pointers in the phone layout, to the document the standalone entry marks", () => {
     expect(cssSource).toMatch(
-      /@media \(max-width: 1180\.98px\) \{\s*html\[data-omnigent-standalone\]:has\(\.app-shell\),\s*html\[data-omnigent-standalone\]:has\(\.app-shell\) body \{\s*overscroll-behavior-x: none;/,
+      /@media \(max-width: 1180\.98px\) and \(pointer: coarse\) \{\s*html\[data-omnigent-standalone\]:has\(\.app-shell\),\s*html\[data-omnigent-standalone\]:has\(\.app-shell\) body \{\s*overscroll-behavior-x: none;/,
     );
     // The same width as the phone layout's query.
     expect(MOBILE_QUERY).toBe("(max-width: 1180.98px)");
