@@ -60,6 +60,13 @@ function recorder<T>(subscribe: (listener: (event: T) => void) => omnigent.Dispo
   return { seen, subscription };
 }
 
+/** Lets the layout's queued deliveries (microtasks) run. */
+function settle(): Promise<void> {
+  return new Promise((resolve) => {
+    queueMicrotask(resolve);
+  });
+}
+
 afterEach(() => {
   setActiveLayoutService(null);
   vi.useRealTimers();
@@ -184,7 +191,7 @@ describe("window.layout events", () => {
     expect(listen).toHaveBeenCalledTimes(1);
   });
 
-  it("fires a part's visibility once per real change, with the part and its new visibility", () => {
+  it("fires a part's visibility once per real change, with the part and its new visibility", async () => {
     const layout = mount();
     const sidebar = part(true);
     layout.registerPart(Parts.SIDEBAR_PART, sidebar.controller);
@@ -193,15 +200,17 @@ describe("window.layout events", () => {
     sidebar.state.visible = false;
     layout.partChanged(Parts.SIDEBAR_PART);
     layout.partChanged(Parts.SIDEBAR_PART);
+    await settle();
     sidebar.state.visible = true;
     layout.partChanged(Parts.SIDEBAR_PART);
+    await settle();
     expect(seen).toEqual([
       { part: Parts.SIDEBAR_PART, visible: false },
       { part: Parts.SIDEBAR_PART, visible: true },
     ]);
   });
 
-  it("fires the active view container when the side bar shows another or is hidden or shown", () => {
+  it("fires the active view container when the side bar shows another or is hidden or shown", async () => {
     const layout = mount();
     const sidebar = part(true);
     layout.registerPart(Parts.SIDEBAR_PART, sidebar.controller);
@@ -211,12 +220,16 @@ describe("window.layout events", () => {
     );
     layout.setActiveViewContainer("acme.tools.panel");
     layout.setActiveViewContainer("acme.tools.panel");
+    await settle();
     sidebar.state.visible = false;
     layout.partChanged(Parts.SIDEBAR_PART);
+    await settle();
     // Another container while hidden changes nothing a reader sees.
     layout.setActiveViewContainer("acme.tools.other");
+    await settle();
     sidebar.state.visible = true;
     layout.partChanged(Parts.SIDEBAR_PART);
+    await settle();
     expect(seen).toEqual(["acme.tools.panel", undefined, "acme.tools.other"]);
   });
 
@@ -267,7 +280,7 @@ describe("window.layout events", () => {
     expect(api.window.layout.width).toBe("phone");
   });
 
-  it("logs a throwing listener against the extension, and the others still hear", () => {
+  it("logs a throwing listener against the extension, and the others still hear", async () => {
     const layout = mount();
     const sidebar = part(true);
     layout.registerPart(Parts.SIDEBAR_PART, sidebar.controller);
@@ -279,6 +292,7 @@ describe("window.layout events", () => {
     const { seen } = recorder((listener) => api.window.layout.onDidChangePartVisibility(listener));
     sidebar.state.visible = false;
     layout.partChanged(Parts.SIDEBAR_PART);
+    await settle();
     expect(logError).toHaveBeenCalledWith("onDidChangePartVisibility listener threw", failure);
     expect(seen).toEqual([{ part: Parts.SIDEBAR_PART, visible: false }]);
   });
@@ -342,7 +356,7 @@ describe("window.layout events", () => {
 });
 
 describe("window.layout follows the active mount", () => {
-  it("reads and fires for the mount last activated, reporting only what differs", () => {
+  it("reads and fires for the mount last activated, reporting only what differs", async () => {
     vi.useFakeTimers();
     const first = mount();
     const second = mount();
@@ -366,6 +380,7 @@ describe("window.layout follows the active mount", () => {
     setActiveLayoutService(second);
     expect(api.window.layout.isPartVisible(Parts.TITLEBAR_PART)).toBe(true);
     expect(api.window.layout.activeViewContainer).toBe("acme.tools.panel");
+    await settle();
     // Only the title bar differs, and the container; the side bar's box is the same.
     expect(visibility.seen).toEqual([{ part: Parts.TITLEBAR_PART, visible: true }]);
     expect(containers.seen).toEqual(["acme.tools.panel"]);
@@ -376,6 +391,7 @@ describe("window.layout follows the active mount", () => {
     const third = mount();
     third.registerPart(Parts.SIDEBAR_PART, part(true, { width: 400, height: 700 }).controller);
     setActiveLayoutService(third);
+    await settle();
     vi.advanceTimersByTime(LAYOUT_EVENT_DELAY_MS);
     expect(layoutChanged.seen).toHaveLength(1);
     expect(api.window.layout.getPartSize(Parts.SIDEBAR_PART)).toEqual({ width: 400, height: 700 });

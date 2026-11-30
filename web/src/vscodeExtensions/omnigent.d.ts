@@ -277,9 +277,20 @@ declare module "omnigent" {
     readonly activeViewContainer: string | undefined;
     /** The width class of the layout on screen. */
     readonly width: LayoutWidth;
-    /** Fires when a part's visibility changes, never for a part's unchanged visibility. */
+    /**
+     * Fires when a part's visibility changes, never for a part's unchanged visibility. Delivered in a
+     * microtask after the change, once per part per delivery, carrying the part's visibility at delivery
+     * time: a part changed and changed back before delivery fires nothing. A listener's own changes are
+     * delivered after the listeners return, in a later microtask. At most 10 deliveries run per turn; a
+     * change past that is dropped and reported to the extension host's log.
+     */
     readonly onDidChangePartVisibility: Event<PartVisibilityChangeEvent>;
-    /** Fires when the container the side bar shows changes, or the side bar is hidden or shown. */
+    /**
+     * Fires when the container the side bar shows changes, or the side bar is hidden or shown. Delivered
+     * with `onDidChangePartVisibility` (the same microtask, after its events), once per delivery, with the
+     * container at delivery time; a change that ends where the last delivery left it fires nothing. The
+     * same turn limit applies as for `onDidChangePartVisibility`.
+     */
     readonly onDidChangeActiveViewContainer: Event<string | undefined>;
     /**
      * Fires when the layout's sizes, the side bar's location or the width class change. A drag
