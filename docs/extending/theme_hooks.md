@@ -71,7 +71,9 @@ Drawn only when an extension contributes them (layout plan L3), so not on the de
 | `.omnigent-app[data-layout-width="mobile" \| "desktop"]` | An embed's root, marked with the layout its own box picks (layout plan L9: below 1181px the mobile layout, whatever the window's width); the `md:` / `max-md:` variants follow it inside the embed. Unmarked until the root has a box, and in the standalone app (the window's width decides). |
 | `.app-shell[data-window-corner="sidebar" \| "auxiliarybar" \| "main"]` | The part at the window's top-left corner, where the macOS desktop app's traffic lights float (the side bar open on the left, the right panel on the left with the side bar on the right, else the chat): what clears them. |
 | `[data-phone-menu-view="<view id>"]`, `[data-titlebar-folded-item]` | A phone's chat header menu rows: another right panel view (opening `[data-testid="view-panel-drawer"]`), a title bar item folded into it. |
-| `[data-view-drop-target]` | A place a dragged view can land on (the side bar, an activity bar item, the activity bar, the right panel's tab strip), while it is over it (layout plan L6). |
+
+`[data-view-drop-target]` is gone (2026-11-30): views no longer drag between containers; where
+they are is the settings JSON's `workbench.views.locations`.
 
 ## Menu hooks
 

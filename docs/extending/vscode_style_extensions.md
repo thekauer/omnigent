@@ -1310,13 +1310,13 @@ Plain ESM with `// @ts-check`; no build step.
 | `contributes.viewsContainers` (`activitybar`, `panel`)               | same, plus `secondarySidebar` (layout plan L3)                | VS Code moves views to the secondary side bar instead |
 | `contributes.viewsWelcome`                                           | same                                                          | `[text](command:id)` links; no other markdown       |
 | `contributes.menus["viewContainer/title"]`                           | same, group `navigation`                                      | `viewContainer` context key                         |
-| Activity bar, `workbench.activityBar.location` (`default`, `top`, `bottom`, `hidden`) | same (layout plan L4); `hidden` by default | Items drag to reorder, hide from the right-click menu; Accounts and Manage at the bottom at `default` |
+| Activity bar, `workbench.activityBar.location` (`default`, `top`, `bottom`, `hidden`) | same (layout plan L4); `hidden` by default | `workbench.activityBar.order` and `.hidden` in the settings JSON (no drag or menu); Accounts and Manage at the bottom at `default` |
 | `workbench.view.<container>`, `workbench.action.toggleActivityBarVisibility`, `focusActivityBar`; `activeViewlet`, `activityBarVisible` | same (layout plan L4) | View: Reset Layout is `workbench.action.resetLayout` |
 | `workbench.sideBar.location` (`left`, `right`), `workbench.secondarySideBar.defaultVisibility` | same (layout plan L5) | The secondary side bar takes the other side |
 | (none)                                                               | `omnigent.secondarySideBar.autoHideBelow`, layout tokens `ui-sidebar-width`, `-min-width`, `-max-width`, `ui-auxiliarybar-*`, `ui-activitybar-width` | Widths are theme tokens, not settings (decision 5) |
 | `workbench.action.toggleMaximizedAuxiliaryBar`                       | same (layout plan L5)                                         | The rail's Full screen; no default `viewContainer/title` entry |
-| (none)                                                               | `contributes.menus["sidebar/navigation"]`                     | The side bar's navigation rows: commands with `when`; right-click hides them |
-| Moving views: "Move View...", drag and drop, Hide, "Reset Location"; `workbench.action.moveView`, `moveFocusedView`, `resetViewLocations` | same (layout plan L6) | Layout state `workbench.views.locations`; a new side bar entry is a generated container; product `lockViewLocations` |
+| (none)                                                               | `contributes.menus["sidebar/navigation"]`                     | The side bar's navigation rows: commands with `when`; `workbench.view.hidden` hides them |
+| Moving views: "Move View...", drag and drop, Hide; `workbench.action.resetViewLocations` | settings JSON keys `workbench.views.locations`, `workbench.view.hidden`; `workbench.action.resetViewLocations` | No Move View picker, drag and drop or Hide menus (decided 2026-11-30: layout is customized through the settings JSON); a generated container gives a view a side bar entry of its own; product `lockViewLocations` |
 | `window.createTreeView(id, { treeDataProvider })`                    | same                                                          | Host-drawn rows; no DnD or multi-select             |
 | `TreeDataProvider`, `TreeItem`, `TreeItemCollapsibleState`           | same, plain data                                              | Plus `decoration` and `gitStatus` on items          |
 | `TreeView.title`, `.description`, `.message`, `.badge`               | same                                                          |                                                     |
@@ -1406,10 +1406,13 @@ Deviations and why:
   `omnigent.serverFeature.<flag>`, which extensions' clauses read too.
 - The activity bar's Accounts and Manage items stand in for the side bar's footer only
   beside the side bar (`default`); at `top` and `bottom` the footer stays, as the bar has
-  no end of its own there. Its order and hidden items are layout state
-  (`workbench.activityBar`), the active container too (`workbench.sideBar.activeViewContainer`);
-  View: Reset Layout (`workbench.action.resetLayout`, also in the ⌘K palette) clears the
-  layout state, settings stay. The side bar's open state and active container are each
+  no end of its own there. Its order and hidden items are the user's settings JSON keys
+  `workbench.activityBar.order` and `workbench.activityBar.hidden` (container ids; the bar keeps
+  one item, a hidden container's `workbench.view.<id>` still shows it, and hiding the one on
+  screen shows the first left); the active container is layout state
+  (`workbench.sideBar.activeViewContainer`). View: Reset Layout (`workbench.action.resetLayout`,
+  also in the ⌘K palette) clears the layout state; the settings JSON's keys are the user's and
+  stay. The side bar's open state and active container are each
   mounted app's own (layout plan L8).
 - The side bars' widths are layout tokens (`theme/tokens/layout.ts`) a theme sets and a
   product locks (`lockedTokens`), measured on the theme root (`px`, `rem`, `em`, `vw`,
@@ -1419,10 +1422,10 @@ Deviations and why:
   can still drag within the min and max, which a product locks to bound it (a locked min equal
   to the max fixes it). Whatever the tokens say, the side bar leaves the chat at least 360px
   and its floor never passes its ceiling; the width tokens stay within 0..4000px (`vw` taken
-  at a 4000px window). View: Reset Layout clears the layout's own slots (parts, sizes,
-  containers, the activity bar, views and their moves, hidden navigation entries) and offers
-  to undo; the conversation list's own preferences (its view, order and folded sections)
-  stay. `workbench.secondarySideBar.defaultVisibility` is the intent (Appearance's Workspace
+  at a 4000px window). View: Reset Layout clears the layout state only (the parts' open
+  state, sizes, the active container, collapsed views), with no undo; the settings JSON's
+  layout keys and the conversation list's own preferences (its view, order and folded
+  sections) stay. `workbench.secondarySideBar.defaultVisibility` is the intent (Appearance's Workspace
   panel row writes it; the old `omnigent:default-workspace-panel` "open" carries into it);
   collapsing or expanding the rail is layout state (`workbench.auxiliaryBar.lastVisibility`)
   and carries into the next session, as before, until the intent changes.
@@ -1437,11 +1440,10 @@ Deviations and why:
   run as commands, New session and Canvas do what their rows do while the side bar is mounted
   (the list back on My sessions, the canvas the address names), and open their pages otherwise;
   other extensions' entries follow them as command rows (a built-in entry's id is refused).
-  Right-clicking the navigation (its padding or a command row; a link keeps the browser's own
-  menu) hides and shows entries. Its choices are layout state (`omnigent.conversations.navigation.hidden`,
-  a map of command id to `true` hidden or `false` shown; the list of hidden ids an earlier build
-  stored reads as hidden, and is rewritten as a map on the next change). An entry with no choice
-  takes `workbench.view.defaultHidden`.
+  The user hides an entry by its command id in the settings JSON's `workbench.view.hidden`, as
+  a view (one model for both), and shows one the defaults hide with `!id`; an entry it doesn't
+  name takes `workbench.view.defaultHidden`. Right-clicking the navigation opens the browser's
+  own menu.
 - `workbench.view.defaultHidden` (layout plan L11, decision 11) is a list of view ids, navigation
   entry command ids or `*` patterns that start hidden: `omnigent.files.view` hides the Files tab,
   `omnigent.newSession` the New session row. The built-in `omnigent.workbench` extension
@@ -1451,36 +1453,42 @@ Deviations and why:
   hide the host's or another's. Built-ins may name any. A product's `settings.defaults` replaces
   them all, and the user's settings JSON replaces that; under the product's `lockViewLocations`
   only the product's value (or a built-in's) applies, as the user can't show a view again there.
-  The settings JSON hover names the extensions that set the default and the product's default. The user's own choice wins: a view or entry shown
-  again from a right-click menu (the side bar's header row, the rail's tab strip, the navigation's
-  padding) is stored shown, so it stays shown across reloads, until View: Reset Layout returns to
-  the defaults. A product's `hiddenViews` still removes what it names, whatever the user chose.
-  Under the product's `lockViewLocations` the defaults still apply to views and navigation entries
-  alike, and the user's stored choices are not read: a show or a hide from a menu is refused.
-  The last-shown rule is the side bar's: a default never hides a side bar container's last shown
-  view (where the defaults would hide all of a container's views, they don't apply to it). The
-  rail has no such rule: its tabs can all be hidden, and its strip's menu lists the hidden ones
-  (the built-in Files tab, which can't move, only while hidden) to show again.
+  The settings JSON hover names the extensions that set the default and the product's default.
+  The user's own choice wins: `workbench.view.hidden` lists view ids and navigation entry
+  command ids to hide, and `!id` to show one the defaults (or its `visibility`) hide; for an id
+  listed twice the last entry wins. It is the user's to edit (completions offer the registered
+  ids, `!id` for the default-hidden ones), and View: Reset Layout leaves it. A product's
+  `hiddenViews` still removes what it names, whatever the user chose. Under the product's
+  `lockViewLocations` the defaults still apply to views and navigation entries alike, and
+  `workbench.view.hidden` is locked ("Set by product"). The last-shown rule is the side bar's:
+  neither the defaults nor the user's list hide a side bar container's last view (where the
+  defaults would hide all of a container's views they don't apply to it; where the user's list
+  would, its first view shows). The rail has no such rule: its tabs can all be hidden, and
+  `!id` shows one again.
   `workbench.secondarySideBar.defaultVisibility` `visible` and `visibleInWorkspace` act the
   same: the secondary side bar shows in a session only. At `workbench.sideBar.location: right`
   the phone drawer's edge swipes and the macOS desktop app's title strip still assume the
   left (layout plan L9).
-- Moving views (layout plan L6) is VS Code's: "View: Move View..." (`workbench.action.moveView`,
-  the view's id as its argument; `moveFocusedView` for the view keyboard focus is in) picks
-  the view, then another side bar container, a new side bar entry or the secondary side bar; a
-  view's header in the side bar and its tab in the right panel drag onto an activity bar item
-  (its container), the activity bar's empty part (a new entry), the side bar (the container it
-  shows) or the right panel's tab strip. Their right-click menus Hide the view, Move it and,
-  once moved, Reset Location; the side bar's header row and the tab strip list the views to
-  show hidden ones again; "View: Reset View Locations" (`workbench.action.resetViewLocations`)
-  puts every view back. A move is layout state (`workbench.views.locations`, `{ view: container }`),
-  so View: Reset Layout clears it too; a generated entry (`workbench.view.generated.<view>`)
-  exists while a view is in it and takes its first view's name and icon. Differences: a
-  `builtInView` view (a host component) moves between side bar containers only, a built-in
-  rail tab's view (`builtInTab`) doesn't move, and the secondary side bar is one container
-  (the rail draws its containers' views as one strip). A product's `lockViewLocations` keeps
-  every view where its extension put it: no moving, hiding or dragging, and the user's stored
-  moves and hidden views don't apply while it holds.
+- Where views are (layout plan L6, JSON-only since 2026-11-30): the user's settings JSON key
+  `workbench.views.locations` (`{ "<view id>": "<container id>" }`) puts a view in another side
+  bar container, the secondary side bar (`omnigent.rightPanel`) or a side bar entry of its own
+  (`workbench.view.generated.<view id>`, which exists while a view is in it and takes its
+  first view's name and icon). There is no Move View picker, drag and drop, or Hide and Reset
+  Location menu: Omnigent's layout is customized through the settings JSON (with completions
+  of the registered view and container ids, checks and hovers), product config and extensions'
+  `configurationDefaults`. "View: Reset View Locations" (`workbench.action.resetViewLocations`,
+  in the ⌘K palette) removes the key. An entry naming a container that isn't there, can't draw
+  the view or the product removed is ignored. Differences from VS Code: a `builtInView` view (a
+  host component) goes between side bar containers only, a built-in rail tab's view
+  (`builtInTab`) doesn't move, and the secondary side bar is one container (the rail draws its
+  containers' views as one strip). A product's `lockViewLocations` keeps every view where its
+  extension put it: `workbench.views.locations` and `workbench.view.hidden` are locked to empty
+  ("Set by product"; the settings are the window's, so any mount's lock holds for the window),
+  and the user's values don't apply while it holds. The layout state's moves, hidden views,
+  navigation choices and activity bar items of earlier builds are migrated once into these keys
+  (after the user's own entries, for ids they don't name); each old slot stays, and still
+  applies, until its keys are written, so a settings JSON that doesn't parse or a locked key
+  loses nothing; two embeds' old choices for one id: the first migrated wins.
 - A product's settings and layout (layout plan L8, decision 9; `product/productConfig.ts`):
   `OmnigentAppProps.product.settings` and `.layout` over a build's `web/product.json` over the
   server's `product: settings:` and `product: layout:` (snake_case there, as `/v1/info` serves
@@ -1512,11 +1520,12 @@ Deviations and why:
   server answers, so the first load after an upgrade has no last-known policy until the probe
   answers.
 - Each mounted app has its own workbench (layout plan L8): an embed's `OmnigentApp` makes its
-  own layout service, layout state, product layout policy and "View: Move View..." picker
+  own layout service, layout state and product layout policy
   (`workbench/workbenchScope.ts`), and its React tree reads and registers only into them (the
   standalone app's tree into its own), so two embeds on a page, or an embed beside the
   standalone app, don't share the side bar's open state, the active container, the activity
-  bar, the views' moves, the views a product hides or the picker. An embed's layout state is
+  bar's active item or the views a product hides (the user's settings JSON, view locations and
+  hidden views included, is the window's). An embed's layout state is
   keyed `omnigent:layout-state@embed:<basename>`. The optional `workbenchId` prop is a stable id
   for the mount: it keys the state `omnigent:layout-state@embed:<basename>#<id>`, so embeds that
   share a basename, or have none, keep their layouts apart across reloads. A mount whose key a
@@ -1527,8 +1536,7 @@ Deviations and why:
   so a mount's hidden parts, views and `lockViewLocations` apply to its own workbench only. The
   window's commands and keybindings, and the preferences read and written from events (panel
   widths, the list's view), reach the app last mounted or used (pointer, keys or focus inside
-  it), and so do the window's product layout reads and "View: Move View..." (the picker opens in
-  that mount only, and refuses where its product locks views). Part sizes clamp to the embed's
+  it), and so do the window's product layout reads. Part sizes clamp to the embed's
   root (decision 14): the layout tokens are measured on the active mount's root, their `vw` and
   `vh` read as the root's width and height, and `autoHideBelow` reads the root's width. Still
   one per window: the primary side bar's dragged width (one module state), the product's
