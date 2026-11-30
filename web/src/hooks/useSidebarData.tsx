@@ -53,6 +53,7 @@ import {
   type useConversations,
 } from "./useConversations";
 import { useScopeCache } from "./useScopeCache";
+import { useWorkbenchScope } from "@/workbench/workbenchScope";
 
 export type SidebarListQuery = Pick<
   ReturnType<typeof useConversations>,
@@ -88,7 +89,9 @@ function overlayPinnedRows<Data extends { conversations: Conversation[] }>(
 function useSidebarSources(config: SidebarConfig, identityReady: boolean) {
   const client = useQueryClient();
   const serverInfo = useServerInfo();
-  const [storedView, setView] = useState(readSidebarViewPreferences);
+  // The list's own mount's layout state, not the window's.
+  const layoutStore = useWorkbenchScope().state;
+  const [storedView, setView] = useState(() => readSidebarViewPreferences(layoutStore));
   const groupingUi = isFeatureEnabled(serverInfo, "sidebar_grouping_ui");
   const view = groupingUi ? storedView : DEFAULT_SIDEBAR_VIEW;
   const sortBy: SessionSortBy = sidebarSortBy(sidebarBaseOrdering(view));
@@ -99,7 +102,7 @@ function useSidebarSources(config: SidebarConfig, identityReady: boolean) {
   const updateView = useCallback(
     (patch: Partial<SidebarViewPreferences>) => {
       const next = { ...storedView, ...patch };
-      writeSidebarViewPreferences(next);
+      writeSidebarViewPreferences(next, layoutStore);
       if (sidebarBaseOrdering(next) !== sidebarBaseOrdering(storedView)) {
         const nextSortBy = sidebarSortBy(sidebarBaseOrdering(next));
         // Clear the destination snapshots before observers switch to the selected order.
@@ -117,7 +120,7 @@ function useSidebarSources(config: SidebarConfig, identityReady: boolean) {
       }
       setView(next);
     },
-    [storedView, client],
+    [storedView, client, layoutStore],
   );
   const [selectedView, registerView] = useState<SessionFilter | null>(null);
   const viewNeedsShared = selectedView === "all" || selectedView === "shared";

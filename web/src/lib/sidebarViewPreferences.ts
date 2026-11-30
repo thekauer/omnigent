@@ -1,7 +1,8 @@
 // Device-local sidebar grouping, ordering, and row-metadata preferences, kept in the layout
-// state (`omnigent.conversations.list.view`).
+// state (`omnigent.conversations.list.view`). Each read and write takes the layout state of the
+// mount whose list it is, so two apps on a page keep their own lists.
 
-import { LAYOUT_SLOTS, layoutState } from "@/workbench/layoutState";
+import { LAYOUT_SLOTS, type LayoutStateStore } from "@/workbench/layoutState";
 
 export type SidebarGrouping = "default" | "status" | "harness" | "created" | "updated";
 export type SidebarOrdering = "updated" | "created" | "custom";
@@ -51,13 +52,13 @@ function pick<T extends string>(allowed: readonly T[], value: unknown, fallback:
 }
 
 /**
- * Read the persisted view options. Each field falls back to its default on its
- * own, so a stale or hand-edited entry can't strand the viewer on an option the
- * menu no longer offers. Never throws.
+ * Read the persisted view options from `store`, the list's mount's layout state. Each field
+ * falls back to its default on its own, so a stale or hand-edited entry can't strand the viewer
+ * on an option the menu no longer offers. Never throws.
  */
-export function readSidebarViewPreferences(): SidebarViewPreferences {
+export function readSidebarViewPreferences(store: LayoutStateStore): SidebarViewPreferences {
   if (typeof window === "undefined") return DEFAULT_SIDEBAR_VIEW;
-  const parsed = layoutState.get(LAYOUT_SLOTS.conversationsView);
+  const parsed = store.get(LAYOUT_SLOTS.conversationsView);
   if (typeof parsed !== "object" || parsed === null) return DEFAULT_SIDEBAR_VIEW;
   const stored = parsed as Partial<Record<keyof SidebarViewPreferences, unknown>>;
   const show = Array.isArray(stored.show) ? stored.show : [];
@@ -89,8 +90,11 @@ export function sidebarBaseOrdering(view: SidebarViewPreferences): "updated" | "
   return view.ordering === "custom" ? (view.custom?.base ?? "updated") : view.ordering;
 }
 
-/** Persist the view options in the layout state. Swallows quota/access errors. */
-export function writeSidebarViewPreferences(value: SidebarViewPreferences): void {
+/** Persist the view options in `store`, the list's mount's layout state. Swallows quota/access errors. */
+export function writeSidebarViewPreferences(
+  value: SidebarViewPreferences,
+  store: LayoutStateStore,
+): void {
   if (typeof window === "undefined") return;
-  layoutState.set(LAYOUT_SLOTS.conversationsView, JSON.parse(JSON.stringify(value)) as unknown);
+  store.set(LAYOUT_SLOTS.conversationsView, JSON.parse(JSON.stringify(value)) as unknown);
 }
