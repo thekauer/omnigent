@@ -77,35 +77,35 @@
       "sidebar/navigation": [
         {
           "command": "omnigent.newSession",
-          "group": "navigation"
+          "group": "navigation@1"
         },
         {
           "command": "omnigent.openAutomations",
           "when": "omnigent.automations.enabled",
-          "group": "navigation"
+          "group": "navigation@2"
         },
         {
           "command": "omnigent.openWorkflows",
           "when": "omnigent.serverFeature.workflows",
-          "group": "navigation"
+          "group": "navigation@3"
         },
         {
           "command": "omnigent.openInbox",
-          "group": "navigation"
+          "group": "navigation@4"
         },
         {
           "command": "omnigent.openCanvas",
           "when": "omnigent.serverFeature.canvas",
-          "group": "navigation"
+          "group": "navigation@5"
         },
         {
           "command": "omnigent.showExtensionPages",
-          "group": "navigation"
+          "group": "navigation@6"
         },
         {
           "command": "omnigent.openUsage",
           "when": "omnigent.serverFeature.usage_page",
-          "group": "navigation"
+          "group": "navigation@7"
         }
       ]
     }

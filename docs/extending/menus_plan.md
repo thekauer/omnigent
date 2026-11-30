@@ -13,7 +13,9 @@ The durable state to resume from. Update it in the same commit that lands each m
 | # | State | Notes |
 |---|---|---|
 | Plan | Accepted | 2026-11-30, all 20 recommended options (a) of the decisions at the end of this doc. |
-| MN0 to MN14 | Not started | |
+| MN0 | In progress | Harness in my-extensions `menus-wip`: `menus.py` (`--only-menus`), the `menus.json` dump, `menu-*` screens, fixture `acme.menus-fixture`. Left out of the inventory: the workspace tabs' and their Files tree's menus (only under `workspace_sidebar_v2`), the pane strip (no page draws it), the Files tab's row menu (Reveal, desktop only). |
+| MN1 | In progress | Registry in `web/src/menus/`. Sorting is VS Code's (`@order`, then title, then registration): built-in manifests carry explicit `@order` so today's order holds; third-party entries without `@order` now sort by title. Dedupe: an entry whose `when` holds, then the owner's, a built-in's, then extension id. |
+| MN2 to MN14 | Not started | |
 
 Paths are relative to `web/src/` unless they start with `my-extensions/`, `docs/` or `omnigent/`.
 Line numbers are from `fe8c061888`; "~" marks one read from a search offset.

@@ -247,10 +247,12 @@ describe("embedded extension host", () => {
       // From inside the app root it runs, as standalone.
       const inside = document.querySelector(".omnigent-app")!.firstElementChild as HTMLElement;
       expect(fireEvent.keyDown(inside, chord)).toBe(false);
+      // Run for the extension that contributed the binding.
       expect(execute).toHaveBeenCalledWith(
         "omnigent.content-search.view.focus",
         [],
         expect.any(Function),
+        { extensionId: "omnigent.content-search" },
       );
     } finally {
       hostInput.remove();

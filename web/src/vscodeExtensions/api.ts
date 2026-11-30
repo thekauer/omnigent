@@ -598,7 +598,7 @@ export function createExtensionApi(
     }
     const sink = nodeProgressSink();
     try {
-      return (await services.commands.execute(id, args, sink.onProgress)) as T;
+      return (await services.commands.execute(id, args, sink.onProgress, { extensionId })) as T;
     } finally {
       sink.closeAll();
     }

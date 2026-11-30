@@ -35,9 +35,10 @@ import { usePartVisible } from "./useWorkbenchParts";
 const ITEM_BUTTON =
   "inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-(--radius-otto-button) px-2 text-ui text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring";
 
-function runCommand(command: string, args: readonly unknown[] = []): void {
+/** Runs an extension's entry or item command, for that extension. */
+function runCommand(command: string, extensionId: string, args: readonly unknown[] = []): void {
   void currentExtensionHost()
-    ?.commands.execute(command, [...args], () => {})
+    ?.commands.execute(command, [...args], () => {}, { extensionId })
     .catch((error: unknown) => console.error(`[titlebar] ${command} failed`, error));
 }
 
@@ -248,7 +249,7 @@ function CommandButton({ entry }: { entry: TitleBarMenuEntry }) {
         type="button"
         aria-label={label}
         data-titlebar-command={entry.command}
-        onClick={() => runCommand(entry.command)}
+        onClick={() => runCommand(entry.command, entry.extensionId)}
         className={cn(ITEM_BUTTON, Icon && "w-8 px-0")}
       >
         {Icon ? (
@@ -268,7 +269,7 @@ function TextItem({ item }: { item: TitleBarItemSnapshot }) {
       type="button"
       data-titlebar-text-item={item.key}
       style={style}
-      onClick={() => runCommand(item.command!.command, item.command!.arguments)}
+      onClick={() => runCommand(item.command!.command, item.extensionId, item.command!.arguments)}
       className={ITEM_BUTTON}
     >
       <span className="max-w-48 truncate">{item.text}</span>
@@ -305,7 +306,7 @@ export function useFoldedTitleBarItems(): readonly FoldedTitleBarItem[] {
         key: `command ${entry.extensionId} ${entry.command}`,
         label: entry.title,
         icon: entry.icon,
-        run: () => runCommand(entry.command),
+        run: () => runCommand(entry.command, entry.extensionId),
       });
     }
     for (const item of items.get(region) ?? []) {
@@ -314,7 +315,7 @@ export function useFoldedTitleBarItems(): readonly FoldedTitleBarItem[] {
       folded.push({
         key: `text ${item.key}`,
         label: item.text,
-        run: () => runCommand(command.command, command.arguments),
+        run: () => runCommand(command.command, item.extensionId, command.arguments),
       });
     }
   }

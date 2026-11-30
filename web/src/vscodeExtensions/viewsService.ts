@@ -2,13 +2,10 @@
 // registry, keeps each view's title actions in step with the context keys, keeps
 // each view's filter text per chat session, and backs `window.createTreeView`.
 import {
-  compareTitleBarEntries,
   type ContributedTitleBarEntry,
   contributedTitleBarEntries,
   MAX_TITLE_BAR_ITEMS_PER_EXTENSION,
 } from "@/workbench/titleBar";
-import { commandIdProblem } from "./commands";
-import type { WhenClause } from "./when";
 import type * as omnigent from "omnigent";
 import type {
   RailViewLocation,
@@ -28,16 +25,15 @@ import { type Disposable, EventEmitter } from "./base";
 import { errorText } from "./progress";
 import type { ContextKeyService } from "./contextKeys";
 import {
-  type CommandContribution,
   type ExtensionContributions,
   type ViewContribution,
   type ViewWelcomeContribution,
-  type MenuItemContribution,
-  type TitleBarMenuItemContribution,
   OPEN_IN_SUBMENU,
-  type SubmenuContribution,
   TOGGLE_FILTER_FIELDS_COMMAND,
 } from "./contributions";
+import { MenuIds, TITLE_BAR_MENUS } from "@/menus/menuItems";
+import { MenuRegistry } from "@/menus/menuRegistry";
+import type { CommandCaller } from "./commands";
 import { createTreeViewModel } from "./treeView";
 import { planContentOf } from "./planContent";
 import { pullRequestContentOf } from "./pullRequestContent";
@@ -97,6 +93,11 @@ function inputValueOf(
   });
 }
 
+/** The built-in navigation entries' ids, lower-cased: no other extension's entry takes one. */
+function reservedNavigationIds(): ReadonlySet<string> {
+  return new Set(builtInNavigationEntries().map((entry) => entry.id.toLowerCase()));
+}
+
 function sameInput(left: RailSearchInputValue, right: RailSearchInputValue): boolean {
   return JSON.stringify(left) === JSON.stringify(right);
 }
@@ -113,11 +114,17 @@ export interface ViewsServiceOptions {
   containers?: ViewContainerRegistry;
   /** Where other extensions' side bar navigation entries go; the window's by default. */
   navigation?: { set: (entries: readonly ContributedNavigationEntry[]) => void };
+  /** The commands and menu entries; a registry of the service's own by default. */
+  menus?: MenuRegistry;
   /** Where other extensions' `titleBar/*` entries go; the window's by default. */
   titleBar?: { set: (entries: readonly ContributedTitleBarEntry[]) => void };
   contextKeys: ContextKeyService;
-  /** Runs a command with JSON arguments (the window's command registry). */
-  executeCommand: (command: string, args: readonly unknown[]) => Promise<unknown>;
+  /** Runs a command with JSON arguments for an extension (the window's command registry). */
+  executeCommand: (
+    command: string,
+    args: readonly unknown[],
+    caller?: CommandCaller,
+  ) => Promise<unknown>;
   /** Shows a failed title action, as VS Code shows a failed command. */
   showError: (message: string) => void;
   /** The workspace on screen; views keep their filter text per its session. */
@@ -324,74 +331,22 @@ function capPerExtension<Entry extends { readonly extensionId: string }>(
   });
 }
 
-/**
- * Whether `extensionId` owns `command`: its id starts with the extension's, and with no longer
- * loaded extension id (`acme.tools` doesn't own `acme.tools.admin.run` while `acme.tools.admin`
- * is loaded), as a setting key belongs to the longest loaded extension id.
- */
-function ownsCommand(
-  extensionId: string,
-  command: string,
-  loaded: ReadonlySet<string> = new Set(),
-): boolean {
-  if (commandIdProblem(extensionId, command) !== undefined) return false;
-  for (const other of loaded) {
-    if (other.length > extensionId.length && command.startsWith(`${other}.`)) return false;
-  }
-  return true;
-}
-
-/**
- * One menu entry per key (a command, or a region and command): an entry whose `when` holds over
- * one that doesn't, then the command's own extension's, then the first registered. So another
- * extension's entry, shown or not, can't keep the owner's from drawing.
- */
-function oneEntryPerCommand<Item extends { readonly command: string }>(
-  entries: readonly { readonly extensionId: string; readonly item: Item }[],
-  keyOf: (item: Item) => string,
-  holds: (item: Item) => boolean,
-  loaded: ReadonlySet<string>,
-): { readonly extensionId: string; readonly item: Item }[] {
-  const rank = (entry: { readonly extensionId: string; readonly item: Item }) =>
-    (holds(entry.item) ? 0 : 2) +
-    (ownsCommand(entry.extensionId, entry.item.command, loaded) ? 0 : 1);
-  const chosen = new Map<string, { readonly extensionId: string; readonly item: Item }>();
-  for (const entry of entries) {
-    const key = keyOf(entry.item);
-    const current = chosen.get(key);
-    if (!current || rank(entry) < rank(current)) chosen.set(key, entry);
-  }
-  // In registration order.
-  const kept = new Set(chosen.values());
-  return entries.filter((entry) => kept.has(entry));
-}
-
 export class ViewsService {
   private readonly options: ViewsServiceOptions;
   private readonly views = new Map<string, ViewEntry>();
-  /** Every extension's `contributes.commands`, in load order; read through `commandInfoOf`. */
-  private readonly commandInfo: {
-    readonly extensionId: string;
-    readonly builtIn: boolean;
-    readonly command: CommandContribution;
-  }[] = [];
-  /** The loaded extensions' ids (with how many times each is loaded). */
-  private readonly loadedExtensions = new Map<string, number>();
-  private readonly menus: { extensionId: string; item: MenuItemContribution }[] = [];
-  private readonly containerMenus: { extensionId: string; item: MenuItemContribution }[] = [];
+  /** Every extension's commands, menu entries and submenus (the window's menu registry). */
+  private readonly menuRegistry: MenuRegistry;
   private readonly welcome: { extensionId: string; entry: ViewWelcomeContribution }[] = [];
-  /** Other extensions' `sidebar/navigation` entries (the built-ins' are the host's rows). */
-  private readonly navigation: { extensionId: string; item: MenuItemContribution }[] = [];
-  /** Other extensions' `titleBar/*` command entries (the built-ins' are the host's items). */
-  private readonly titleBar: { extensionId: string; item: TitleBarMenuItemContribution }[] = [];
   /** JSON of the container title actions last published. */
   private containerActionsKey = "";
-  private readonly submenus = new Map<string, SubmenuContribution>();
   private readonly unsubscribe: () => void;
   private workspaceSession: string | undefined;
 
   constructor(options: ViewsServiceOptions) {
     this.options = options;
+    this.menuRegistry = options.menus ?? new MenuRegistry();
+    // The context keys' owner check reads the loaded extensions from here.
+    options.contextKeys.setExtensionIds(() => this.menuRegistry.loadedExtensions());
     const subscription = options.contextKeys.onDidChange(() => this.refreshActions());
     this.workspaceSession = options.workspace?.activeSessionId;
     const workspaceSubscription = options.workspace?.onDidChangeChangedFiles(() =>
@@ -401,6 +356,11 @@ export class ViewsService {
       subscription.dispose();
       workspaceSubscription?.dispose();
     };
+  }
+
+  /** The commands and menu entries every extension contributed. */
+  get menus(): MenuRegistry {
+    return this.menuRegistry;
   }
 
   private get containers(): ViewContainerRegistry {
@@ -523,7 +483,10 @@ export class ViewsService {
         };
       },
       runCommand: (command: string, args: readonly unknown[] = []) => {
-        this.options.executeCommand(command, args).catch((error: unknown) => {
+        // A link of a view that is gone runs nothing: never as the host.
+        const extensionId = entry()?.extensionId;
+        if (extensionId === undefined) return;
+        this.options.executeCommand(command, args, { extensionId }).catch((error: unknown) => {
           this.options.showError(`${command}: ${errorText(error)}`);
         });
       },
@@ -566,16 +529,6 @@ export class ViewsService {
   }
 
   /** Registers an extension's views, commands and menus; returns their removal. */
-  /** A command's title and icon: a built-in's, or its owner's (see `ownsCommand`). */
-  private commandInfoOf(command: string): CommandContribution | undefined {
-    const loaded = new Set(this.loadedExtensions.keys());
-    return this.commandInfo.find(
-      (entry) =>
-        entry.command.command === command &&
-        (entry.builtIn || ownsCommand(entry.extensionId, command, loaded)),
-    )?.command;
-  }
-
   addExtension(
     extensionId: string,
     contributions: ExtensionContributions,
@@ -583,53 +536,27 @@ export class ViewsService {
   ): () => void {
     const added: string[] = [];
     const focusCommands: Disposable[] = [];
-    this.loadedExtensions.set(extensionId, (this.loadedExtensions.get(extensionId) ?? 0) + 1);
-    for (const command of contributions.commands) {
-      // An extension titles only its own commands: another's (a host command, say) keeps
-      // its own owner's title and icon, so a menu entry can't pass for something else.
-      if (!builtIn && commandIdProblem(extensionId, command.command) !== undefined) {
-        console.warn(
-          `[omnigent-extensions] ${extensionId}: contributes.commands ${command.command} is not one of its commands; ignoring it`,
-        );
-        continue;
-      }
-      this.commandInfo.push({ extensionId, builtIn, command });
-    }
-    for (const submenu of contributions.submenus) {
-      if (!this.submenus.has(submenu.id)) this.submenus.set(submenu.id, submenu);
-    }
-    for (const item of contributions.viewTitleMenu) this.menus.push({ extensionId, item });
-    for (const item of contributions.viewContainerTitleMenu) {
-      this.containerMenus.push({ extensionId, item });
-    }
-    for (const entry of contributions.viewsWelcome) this.welcome.push({ extensionId, entry });
     if (!builtIn) {
       // The built-in entries' ids are the host's rows: another extension's entry can't take one.
-      const reserved = new Set(builtInNavigationEntries().map((entry) => entry.id.toLowerCase()));
+      const reserved = reservedNavigationIds();
       for (const item of contributions.navigationMenu) {
         if (reserved.has(item.command.toLowerCase())) {
           console.warn(
             `[omnigent-extensions] ${extensionId}: sidebar/navigation entry ${item.command} is a built-in entry; ignoring it`,
           );
-          continue;
         }
-        // One entry per command and extension; which one draws is chosen as they publish.
-        const listed = this.navigation.some(
-          (entry) => entry.extensionId === extensionId && entry.item.command === item.command,
-        );
-        if (!listed) this.navigation.push({ extensionId, item });
-      }
-      for (const item of contributions.titleBarMenu) {
-        // One entry per command, region and extension; which one draws is chosen as they publish.
-        const listed = this.titleBar.some(
-          (entry) =>
-            entry.extensionId === extensionId &&
-            entry.item.command === item.command &&
-            entry.item.region === item.region,
-        );
-        if (item.command !== "" && !listed) this.titleBar.push({ extensionId, item });
       }
     }
+    const removeMenus = this.menuRegistry.addExtension(
+      extensionId,
+      {
+        commands: contributions.commands,
+        menus: contributions.menus,
+        submenus: contributions.submenus,
+      },
+      { builtIn },
+    );
+    for (const entry of contributions.viewsWelcome) this.welcome.push({ extensionId, entry });
     const removeContainers = contributions.viewsContainers.map((container) =>
       this.containers.register({ ...container, extensionId, builtIn }),
     );
@@ -694,39 +621,15 @@ export class ViewsService {
     this.refreshActions();
     return () => {
       for (const remove of removeContainers) remove();
-      for (let index = this.containerMenus.length - 1; index >= 0; index -= 1) {
-        if (this.containerMenus[index].extensionId === extensionId) {
-          this.containerMenus.splice(index, 1);
-        }
-      }
       for (let index = this.welcome.length - 1; index >= 0; index -= 1) {
         if (this.welcome[index].extensionId === extensionId) this.welcome.splice(index, 1);
       }
-      for (let index = this.navigation.length - 1; index >= 0; index -= 1) {
-        if (this.navigation[index].extensionId === extensionId) this.navigation.splice(index, 1);
-      }
-      for (let index = this.titleBar.length - 1; index >= 0; index -= 1) {
-        if (this.titleBar[index].extensionId === extensionId) this.titleBar.splice(index, 1);
-      }
+      removeMenus();
       for (const focus of focusCommands) focus.dispose();
       for (const viewId of added) {
         if ((this.views.get(viewId)?.shown ?? 0) > 0) this.setVisibleKey(viewId, false);
         this.views.get(viewId)?.handle.dispose();
         this.views.delete(viewId);
-      }
-      for (let index = this.commandInfo.length - 1; index >= 0; index -= 1) {
-        if (contributions.commands.includes(this.commandInfo[index]!.command)) {
-          this.commandInfo.splice(index, 1);
-        }
-      }
-      const loads = (this.loadedExtensions.get(extensionId) ?? 1) - 1;
-      if (loads > 0) this.loadedExtensions.set(extensionId, loads);
-      else this.loadedExtensions.delete(extensionId);
-      for (const submenu of contributions.submenus) {
-        if (this.submenus.get(submenu.id) === submenu) this.submenus.delete(submenu.id);
-      }
-      for (let index = this.menus.length - 1; index >= 0; index -= 1) {
-        if (this.menus[index].extensionId === extensionId) this.menus.splice(index, 1);
       }
       this.refreshActions();
     };
@@ -769,9 +672,10 @@ export class ViewsService {
     };
   }
 
-  private runner(command: string, title: string): () => Promise<void> {
+  /** Runs a menu entry's command, for the extension whose entry it is. */
+  private runner(command: string, title: string, extensionId: string): () => Promise<void> {
     return () =>
-      this.options.executeCommand(command, []).then(
+      this.options.executeCommand(command, [], { extensionId }).then(
         () => undefined,
         (error: unknown) => {
           this.options.showError(`${title}: ${errorText(error)}`);
@@ -781,28 +685,41 @@ export class ViewsService {
 
   /** The view/title actions of `viewId` under the current context keys. */
   titleActions(viewId: string): RailViewTitleAction[] {
-    return this.menuActions(this.menus, { view: viewId });
+    return this.menuActions(
+      MenuIds.viewTitle,
+      { view: viewId },
+      this.views.get(viewId)?.extensionId,
+    );
   }
 
   /** The viewContainer/title actions of `containerId` under the current context keys. */
   containerTitleActions(containerId: string): RailViewTitleAction[] {
-    return this.menuActions(this.containerMenus, { viewContainer: containerId });
+    return this.menuActions(
+      MenuIds.viewContainerTitle,
+      { viewContainer: containerId },
+      this.containers.get(containerId)?.extensionId,
+    );
   }
 
   private menuActions(
-    menus: readonly { extensionId: string; item: MenuItemContribution }[],
+    menuId: string,
     overrides: Readonly<Record<string, string>>,
+    surfaceOwner: string | undefined,
   ): RailViewTitleAction[] {
     const lookup = this.options.contextKeys.lookup(overrides);
     const actions: RailViewTitleAction[] = [];
-    for (const { extensionId, item } of menus) {
-      const tooltipKeys = tooltipLookup(extensionId, lookup);
+    const items = this.menuRegistry.resolve(menuId, {
+      lookup,
+      ...(surfaceOwner === undefined ? {} : { surfaceOwner }),
+    });
+    for (const item of items) {
+      const tooltipKeys = tooltipLookup(item.extensionId, lookup);
       // "navigation" is the title bar and "filter" the filter row; other groups
       // would need an overflow menu.
-      if (item.group !== "navigation" && item.group !== "filter") continue;
-      if (item.when && !item.when.evaluate(lookup)) continue;
-      const id = item.submenu ?? item.command;
-      if (actions.some((action) => action.id === id)) continue;
+      if (item.groupName !== "navigation" && item.groupName !== "filter") continue;
+      const group = item.groupName;
+      const tone = item.tone === "warning" ? item.tone : undefined;
+      const id = item.id;
       if (id === TOGGLE_FILTER_FIELDS_COMMAND || id === OPEN_IN_SUBMENU) {
         // Controls the host draws itself: the filter's fields toggle, the Open In menu.
         actions.push({
@@ -813,53 +730,43 @@ export class ViewsService {
           icon: undefined,
           toggled: undefined,
           tone: undefined,
-          group: item.group,
+          group,
           run: () => Promise.resolve(),
         });
         continue;
       }
       if (item.submenu !== undefined) {
-        const submenu = this.submenus.get(item.submenu);
-        if (!submenu) continue;
-        const items: RailViewMenuItem[] = submenu.items
-          .filter(
-            (entry) => entry.submenu === undefined && (!entry.when || entry.when.evaluate(lookup)),
-          )
-          .map((entry) => {
-            const info = this.commandInfoOf(entry.command);
-            const title = info?.title ?? entry.command;
-            return {
-              id: entry.command,
-              title,
-              icon: info?.icon,
-              toggled: info?.toggled ? info.toggled.evaluate(lookup) : undefined,
-              run: this.runner(entry.command, title),
-            };
-          });
+        const entries: RailViewMenuItem[] = (item.items ?? [])
+          .filter((entry) => entry.submenu === undefined && entry.command !== "")
+          .map((entry) => ({
+            id: entry.command,
+            title: entry.title,
+            icon: entry.icon,
+            toggled: entry.toggled,
+            run: this.runner(entry.command, entry.title, entry.extensionId),
+          }));
         actions.push({
           id,
-          title: submenu.label,
-          tooltip: interpolate(item.tooltip, tooltipKeys) ?? submenu.tooltip,
-          icon: submenu.icon,
+          title: item.title,
+          tooltip: interpolate(item.tooltip, tooltipKeys),
+          icon: item.icon,
           toggled: undefined,
-          tone: item.tone,
-          group: item.group,
+          tone,
+          group,
           run: () => Promise.resolve(),
-          items,
+          items: entries,
         });
         continue;
       }
-      const info = this.commandInfoOf(item.command);
-      const title = info?.title ?? item.command;
       actions.push({
         id,
-        title,
+        title: item.title,
         tooltip: interpolate(item.tooltip, tooltipKeys),
-        icon: info?.icon,
-        toggled: info?.toggled ? info.toggled.evaluate(lookup) : undefined,
-        tone: item.tone,
-        group: item.group,
-        run: this.runner(item.command, title),
+        icon: item.icon,
+        toggled: item.toggled,
+        tone,
+        group,
+        run: this.runner(item.command, item.title, item.extensionId),
       });
     }
     return actions;
@@ -890,52 +797,45 @@ export class ViewsService {
       }
       entry.handle.update({ active });
     }
-    const holds = (item: { readonly when?: WhenClause | undefined }) =>
-      !item.when || item.when.evaluate(lookup);
-    const loaded = new Set(this.loadedExtensions.keys());
+    const reserved = reservedNavigationIds();
     (this.options.navigation ?? contributedNavigation).set(
-      oneEntryPerCommand(this.navigation, (item) => item.command, holds, loaded).map(
-        ({ extensionId, item }) => {
-          const info = this.commandInfoOf(item.command);
-          return {
-            id: item.command,
-            title: info?.title ?? item.command,
-            icon: info?.icon,
-            when: item.when,
-            extensionId,
-            builtIn: false,
-            active: !item.when || item.when.evaluate(lookup),
-          };
-        },
-      ),
+      this.menuRegistry
+        .resolve(MenuIds.sidebarNavigation, { lookup, includeInactive: true })
+        .filter(
+          (item) =>
+            !item.builtIn && item.command !== "" && !reserved.has(item.command.toLowerCase()),
+        )
+        .map((item) => ({
+          id: item.command,
+          title: item.title,
+          icon: item.icon,
+          when: item.when,
+          extensionId: item.extensionId,
+          builtIn: false,
+          active: item.active,
+        })),
+    );
+    const titleBarItems = Object.entries(TITLE_BAR_MENUS).flatMap(([menuId, region]) =>
+      this.menuRegistry
+        .resolve(menuId, { lookup, includeInactive: true })
+        .filter((item) => !item.builtIn && item.command !== "")
+        .map((item) => ({ extensionId: item.extensionId, item, region })),
     );
     (this.options.titleBar ?? contributedTitleBarEntries).set(
-      capPerExtension(
-        oneEntryPerCommand(
-          this.titleBar,
-          (item) => `${item.region}\n${item.command}`,
-          holds,
-          loaded,
-        ),
-        MAX_TITLE_BAR_ITEMS_PER_EXTENSION,
-      )
-        .sort((left, right) => compareTitleBarEntries(left.item, right.item))
-        .map(({ extensionId, item }) => {
-          const info = this.commandInfoOf(item.command);
-          return {
-            region: item.region,
-            command: item.command,
-            builtInItem: undefined,
-            title: info?.title ?? item.command,
-            icon: info?.icon,
-            // Another extension's command keeps its owner's words: no tooltip of the entry's.
-            tooltip: ownsCommand(extensionId, item.command, loaded) ? item.tooltip : undefined,
-            when: item.when,
-            extensionId,
-            group: item.group,
-            active: !item.when || item.when.evaluate(lookup),
-          };
+      capPerExtension(titleBarItems, MAX_TITLE_BAR_ITEMS_PER_EXTENSION).map(
+        ({ extensionId, item, region }) => ({
+          region,
+          command: item.command,
+          builtInItem: undefined,
+          title: item.title,
+          icon: item.icon,
+          tooltip: item.tooltip,
+          when: item.when,
+          extensionId,
+          group: item.group,
+          active: item.active,
         }),
+      ),
     );
     const containerActions = new Map<string, readonly RailViewTitleAction[]>();
     for (const container of this.containers.getSnapshot().containers) {
@@ -978,7 +878,9 @@ export class ViewsService {
     }
     const workspace = this.options.workspace;
     const tree = createTreeViewModel(provider, {
-      executeCommand: this.options.executeCommand,
+      // A tree item's command runs for the view's extension.
+      executeCommand: (command, args) =>
+        this.options.executeCommand(command, args, { extensionId }),
       logError: (message, error) => logError(`tree view ${viewId}: ${message}`, error),
       ...(workspace ? { dataSessionId: () => workspace.activeSessionId } : {}),
     });

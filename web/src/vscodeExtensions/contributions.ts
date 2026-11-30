@@ -5,6 +5,20 @@ import { isRailViewIconName } from "@/shell/railViewIcons";
 import { appShortcutsOwning, BUILT_IN_CHORD_OVERRIDES } from "./appKeyChords";
 import { parseWhen, type WhenClause } from "./when";
 import {
+  type MenuItemContribution,
+  OPEN_IN_SUBMENU,
+  parseMenus,
+  parseSubmenus,
+  type SubmenuContribution,
+  TITLE_BAR_ITEM_KINDS,
+  TITLE_BAR_MENUS,
+  type TitleBarItemKind,
+  type TitleBarRegion,
+  TOGGLE_FILTER_FIELDS_COMMAND,
+} from "@/menus/menuItems";
+import type { MenuCommandContribution } from "@/menus/menuRegistry";
+import { plainTitle } from "@/menus/plainText";
+import {
   EMPTY_THEME_CONTRIBUTIONS,
   parseThemeContributions,
   type ThemeContributions,
@@ -24,6 +38,16 @@ import {
 import { isBuiltInViewName } from "@/workbench/builtInViewNames";
 
 export { RIGHT_PANEL_CONTAINER };
+export {
+  type MenuItemContribution,
+  OPEN_IN_SUBMENU,
+  type SubmenuContribution,
+  TITLE_BAR_ITEM_KINDS,
+  TITLE_BAR_MENUS,
+  type TitleBarItemKind,
+  type TitleBarRegion,
+  TOGGLE_FILTER_FIELDS_COMMAND,
+};
 
 /** VS Code's `visibility` of a contributed view: shown, shown collapsed, or left out until asked for. */
 export type ViewVisibility = "visible" | "collapsed" | "hidden";
@@ -57,10 +81,6 @@ export interface ViewContribution {
   /** The view's title bar is the host's location bar for `TreeView.location`. */
   readonly location?: boolean;
 }
-
-/** Menu entries the host draws itself: the filter's fields toggle and the Open In menu. */
-export const TOGGLE_FILTER_FIELDS_COMMAND = "omnigent.toggleFilterFields";
-export const OPEN_IN_SUBMENU = "omnigent.openIn";
 
 export interface SearchInputOptionContribution {
   readonly id: string;
@@ -98,63 +118,12 @@ export interface KeybindingContribution {
   readonly when: WhenClause | undefined;
 }
 
-export interface CommandContribution {
-  readonly command: string;
-  readonly title: string;
-  readonly icon: string | undefined;
-  /** When set, a button for the command is a toggle, pressed while this holds. */
-  readonly toggled: WhenClause | undefined;
-}
-
-export interface MenuItemContribution {
-  /** The command the entry runs; empty for a submenu entry. */
-  readonly command: string;
-  /** Set for an entry that opens a submenu (`contributes.submenus`). */
-  readonly submenu?: string;
-  readonly when: WhenClause | undefined;
-  readonly group: string | undefined;
-  /** Omnigent: the button's tooltip instead of the command title. */
-  readonly tooltip?: string;
-  /** Omnigent: draws the button in the warning color. */
-  readonly tone?: "warning";
-  /** A built-in extension's title bar item the host draws itself (`TITLE_BAR_ITEM_KINDS`). */
-  readonly builtInItem?: TitleBarItemKind;
-}
-
-/** The title bar's menus, one per region (layout plan L7). */
-export const TITLE_BAR_MENUS = Object.freeze({
-  "titleBar/left": "left",
-  "titleBar/center": "center",
-  "titleBar/right": "right",
-} as const);
-
-export type TitleBarRegion = (typeof TITLE_BAR_MENUS)[keyof typeof TITLE_BAR_MENUS];
-
-/** The title bar items the host draws for built-in extensions' `builtInItem` entries. */
-export const TITLE_BAR_ITEM_KINDS = Object.freeze([
-  /** The theme's brand logo and the app's name. */
-  "brand",
-  /** VS Code's command center: opens the command palette. */
-  "commandCenter",
-  /** VS Code's layout controls: toggle the side bars. */
-  "layoutControls",
-  /** The profile (Accounts) and Settings (Manage). */
-  "account",
-] as const);
-
-export type TitleBarItemKind = (typeof TITLE_BAR_ITEM_KINDS)[number];
+/** A `contributes.commands` entry (category and enablement as VS Code's). */
+export type CommandContribution = MenuCommandContribution;
 
 /** A `titleBar/*` menu entry, with its region. */
 export interface TitleBarMenuItemContribution extends MenuItemContribution {
   readonly region: TitleBarRegion;
-}
-
-export interface SubmenuContribution {
-  readonly id: string;
-  readonly label: string;
-  readonly icon: string | undefined;
-  readonly tooltip: string | undefined;
-  readonly items: readonly MenuItemContribution[];
 }
 
 /** One `contributes.viewsContainers` entry. */
@@ -187,6 +156,8 @@ export interface ExtensionContributions {
   /** `contributes.menus["titleBar/left" | "titleBar/center" | "titleBar/right"]`, in order. */
   readonly titleBarMenu: readonly TitleBarMenuItemContribution[];
   readonly submenus: readonly SubmenuContribution[];
+  /** `contributes.menus`, every host-registered menu id (the per-menu fields above among them). */
+  readonly menus: Readonly<Record<string, readonly MenuItemContribution[]>>;
   readonly keybindings: readonly KeybindingContribution[];
   /** `contributes.themes`, `.colors` and `.fonts` (`theme/themeContributions.ts`). */
   readonly theming: ThemeContributions;
@@ -204,7 +175,6 @@ export interface ParseContributionsOptions {
 const MAX_NAME_LENGTH = 40;
 const MAX_TITLE_LENGTH = 80;
 const MAX_ENTRIES = 50;
-const MAX_TOOLTIP_LENGTH = 200;
 
 export const EMPTY_CONTRIBUTIONS: ExtensionContributions = Object.freeze({
   views: [],
@@ -216,6 +186,7 @@ export const EMPTY_CONTRIBUTIONS: ExtensionContributions = Object.freeze({
   navigationMenu: [],
   titleBarMenu: [],
   submenus: [],
+  menus: {},
   keybindings: [],
   theming: EMPTY_THEME_CONTRIBUTIONS,
   configuration: EMPTY_CONFIGURATION_CONTRIBUTIONS,
@@ -408,55 +379,6 @@ function filterFieldsOf(
 }
 
 /** One menu entry (`{ command | submenu, when?, group?, tooltip?, tone? }`), or undefined. */
-function menuItemOf(
-  entry: unknown,
-  where: string,
-  warnings: string[],
-  builtInItems = false,
-): MenuItemContribution | undefined {
-  if (!isRecord(entry)) {
-    warnings.push(`${where} must be an object`);
-    return undefined;
-  }
-  let builtInItem: TitleBarItemKind | undefined;
-  if (entry.builtInItem !== undefined) {
-    if (!builtInItems) {
-      warnings.push(
-        `${where}: "builtInItem" is for built-in extensions' title bar items; ignoring it`,
-      );
-    } else if (TITLE_BAR_ITEM_KINDS.includes(entry.builtInItem as TitleBarItemKind)) {
-      builtInItem = entry.builtInItem as TitleBarItemKind;
-    } else {
-      warnings.push(`${where}: unknown "builtInItem" ${JSON.stringify(entry.builtInItem)}`);
-      return undefined;
-    }
-  }
-  const command = typeof entry.command === "string" ? entry.command : "";
-  const submenu = typeof entry.submenu === "string" && entry.submenu !== "" ? entry.submenu : "";
-  if (command === "" && submenu === "" && builtInItem === undefined) {
-    warnings.push(`${where}: "command" must be a non-empty string`);
-    return undefined;
-  }
-  if (entry.group !== undefined && typeof entry.group !== "string") {
-    warnings.push(`${where}: "group" must be a string`);
-    return undefined;
-  }
-  if (entry.tone !== undefined && entry.tone !== "warning") {
-    warnings.push(`${where}: "tone" must be "warning"; ignoring it`);
-  }
-  return {
-    command: submenu === "" ? command : "",
-    ...(submenu === "" ? {} : { submenu }),
-    when: whenOf(entry.when, where, warnings),
-    group: entry.group as string | undefined,
-    ...(textOf(entry.tooltip, MAX_TOOLTIP_LENGTH) === undefined
-      ? {}
-      : { tooltip: textOf(entry.tooltip, MAX_TOOLTIP_LENGTH) }),
-    ...(entry.tone === "warning" ? { tone: "warning" as const } : {}),
-    ...(builtInItem === undefined ? {} : { builtInItem }),
-  };
-}
-
 /** `contributes.viewsContainers`: `{ activitybar?, secondarySidebar?, panel? }` of `{ id, title, icon? }`. */
 function parseViewsContainers(
   extensionId: string,
@@ -699,123 +621,49 @@ export function parseContributions(
           warnings.push(`${where}: "command" must be a non-empty string`);
           return;
         }
-        if (typeof entry.title !== "string" || entry.title.trim() === "") {
+        const title = plainTitle(entry.title, MAX_TITLE_LENGTH);
+        if (title === undefined) {
           warnings.push(`${where}: "title" must be a non-empty string`);
           return;
         }
-        commands.push({
-          command: entry.command,
-          title: entry.title.trim().slice(0, MAX_TITLE_LENGTH),
-          icon: iconOf(entry.icon, where, warnings),
-          toggled: whenOf(entry.toggled, where, warnings),
-        });
+        const category =
+          entry.category === undefined ? undefined : plainTitle(entry.category, MAX_NAME_LENGTH);
+        if (entry.category !== undefined && category === undefined) {
+          warnings.push(`${where}: "category" must be a non-empty string; ignoring it`);
+        }
+        const enablement = whenOf(entry.enablement, where, warnings);
+        commands.push(
+          Object.freeze({
+            command: entry.command,
+            title,
+            icon: iconOf(entry.icon, where, warnings),
+            toggled: whenOf(entry.toggled, where, warnings),
+            ...(category === undefined ? {} : { category }),
+            ...(enablement === undefined ? {} : { enablement }),
+          }),
+        );
       });
     }
   }
 
-  const submenus: SubmenuContribution[] = [];
-  if (raw.submenus !== undefined) {
-    if (!Array.isArray(raw.submenus)) {
-      warnings.push('"contributes.submenus" must be an array');
-    } else {
-      raw.submenus.slice(0, MAX_ENTRIES).forEach((entry: unknown, index) => {
-        const where = `contributes.submenus[${index}]`;
-        if (!isRecord(entry) || typeof entry.id !== "string" || entry.id === "") {
-          warnings.push(`${where}: "id" must be a non-empty string`);
-          return;
-        }
-        const label = textOf(entry.label, MAX_TITLE_LENGTH);
-        if (label === undefined) {
-          warnings.push(`${where}: "label" must be a non-empty string`);
-          return;
-        }
-        submenus.push({
-          id: entry.id,
-          label,
-          icon: iconOf(entry.icon, where, warnings),
-          tooltip: textOf(entry.tooltip, MAX_TOOLTIP_LENGTH),
-          items: [],
-        });
-      });
-    }
-  }
-
-  const viewTitleMenu: MenuItemContribution[] = [];
-  const viewContainerTitleMenu: MenuItemContribution[] = [];
-  const navigationMenu: MenuItemContribution[] = [];
-  const titleBarMenu: TitleBarMenuItemContribution[] = [];
-  if (raw.menus !== undefined) {
-    if (!isRecord(raw.menus)) {
-      warnings.push('"contributes.menus" must be an object');
-    } else {
-      for (const [menu, entries] of Object.entries(raw.menus)) {
-        const submenuIndex = submenus.findIndex((submenu) => submenu.id === menu);
-        if (
-          menu !== "view/title" &&
-          menu !== "viewContainer/title" &&
-          menu !== "sidebar/navigation" &&
-          !Object.hasOwn(TITLE_BAR_MENUS, menu) &&
-          submenuIndex === -1
-        ) {
-          warnings.push(`contributes.menus: menu "${menu}" is not supported yet; ignoring it`);
-          continue;
-        }
-        if (!Array.isArray(entries)) {
-          warnings.push(`contributes.menus["${menu}"] must be an array`);
-          continue;
-        }
-        const items: MenuItemContribution[] = [];
-        entries.slice(0, MAX_ENTRIES).forEach((entry: unknown, index) => {
-          const item = menuItemOf(
-            entry,
-            `contributes.menus["${menu}"][${index}]`,
-            warnings,
-            options.builtIn === true && Object.hasOwn(TITLE_BAR_MENUS, menu),
-          );
-          if (!item) return;
-          // The host draws these entries itself (the Open In menu, the filter's fields toggle).
-          if (
-            !options.builtIn &&
-            (item.submenu === OPEN_IN_SUBMENU || item.command === TOGGLE_FILTER_FIELDS_COMMAND)
-          ) {
-            warnings.push(
-              `contributes.menus["${menu}"][${index}]: ${item.submenu ?? item.command} is for built-in extensions; ignoring it`,
-            );
-            return;
-          }
-          if (item.submenu !== undefined && menu !== "view/title") {
-            warnings.push(
-              `contributes.menus["${menu}"][${index}]: nested submenus are not supported`,
-            );
-            return;
-          }
-          if (
-            item.submenu !== undefined &&
-            item.submenu !== OPEN_IN_SUBMENU &&
-            !submenus.some((sub) => sub.id === item.submenu)
-          ) {
-            warnings.push(
-              `contributes.menus["${menu}"][${index}]: unknown submenu ${JSON.stringify(item.submenu)}`,
-            );
-            return;
-          }
-          items.push(item);
-        });
-        if (menu === "view/title") viewTitleMenu.push(...items);
-        else if (menu === "viewContainer/title") viewContainerTitleMenu.push(...items);
-        else if (menu === "sidebar/navigation") {
-          navigationMenu.push(...items.filter((item) => item.submenu === undefined));
-        } else if (Object.hasOwn(TITLE_BAR_MENUS, menu)) {
-          const region = TITLE_BAR_MENUS[menu as keyof typeof TITLE_BAR_MENUS];
-          titleBarMenu.push(
-            ...items
-              .filter((item) => item.submenu === undefined)
-              .map((item) => Object.freeze({ ...item, region })),
-          );
-        } else submenus[submenuIndex] = { ...submenus[submenuIndex], items: Object.freeze(items) };
-      }
-    }
-  }
+  const parsed = parseMenus(
+    raw.menus,
+    parseSubmenus(extensionId, raw.submenus, { builtIn: options.builtIn === true }, warnings),
+    { builtIn: options.builtIn === true },
+    warnings,
+  );
+  const submenus = parsed.submenus;
+  const viewTitleMenu = parsed.menus["view/title"] ?? [];
+  const viewContainerTitleMenu = parsed.menus["viewContainer/title"] ?? [];
+  const navigationMenu = (parsed.menus["sidebar/navigation"] ?? []).filter(
+    (item) => item.submenu === undefined,
+  );
+  const titleBarMenu: TitleBarMenuItemContribution[] = Object.entries(TITLE_BAR_MENUS).flatMap(
+    ([menu, region]) =>
+      (parsed.menus[menu] ?? [])
+        .filter((item) => item.submenu === undefined)
+        .map((item) => Object.freeze({ ...item, region })),
+  );
   const keybindings: KeybindingContribution[] = [];
   if (raw.keybindings !== undefined) {
     if (!Array.isArray(raw.keybindings)) {
@@ -878,7 +726,8 @@ export function parseContributions(
       viewContainerTitleMenu: Object.freeze(viewContainerTitleMenu),
       navigationMenu: Object.freeze(navigationMenu),
       titleBarMenu: Object.freeze(titleBarMenu),
-      submenus: Object.freeze(submenus),
+      submenus,
+      menus: parsed.menus,
     }),
     warnings,
   };

@@ -1,0 +1,516 @@
+// The menu registry (VS Code's `MenuRegistry` and `IMenuService`, menus plan MN1): every
+// extension's commands and menu entries, and each menu's entries resolved for one surface
+// under its context keys. The rules: a command's title, icon, toggle and enablement come from
+// its owner (the longest loaded extension id it starts with) or the host; one entry per
+// command per menu (one whose `when` holds, then the owner's or a built-in's, never merely the
+// first registered); caps per menu; a third party's title made to look like a built-in
+// item's in the same menu is refused.
+import { commandIdProblem } from "@/vscodeExtensions/commands";
+import type { WhenClause } from "@/vscodeExtensions/when";
+import {
+  MAX_ENTRIES_PER_MENU,
+  MAX_SUBMENU_DEPTH,
+  type MenuItemContribution,
+  type MenuItemTone,
+  parseMenuGroup,
+  type SubmenuContribution,
+  type TitleBarItemKind,
+} from "./menuItems";
+import { titleSkeleton } from "./plainText";
+
+/** A command as `contributes.commands` declares it. */
+export interface MenuCommandContribution {
+  readonly command: string;
+  readonly title: string;
+  readonly icon: string | undefined;
+  /** When set, a button for the command is a toggle, pressed while this holds. */
+  readonly toggled: WhenClause | undefined;
+  /** VS Code's `category`: the palette shows `Category: Title`. */
+  readonly category?: string;
+  /** VS Code's `enablement`: the command is disabled everywhere while this doesn't hold. */
+  readonly enablement?: WhenClause;
+}
+
+/** Host command namespaces: only built-in extensions title them. */
+const HOST_COMMAND_PREFIXES = ["omnigent.", "workbench."];
+
+function isHostCommand(command: string): boolean {
+  return HOST_COMMAND_PREFIXES.some((prefix) => command.startsWith(prefix));
+}
+
+/**
+ * Whether `extensionId` owns `command`: its id starts with the extension's, and with no longer
+ * loaded extension id (`acme.tools` doesn't own `acme.tools.admin.run` while `acme.tools.admin`
+ * is loaded), as a setting key belongs to the longest loaded extension id.
+ */
+export function ownsCommand(
+  extensionId: string,
+  command: string,
+  loaded: Iterable<string> = [],
+): boolean {
+  if (commandIdProblem(extensionId, command) !== undefined) return false;
+  // Extension ids compare case-insensitively, as the host loads them.
+  const id = extensionId.toLowerCase();
+  const name = command.toLowerCase();
+  for (const other of loaded) {
+    const otherId = other.toLowerCase();
+    if (otherId.length > id.length && name.startsWith(`${otherId}.`)) return false;
+  }
+  return true;
+}
+
+interface CommandEntry {
+  readonly extensionId: string;
+  readonly builtIn: boolean;
+  readonly command: MenuCommandContribution;
+}
+
+interface MenuEntry {
+  readonly extensionId: string;
+  readonly builtIn: boolean;
+  readonly item: MenuItemContribution;
+  /** Registration order, for ties. */
+  readonly sequence: number;
+}
+
+interface SubmenuEntry {
+  readonly extensionId: string;
+  readonly builtIn: boolean;
+  readonly submenu: SubmenuContribution;
+}
+
+/** One extension's part of the registry. */
+export interface MenuContributions {
+  readonly commands: readonly MenuCommandContribution[];
+  readonly menus: Readonly<Record<string, readonly MenuItemContribution[]>>;
+  readonly submenus: readonly SubmenuContribution[];
+}
+
+/** The surface a menu is resolved for. */
+export interface MenuContext {
+  /** The context keys, with the surface's own (`view`, `viewContainer`, ...) on top. */
+  readonly lookup: (key: string) => unknown;
+  /** The extension whose surface this is (a view's): its entries rank as the host's. */
+  readonly surfaceOwner?: string;
+  /** Also the entries whose `when` doesn't hold now (`active` false), for lists kept current. */
+  readonly includeInactive?: boolean;
+}
+
+/** A command an entry shows, resolved. */
+export interface ResolvedMenuCommand {
+  readonly command: string;
+  readonly title: string;
+  readonly icon: string | undefined;
+  /** Set for toggles: pressed or not. */
+  readonly toggled: boolean | undefined;
+  /** False while the command's `enablement` doesn't hold. */
+  readonly enabled: boolean;
+  readonly category: string | undefined;
+}
+
+export interface ResolvedMenuItem {
+  /** The command or submenu id (or the built-in item's kind); unique within the menu. */
+  readonly id: string;
+  /** The command it runs; empty for a submenu or a built-in item. */
+  readonly command: string;
+  readonly submenu: string | undefined;
+  readonly builtInItem: TitleBarItemKind | undefined;
+  readonly title: string;
+  readonly icon: string | undefined;
+  /** The entry's tooltip: only its command's owner's (or a built-in's). */
+  readonly tooltip: string | undefined;
+  readonly toggled: boolean | undefined;
+  readonly enabled: boolean;
+  readonly category: string | undefined;
+  readonly tone: MenuItemTone | undefined;
+  /** The entry's `group` as written, and its parts. */
+  readonly group: string | undefined;
+  readonly groupName: string;
+  readonly order: number;
+  /** VS Code's `alt`, resolved like the command. */
+  readonly alt: ResolvedMenuCommand | undefined;
+  /** A submenu's entries, resolved. */
+  readonly items: readonly ResolvedMenuItem[] | undefined;
+  readonly extensionId: string;
+  readonly builtIn: boolean;
+  /** A built-in's, or the surface owner's: the host's groups, before third parties'. */
+  readonly privileged: boolean;
+  /** The entry's `when`, for callers that list entries with their state. */
+  readonly when: WhenClause | undefined;
+  /** Whether its `when` holds now (always, unless `includeInactive` was asked for). */
+  readonly active: boolean;
+}
+
+type Listener = () => void;
+
+function groupRank(name: string): number {
+  return name === "navigation" ? 0 : name === "" ? 2 : 1;
+}
+
+/** VS Code's menu order: the host's groups before third parties', `navigation` first, then by
+ * name (unnamed last); in a group by `@order`, then title, then registration. */
+export function compareMenuItems(
+  left: ResolvedMenuItem & { readonly sequence?: number },
+  right: ResolvedMenuItem & { readonly sequence?: number },
+): number {
+  return (
+    Number(!left.privileged) - Number(!right.privileged) ||
+    groupRank(left.groupName) - groupRank(right.groupName) ||
+    left.groupName.localeCompare(right.groupName) ||
+    left.order - right.order ||
+    left.title.localeCompare(right.title) ||
+    (left.sequence ?? 0) - (right.sequence ?? 0)
+  );
+}
+
+export class MenuRegistry {
+  private readonly commands: CommandEntry[] = [];
+  private readonly loaded = new Map<string, number>();
+  private readonly entries = new Map<string, MenuEntry[]>();
+  private readonly submenus = new Map<string, SubmenuEntry>();
+  private readonly listeners = new Set<Listener>();
+  private sequence = 0;
+  private version = 0;
+  /** Look-alike entries already reported, so a refresh doesn't repeat the warning. */
+  private readonly reported = new Set<string>();
+
+  /** Changes with every registration, for snapshot caches. */
+  getVersion = (): number => this.version;
+
+  onDidChange = (listener: Listener): (() => void) => {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  };
+
+  private changed(): void {
+    this.version += 1;
+    for (const listener of [...this.listeners]) listener();
+  }
+
+  /** The loaded extensions' ids. */
+  loadedExtensions(): ReadonlySet<string> {
+    return new Set(this.loaded.keys());
+  }
+
+  /**
+   * Adds an extension's commands, menu entries and submenus; returns their removal. A
+   * non-built-in extension titles only its own commands, so an entry can't pass for another's.
+   */
+  addExtension(
+    extensionId: string,
+    contributions: MenuContributions,
+    { builtIn = false }: { builtIn?: boolean } = {},
+  ): () => void {
+    this.loaded.set(extensionId, (this.loaded.get(extensionId) ?? 0) + 1);
+    const commands: CommandEntry[] = [];
+    for (const command of contributions.commands) {
+      if (!builtIn && commandIdProblem(extensionId, command.command) !== undefined) {
+        console.warn(
+          `[omnigent-extensions] ${extensionId}: contributes.commands ${command.command} is not one of its commands; ignoring it`,
+        );
+        continue;
+      }
+      commands.push({ extensionId, builtIn, command });
+    }
+    this.commands.push(...commands);
+    const added: { menuId: string; entry: MenuEntry }[] = [];
+    for (const [menuId, items] of Object.entries(contributions.menus)) {
+      const list = this.entries.get(menuId) ?? [];
+      for (const item of items) {
+        const entry: MenuEntry = { extensionId, builtIn, item, sequence: this.sequence++ };
+        list.push(entry);
+        added.push({ menuId, entry });
+      }
+      this.entries.set(menuId, list);
+    }
+    const submenus: SubmenuEntry[] = [];
+    for (const submenu of contributions.submenus) {
+      if (this.submenus.has(submenu.id)) {
+        console.warn(
+          `[omnigent-extensions] ${extensionId}: submenu ${submenu.id} already exists; ignoring it`,
+        );
+        continue;
+      }
+      const entry = { extensionId, builtIn, submenu };
+      this.submenus.set(submenu.id, entry);
+      submenus.push(entry);
+    }
+    this.changed();
+    let removed = false;
+    return () => {
+      if (removed) return;
+      removed = true;
+      for (const entry of commands) {
+        const index = this.commands.indexOf(entry);
+        if (index >= 0) this.commands.splice(index, 1);
+      }
+      for (const { menuId, entry } of added) {
+        const list = this.entries.get(menuId);
+        const index = list?.indexOf(entry) ?? -1;
+        if (list && index >= 0) list.splice(index, 1);
+        if (list?.length === 0) this.entries.delete(menuId);
+      }
+      for (const entry of submenus) {
+        if (this.submenus.get(entry.submenu.id) === entry) this.submenus.delete(entry.submenu.id);
+      }
+      const loads = (this.loaded.get(extensionId) ?? 1) - 1;
+      if (loads > 0) this.loaded.set(extensionId, loads);
+      else this.loaded.delete(extensionId);
+      this.changed();
+    };
+  }
+
+  /** A command's declaration: a built-in's, or its owner's (see {@link ownsCommand}). */
+  commandInfo(command: string): MenuCommandContribution | undefined {
+    const loaded = this.loaded.keys();
+    const owners = [...loaded];
+    return this.commands.find(
+      (entry) =>
+        entry.command.command === command &&
+        (entry.builtIn || ownsCommand(entry.extensionId, command, owners)),
+    )?.command;
+  }
+
+  /** Every command declared by its owner or a built-in, once each, in registration order. */
+  declaredCommands(): readonly (MenuCommandContribution & {
+    readonly extensionId: string;
+    readonly builtIn: boolean;
+  })[] {
+    const seen = new Set<string>();
+    const owners = [...this.loaded.keys()];
+    const declared: (MenuCommandContribution & { extensionId: string; builtIn: boolean })[] = [];
+    for (const entry of this.commands) {
+      const id = entry.command.command;
+      if (seen.has(id)) continue;
+      if (!entry.builtIn && !ownsCommand(entry.extensionId, id, owners)) continue;
+      seen.add(id);
+      declared.push({ ...entry.command, extensionId: entry.extensionId, builtIn: entry.builtIn });
+    }
+    return declared;
+  }
+
+  /** Whether `extensionId` owns `command` among the loaded extensions. */
+  owns(extensionId: string, command: string): boolean {
+    return ownsCommand(extensionId, command, this.loaded.keys());
+  }
+
+  /** The raw entries of `menuId`, in registration order. */
+  entriesOf(menuId: string): readonly {
+    readonly extensionId: string;
+    readonly builtIn: boolean;
+    readonly item: MenuItemContribution;
+  }[] {
+    return this.entries.get(menuId) ?? [];
+  }
+
+  submenu(id: string): SubmenuContribution | undefined {
+    return this.submenus.get(id)?.submenu;
+  }
+
+  private resolveCommand(command: string, lookup: (key: string) => unknown): ResolvedMenuCommand {
+    const info = this.commandInfo(command);
+    return {
+      command,
+      title: info?.title ?? command,
+      icon: info?.icon,
+      toggled: info?.toggled ? info.toggled.evaluate(lookup) : undefined,
+      enabled: !info?.enablement || info.enablement.evaluate(lookup),
+      category: info?.category,
+    };
+  }
+
+  /**
+   * The entries of `menuId` drawn on one surface: those whose `when` holds, one per command
+   * (or submenu), capped, titled by their commands' owners, sorted VS Code's way.
+   */
+  resolve(menuId: string, context: MenuContext): readonly ResolvedMenuItem[] {
+    const entries = this.entries.get(menuId) ?? [];
+    return this.resolveEntries(entries, context, 1, this.builtInTitles(entries));
+  }
+
+  /**
+   * The skeletons of every built-in entry's title in a menu (and its submenus), shown or not:
+   * a third party's entry reading like one of them is refused (security rule 5).
+   */
+  private builtInTitles(entries: readonly MenuEntry[], seen = new Set<string>()): Set<string> {
+    const titles = new Set<string>();
+    for (const { builtIn, item } of entries) {
+      if (!builtIn) continue;
+      if (item.submenu !== undefined) {
+        const submenu = this.submenus.get(item.submenu)?.submenu;
+        if (!submenu || seen.has(submenu.id)) continue;
+        seen.add(submenu.id);
+        titles.add(titleSkeleton(submenu.label));
+        const children = submenu.items.map((child, index) => ({
+          extensionId: "",
+          builtIn: true,
+          item: child,
+          sequence: index,
+        }));
+        for (const title of this.builtInTitles(children, seen)) titles.add(title);
+      } else if (item.command !== "") {
+        titles.add(titleSkeleton(this.commandInfo(item.command)?.title ?? item.command));
+      }
+    }
+    titles.delete("");
+    return titles;
+  }
+
+  private resolveEntries(
+    entries: readonly MenuEntry[],
+    context: MenuContext,
+    depth: number,
+    builtInTitles: ReadonlySet<string>,
+  ): ResolvedMenuItem[] {
+    const { lookup, surfaceOwner, includeInactive = false } = context;
+    const holds = (entry: MenuEntry) => !entry.item.when || entry.item.when.evaluate(lookup);
+    const owners = [...this.loaded.keys()];
+    const keyOf = (item: MenuItemContribution) =>
+      item.submenu ??
+      (item.command === "" ? `builtInItem:${item.builtInItem ?? ""}` : item.command);
+    // One entry per command: one whose `when` holds, then the command's owner's, a built-in's,
+    // then by extension id, so registering first never wins the slot. A third party's entry
+    // for a host command never stands in for a built-in's own entry.
+    const classOf = (entry: MenuEntry) => {
+      const command = entry.item.command;
+      if (command !== "" && !entry.builtIn && ownsCommand(entry.extensionId, command, owners))
+        return 0;
+      return entry.builtIn ? 1 : 2;
+    };
+    const builtInKeys = new Set(
+      entries.filter((entry) => entry.builtIn).map((entry) => keyOf(entry.item)),
+    );
+    const allowed = (entry: MenuEntry) =>
+      entry.builtIn || !builtInKeys.has(keyOf(entry.item)) || !isHostCommand(keyOf(entry.item));
+    const better = (left: MenuEntry, right: MenuEntry) =>
+      Number(!holds(left)) - Number(!holds(right)) ||
+      classOf(left) - classOf(right) ||
+      left.extensionId.toLowerCase().localeCompare(right.extensionId.toLowerCase()) ||
+      left.sequence - right.sequence;
+    const chosen = new Map<string, MenuEntry>();
+    for (const entry of entries) {
+      if (!allowed(entry)) continue;
+      const key = keyOf(entry.item);
+      const current = chosen.get(key);
+      if (!current || better(entry, current) < 0) chosen.set(key, entry);
+    }
+    const kept = entries.filter(
+      (entry) => chosen.get(keyOf(entry.item)) === entry && (includeInactive || holds(entry)),
+    );
+    // Past the menu's cap, the host's entries stay; the rest in registration order.
+    const privilegedOf = (entry: MenuEntry) =>
+      entry.builtIn || (surfaceOwner !== undefined && entry.extensionId === surfaceOwner);
+    let others = 0;
+    const capped = kept.filter((entry) => {
+      if (privilegedOf(entry)) return true;
+      others += 1;
+      return others <= MAX_ENTRIES_PER_MENU;
+    });
+    const resolved = capped.flatMap((entry): (ResolvedMenuItem & { sequence: number })[] => {
+      const { item, extensionId, builtIn } = entry;
+      const { name, order } = parseMenuGroup(item.group);
+      // Another extension's entry for a command doesn't color it either.
+      const ownEntry =
+        builtIn || item.command === "" || ownsCommand(extensionId, item.command, owners);
+      const base = {
+        builtInItem: item.builtInItem,
+        tone: ownEntry ? item.tone : undefined,
+        group: item.group,
+        groupName: name,
+        order,
+        extensionId,
+        builtIn,
+        privileged: privilegedOf(entry),
+        when: item.when,
+        active: holds(entry),
+        sequence: entry.sequence,
+      };
+      if (item.submenu !== undefined) {
+        const submenu = this.submenus.get(item.submenu)?.submenu;
+        if (!submenu && !builtIn) return [];
+        // Past the depth a submenu isn't drawn at all (the parse already leaves none there).
+        if (submenu && depth >= MAX_SUBMENU_DEPTH) return [];
+        const items = submenu
+          ? this.resolveEntries(
+              submenu.items.map((child, index) => ({
+                extensionId,
+                builtIn,
+                item: child,
+                sequence: index,
+              })),
+              context,
+              depth + 1,
+              builtInTitles,
+            )
+          : [];
+        return [
+          {
+            ...base,
+            id: item.submenu,
+            command: "",
+            submenu: item.submenu,
+            title: submenu?.label ?? item.submenu,
+            icon: submenu?.icon,
+            tooltip: item.tooltip ?? submenu?.tooltip,
+            toggled: undefined,
+            enabled: true,
+            category: undefined,
+            alt: undefined,
+            items,
+          },
+        ];
+      }
+      if (item.command === "") {
+        return [
+          {
+            ...base,
+            id: `builtInItem:${item.builtInItem ?? ""}`,
+            command: "",
+            submenu: undefined,
+            title: item.builtInItem ?? "",
+            icon: undefined,
+            tooltip: item.tooltip,
+            toggled: undefined,
+            enabled: true,
+            category: undefined,
+            alt: undefined,
+            items: undefined,
+          },
+        ];
+      }
+      const command = this.resolveCommand(item.command, lookup);
+      const ownTooltip = builtIn || ownsCommand(extensionId, item.command, owners);
+      return [
+        {
+          ...base,
+          id: item.command,
+          command: item.command,
+          submenu: undefined,
+          title: command.title,
+          icon: command.icon,
+          // Another extension's command keeps its owner's words: no tooltip of the entry's.
+          tooltip: ownTooltip ? item.tooltip : undefined,
+          toggled: command.toggled,
+          enabled: command.enabled,
+          category: command.category,
+          alt: item.alt === undefined ? undefined : this.resolveCommand(item.alt, lookup),
+          items: undefined,
+        },
+      ];
+    });
+    // A third party's title reading like a built-in entry's in this menu is refused (rule 5).
+    const honest = resolved.filter((item) => {
+      if (item.builtIn || !builtInTitles.has(titleSkeleton(item.title))) return true;
+      const report = `${item.extensionId}\n${item.id}`;
+      if (this.reported.has(report)) return false;
+      this.reported.add(report);
+      console.warn(
+        `[omnigent-extensions] ${item.extensionId}: menu entry "${item.title}" (${item.id}) looks like a built-in entry; ignoring it`,
+      );
+      return false;
+    });
+    return honest.sort(compareMenuItems).map(({ sequence: _sequence, ...item }) => item);
+  }
+}

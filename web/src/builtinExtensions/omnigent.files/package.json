@@ -130,40 +130,40 @@
         {
           "command": "omnigent.files.refresh",
           "when": "view == omnigent.files.view",
-          "group": "navigation"
+          "group": "navigation@1"
         },
         {
           "submenu": "omnigent.openIn",
           "when": "view == omnigent.files.view",
-          "group": "navigation"
+          "group": "navigation@2"
         },
         {
           "submenu": "omnigent.files.sortBy",
           "when": "view == omnigent.files.view",
-          "group": "filter"
+          "group": "filter@1"
         },
         {
           "command": "omnigent.toggleFilterFields",
           "when": "view == omnigent.files.view",
-          "group": "filter",
+          "group": "filter@2",
           "tooltip": "Files to include / exclude"
         },
         {
           "command": "omnigent.files.showHiddenFiles",
           "when": "view == omnigent.files.view && !config.omnigent.files.showHidden && omnigent.files.hasHiddenFiles",
-          "group": "filter",
+          "group": "filter@3",
           "tone": "warning",
           "tooltip": "${omnigent.files.hiddenFilesTooltip}"
         },
         {
           "command": "omnigent.files.showHiddenFiles",
           "when": "view == omnigent.files.view && !config.omnigent.files.showHidden",
-          "group": "filter"
+          "group": "filter@4"
         },
         {
           "command": "omnigent.files.hideHiddenFiles",
           "when": "view == omnigent.files.view && config.omnigent.files.showHidden",
-          "group": "filter"
+          "group": "filter@5"
         }
       ],
       "omnigent.files.sortBy": [

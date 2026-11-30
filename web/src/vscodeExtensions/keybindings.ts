@@ -28,6 +28,8 @@ export type KeybindingScope = "window" | "appRoot";
 export interface KeybindingServiceOptions {
   contextKeys: ContextKeyService;
   executeCommand: (command: string) => Promise<unknown>;
+  /** Runs a binding's command for the extension that contributed it; `executeCommand` if unset. */
+  executeCommandFor?: (command: string, extensionId: string) => Promise<unknown>;
   logError: (message: string, error?: unknown) => void;
   isMac?: boolean;
   target?: Pick<Window, "addEventListener" | "removeEventListener">;
@@ -167,7 +169,9 @@ export class KeybindingService {
     event.stopPropagation();
     let running: Promise<unknown>;
     try {
-      running = this.options.executeCommand(binding.command);
+      running = this.options.executeCommandFor
+        ? this.options.executeCommandFor(binding.command, binding.extensionId)
+        : this.options.executeCommand(binding.command);
     } catch (error) {
       running = Promise.reject(error);
     }

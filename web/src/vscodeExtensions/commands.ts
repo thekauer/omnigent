@@ -42,12 +42,19 @@ export function commandIdProblem(owner: string, id: string): string | undefined 
 export interface CommandRegistrationOptions {
   /** A built-in owner: any id, and the shell's bridge may run it. */
   readonly builtIn?: boolean;
+  /** The handler gets the {@link CommandCaller} (or undefined) before the arguments. */
+  readonly receivesCaller?: boolean;
+}
+
+/** The extension a command runs for: its own call, or one of its menu entries, items or links. */
+export interface CommandCaller {
+  readonly extensionId: string;
 }
 
 export class CommandRegistry {
   private readonly handlers = new Map<
     string,
-    { owner: string; handler: CommandHandler; builtIn: boolean }
+    { owner: string; handler: CommandHandler; builtIn: boolean; receivesCaller: boolean }
   >();
   private node: NodeCommandRoute | undefined;
 
@@ -78,7 +85,7 @@ export class CommandRegistry {
     if (this.handlers.has(id) || this.node?.ownerOf(id) !== undefined) {
       throw new Error(`command '${id}' already exists`);
     }
-    const entry = { owner, handler, builtIn };
+    const entry = { owner, handler, builtIn, receivesCaller: options.receivesCaller === true };
     this.handlers.set(id, entry);
     return new Disposable(() => {
       if (this.handlers.get(id) === entry) this.handlers.delete(id);
@@ -92,6 +99,10 @@ export class CommandRegistry {
 
   /** Runs `id` as {@link execute} does, only when a built-in owns it (the shell's bridge). */
   executeBuiltIn(id: string, args: readonly unknown[]): Promise<unknown> {
+    // The shell writes its context keys itself; `setContext` is the extensions' (no caller here).
+    if (id === "setContext") {
+      return Promise.reject(new Error("setContext is not run through the shell's bridge"));
+    }
     if (!this.isBuiltIn(id)) {
       return Promise.reject(new Error(`command '${id}' is not a built-in command`));
     }
@@ -102,16 +113,26 @@ export class CommandRegistry {
     return this.handlers.has(id) || this.node?.ownerOf(id) !== undefined;
   }
 
-  /** Runs `id` with JSON copies of `args`; resolves with a JSON copy of its result. */
+  /**
+   * Runs `id` with JSON copies of `args`; resolves with a JSON copy of its result. `caller` is
+   * the extension it runs for, when an extension asked; none means the host.
+   */
   async execute(
     id: string,
     args: readonly unknown[],
     onNodeProgress: NodeProgressListener,
+    caller?: CommandCaller,
   ): Promise<unknown> {
     const plainArgs = toPlainJson([...args], "command arguments") as unknown[];
     const entry = this.handlers.get(id);
     if (entry) {
-      return toPlainJson(await entry.handler(...plainArgs), `the result of '${id}'`);
+      const result = entry.receivesCaller
+        ? entry.handler(
+            caller === undefined ? undefined : Object.freeze({ ...caller }),
+            ...plainArgs,
+          )
+        : entry.handler(...plainArgs);
+      return toPlainJson(await result, `the result of '${id}'`);
     }
     if (this.node?.ownerOf(id) !== undefined) {
       return this.node.execute(id, plainArgs, onNodeProgress);

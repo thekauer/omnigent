@@ -3,7 +3,7 @@
 // opening a session or sub-agent.
 import type { WorkspaceBridge, WorkspaceTaskAction } from "@/shell/workspaceBridge";
 import { Disposable } from "./base";
-import type { CommandHandler, CommandRegistry } from "./commands";
+import type { CommandCaller, CommandHandler, CommandRegistry } from "./commands";
 import type { ContextKeyService } from "./contextKeys";
 import type { ThemeService } from "@/theme/themeService";
 
@@ -120,9 +120,24 @@ export function registerBuiltInCommands(
   const register = (id: string, handler: CommandHandler) =>
     commands.register(BUILT_IN_COMMAND_OWNER, id, handler, { builtIn: true });
   return Disposable.from(
-    register(SET_CONTEXT_COMMAND, (key, value) => {
-      services.contextKeys.set(key, value);
-    }),
+    // An extension's call, or one run for an extension (its menu entry, tree item, title bar
+    // item or welcome link): only its own keys (menus plan rule 9). No caller is the host.
+    commands.register(
+      BUILT_IN_COMMAND_OWNER,
+      SET_CONTEXT_COMMAND,
+      (caller, key, value) => {
+        if (caller === undefined) {
+          services.contextKeys.set(key, value);
+          return;
+        }
+        const extensionId = (caller as Partial<CommandCaller> | null)?.extensionId;
+        if (typeof extensionId !== "string" || extensionId === "") {
+          throw new Error(`${SET_CONTEXT_COMMAND}: unknown caller`);
+        }
+        services.contextKeys.setForExtension(extensionId, key, value);
+      },
+      { builtIn: true, receivesCaller: true },
+    ),
     register(SELECT_COLOR_THEME_COMMAND, (id) => {
       if (!services.themes) throw new Error(`${SELECT_COLOR_THEME_COMMAND}: no theme service`);
       if (id !== undefined && id !== null && typeof id !== "string") {

@@ -42,12 +42,12 @@
         {
           "command": "omnigent.agents.showList",
           "when": "view == omnigent.agents.view",
-          "group": "navigation"
+          "group": "navigation@1"
         },
         {
           "command": "omnigent.agents.showGraph",
           "when": "view == omnigent.agents.view",
-          "group": "navigation"
+          "group": "navigation@2"
         }
       ]
     }

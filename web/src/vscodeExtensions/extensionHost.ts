@@ -41,12 +41,15 @@ import { SessionTreeService } from "./sessionTreeService";
 import { PullRequestsService } from "./pullRequestsService";
 import { TasksService } from "./tasksService";
 import { ViewsService } from "./viewsService";
+import { MenuRegistry } from "@/menus/menuRegistry";
 import { WorkspaceService } from "./workspaceService";
 
 export interface ExtensionRuntime {
   readonly host: ExtensionHost;
   readonly commands: CommandRegistry;
   readonly contextKeys: ContextKeyService;
+  /** Every extension's commands and menu entries. */
+  readonly menus: MenuRegistry;
   readonly workspace: WorkspaceService;
   /** Resolves once the built-in extensions settled. */
   readonly builtInsStarted: Promise<void>;
@@ -80,6 +83,9 @@ export function createExtensionRuntime(options: ExtensionRuntimeOptions = {}): E
   const bridge = options.bridge ?? workspaceBridge;
   const commands = new CommandRegistry();
   const contextKeys = new ContextKeyService();
+  // The window's commands and menu entries (menus plan MN1).
+  const menus = new MenuRegistry();
+  contextKeys.setExtensionIds(() => menus.loadedExtensions());
   const workspace = new WorkspaceService(bridge, options.configuration ?? configurationService);
   const themes = options.themes ?? themeService;
   const builtInCommands = registerBuiltInCommands(commands, {
@@ -133,7 +139,8 @@ export function createExtensionRuntime(options: ExtensionRuntimeOptions = {}): E
     registry,
     ...(options.containers ? { containers: options.containers } : {}),
     contextKeys,
-    executeCommand: (command, args) => commands.execute(command, args, () => {}),
+    executeCommand: (command, args, caller) => commands.execute(command, args, () => {}, caller),
+    menus,
     showError: (message) => toastNotifications.error(message),
     workspace,
     // VS Code's `<view>.focus`: the workspace on screen shows the view's tab and focuses it.
@@ -181,6 +188,8 @@ export function createExtensionRuntime(options: ExtensionRuntimeOptions = {}): E
   const keybindings = new KeybindingService({
     contextKeys,
     executeCommand: (command) => commands.execute(command, [], () => {}),
+    executeCommandFor: (command, extensionId) =>
+      commands.execute(command, [], () => {}, { extensionId }),
     logError: (message, error) => console.error(`[omnigent-extensions] ${message}`, error),
     scope: options.keybindingScope,
   });
@@ -220,6 +229,7 @@ export function createExtensionRuntime(options: ExtensionRuntimeOptions = {}): E
     host,
     commands,
     contextKeys,
+    menus,
     workspace,
     builtInsStarted,
     dispose: async () => {

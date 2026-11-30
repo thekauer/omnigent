@@ -40,7 +40,8 @@ import {
   useContributedNavigation,
   useNavigationEntryHidden,
 } from "@/workbench/sidebarNavigation";
-import { WorkbenchContextKeys, whenHolds } from "@/workbench/workbenchContext";
+import { WorkbenchContextKeys } from "@/workbench/workbenchContext";
+import { useContextKeyLookup } from "@/menus/useContextKeys";
 import { currentExtensionHost } from "@/vscodeExtensions/extensionHost";
 import { DEFAULT_RAIL_VIEW_ICON, railViewIcon } from "./railViewIcons";
 
@@ -1944,19 +1945,24 @@ function useNavigationEntries(keys: Readonly<Record<string, boolean>>): readonly
   const hidden = useNavigationEntryHidden();
   const { productLayout: policy } = useWorkbenchScope();
   useProductLayout(policy);
-  return allNavigationEntries(keys, contributed, policy).filter((entry) => !hidden(entry.id));
+  const lookup = useContextKeyLookup(keys);
+  return allNavigationEntries(lookup, contributed, policy).filter((entry) => !hidden(entry.id));
 }
 
+/**
+ * The entries whose `when` holds, built-in and contributed alike, under the context keys with
+ * the mount's own flags on top.
+ */
 function allNavigationEntries(
-  keys: Readonly<Record<string, boolean>>,
-  contributed: readonly (NavigationEntry & { active: boolean })[],
+  lookup: (key: string) => unknown,
+  contributed: readonly NavigationEntry[],
   policy: ProductLayoutPolicy,
 ): readonly NavigationEntry[] {
+  const holds = (entry: NavigationEntry) => !entry.when || entry.when.evaluate(lookup);
   // An entry the product removed (`layout.hiddenViews`) is neither drawn nor offered.
-  return [
-    ...builtInNavigationEntries().filter((entry) => whenHolds(entry.when, keys)),
-    ...contributed.filter((entry) => entry.active),
-  ].filter((entry) => !isViewHiddenByProduct(entry.id, policy));
+  return [...builtInNavigationEntries().filter(holds), ...contributed.filter(holds)].filter(
+    (entry) => !isViewHiddenByProduct(entry.id, policy),
+  );
 }
 
 /** Right-click on the navigation: show or hide each entry (layout state). */
@@ -1966,16 +1972,13 @@ function SidebarNavigationMenu({ children }: { children: ReactNode }) {
   const { productLayout: policy } = useWorkbenchScope();
   useProductLayout(policy);
   const contributed = useContributedNavigation();
-  const all = allNavigationEntries(
-    {
-      [WorkbenchContextKeys.automationsEnabled]: automationsEnabled,
-      [`${WorkbenchContextKeys.serverFeaturePrefix}workflows`]: workflowsPageEnabled,
-      [`${WorkbenchContextKeys.serverFeaturePrefix}canvas`]: canvasEnabled,
-      [`${WorkbenchContextKeys.serverFeaturePrefix}usage_page`]: usagePageEnabled,
-    },
-    contributed,
-    policy,
-  );
+  const lookup = useContextKeyLookup({
+    [WorkbenchContextKeys.automationsEnabled]: automationsEnabled,
+    [`${WorkbenchContextKeys.serverFeaturePrefix}workflows`]: workflowsPageEnabled,
+    [`${WorkbenchContextKeys.serverFeaturePrefix}canvas`]: canvasEnabled,
+    [`${WorkbenchContextKeys.serverFeaturePrefix}usage_page`]: usagePageEnabled,
+  });
+  const all = allNavigationEntries(lookup, contributed, policy);
   // The mount's own layout state: the menu reads and writes its entries' choices there.
   const navigationState = useWorkbenchScope().state;
   const hidden = useNavigationEntryHidden(navigationState);
@@ -2039,7 +2042,7 @@ function CommandNavigationRow({ entry }: { entry: NavigationEntry }) {
       )}
       onClick={() => {
         currentExtensionHost()
-          ?.commands.execute(entry.id, [], () => {})
+          ?.commands.execute(entry.id, [], () => {}, { extensionId: entry.extensionId })
           .catch((error: unknown) => {
             showToast(`${entry.title}: ${error instanceof Error ? error.message : String(error)}`);
           });

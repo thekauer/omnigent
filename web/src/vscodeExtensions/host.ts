@@ -181,7 +181,7 @@ export class ExtensionHost {
     let reason: string | undefined;
     const id = extension.id.toLowerCase();
     const loaded = (other: string) => other.toLowerCase() === id;
-    if (id.startsWith(`${RESERVED_PUBLISHER}.`)) {
+    if (id === RESERVED_PUBLISHER || id.startsWith(`${RESERVED_PUBLISHER}.`)) {
       reason = `the "${RESERVED_PUBLISHER}" publisher is reserved for built-in extensions`;
     } else if ([...this.startedIds].some(loaded) || [...this.contributed.keys()].some(loaded)) {
       reason = "an extension with this id is already loaded";

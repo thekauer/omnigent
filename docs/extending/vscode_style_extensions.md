@@ -498,19 +498,34 @@ sandboxProvider, resumable }`.
       `viewContainer` context key set to the container's id. Group `navigation` is
       drawn in the side bar's header row (before the host's own search and collapse
       buttons) or the rail's trailing controls.
-    - `contributes.commands`: `{ command, title, icon, toggled? }`; `toggled`
-      is a `when` clause, and a button of such a command has `aria-pressed`.
-    - `contributes.menus["view/title"]`: `{ command, when?, group }`. Entries in
-      group `navigation` are buttons in the view's title bar, styled like the
-      Changes tab's Refresh; other groups are not shown yet. Unknown containers,
-      menus and malformed entries are warnings; an invalid `when` never holds.
+    - `contributes.commands`: `{ command, title, icon, toggled?, category?, enablement? }`;
+      `toggled` is a `when` clause, and a button of such a command has `aria-pressed`;
+      `enablement` (VS Code's) is a `when` clause that disables the command. Titles are plain
+      text: one line, at most 80 characters, format characters, bidi controls and `$(icon)`
+      syntax dropped.
+    - `contributes.menus["view/title"]`: `{ command, alt?, when?, group }`, `group` as
+      `name@order`. Entries in group `navigation` are buttons in the view's title bar,
+      styled like the Changes tab's Refresh; other groups are not shown yet. Entries sort
+      VS Code's way: by group (`navigation` first, then by name), then `@order`, then title.
+      One registry holds every menu (`web/src/menus/`, menus plan MN1): one entry per command
+      per menu, an entry whose `when` holds over one that doesn't, then the command's owner's
+      or a built-in's; an entry draws its command's owner's title, icon and toggle, and a
+      tooltip only when it is the owner's; at most 20 entries per extension per menu, 200
+      per menu, 10 submenus per extension (ids under the extension's id) nested at most 3
+      deep; a third party's entry whose title reads like a built-in entry's on the same
+      surface is refused. Unknown containers, menus and malformed entries are warnings; an
+      invalid `when` never holds.
 15. **`when` clauses and context keys** (`when.ts`, `contextKeys.ts`). `key`,
     `!`, `==`/`===`, `!=`/`!==`, `&&`, `||`, parentheses, `true`/`false`,
     quoted or bare values; precedence `!`, then comparisons, `&&`, `||`. Values
     compare by their string form, `true`/`false` as booleans. Context keys are
     window-wide, set by `commands.executeCommand("setContext", key, value)`
     (strings, numbers, booleans, null or short arrays; `undefined` removes); the
-    view/title evaluation adds `view` (the view's id).
+    view/title evaluation adds `view` (the view's id). Unlike VS Code, an extension sets only
+    keys under its own id (`<publisher>.<name>.`, and not under a longer loaded extension's
+    id), whether it calls `setContext` itself or a menu entry, tree item, title bar item or
+    welcome link of its runs it; host keys (`config.*`, `view.*`, `omnigent.session.*`,
+    `omnigent.serverFeature.*`, any key the host set) are refused with an error naming the key.
 16. **Built-in commands and workspace data** (`builtinCommands.ts`,
     `workspaceService.ts`, `web/src/shell/workspaceBridge.ts`).
     - `omnigent.openFile(path)` calls the shell's `openFileViewer`;
