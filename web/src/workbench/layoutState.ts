@@ -416,10 +416,23 @@ export const layoutState: LayoutStateStore = new ActiveLayoutStateStore();
 
 /** Makes `store` the active layout state (null: the standalone app's); listeners hear every slot. */
 export function setActiveLayoutState(store: LayoutStateStore | null): void {
+  if (assignActiveLayoutState(store)) announceActiveLayoutState();
+}
+
+/**
+ * Makes `store` the active layout state without telling the listeners: the window's switch
+ * between mounts assigns every part first, then announces (`announceActiveLayoutState`).
+ */
+export function assignActiveLayoutState(store: LayoutStateStore | null): boolean {
   const next = store ?? standaloneLayoutState;
-  if (next === activeStore) return;
+  if (next === activeStore) return false;
   activeStore = next;
   followActive();
+  return true;
+}
+
+/** Tells the layout state listeners that the active state changed. */
+export function announceActiveLayoutState(): void {
   for (const listener of [...activeListeners]) {
     try {
       listener({});

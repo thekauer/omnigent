@@ -15,15 +15,22 @@ import {
 } from "react";
 import { createMoveViewPicker, type MoveViewPicker } from "@/store/moveViewPicker";
 import {
+  announceActiveLayoutState,
+  assignActiveLayoutState,
   embedLayoutScope,
   LayoutStateStore,
-  setActiveLayoutState,
   standaloneLayoutState,
 } from "./layoutState";
-import { LayoutService, setActiveLayoutService, standaloneLayoutService } from "./layoutService";
 import {
+  announceActiveLayoutService,
+  assignActiveLayoutService,
+  LayoutService,
+  standaloneLayoutService,
+} from "./layoutService";
+import {
+  announceActiveProductLayout,
+  assignActiveProductLayout,
   ProductLayoutPolicy,
-  setActiveProductLayout,
   standaloneProductLayout,
 } from "./productLayout";
 
@@ -92,6 +99,8 @@ const scopesByState = new WeakMap<LayoutStateStore, WorkbenchScope>([
 const layoutKeys = new WeakMap<WorkbenchScope, string>();
 /** The layout keys live mounts hold, each by the mount holding it (from its commit on). */
 const heldLayoutKeys = new Map<string, WorkbenchScope>();
+/** The mounts waiting for a held key, first come first served: the next one takes it when it goes. */
+const waitingLayoutKeys = new Map<string, WorkbenchScope[]>();
 const warnedLayoutKeys = new Set<string>();
 let createdScopes = 0;
 
@@ -152,7 +161,7 @@ export function createWorkbenchScope(
 
 /** A mount whose layout key another mount holds: its layout in memory, warned about once per key. */
 function keepSharedKeyInMemory(state: LayoutStateStore, layoutKey: string): void {
-  state.keepInMemory(`memory:${layoutKey}`);
+  if (!state.isMemoryOnly()) state.keepInMemory(`memory:${layoutKey}`);
   if (warnedLayoutKeys.has(layoutKey)) return;
   warnedLayoutKeys.add(layoutKey);
   console.warn(
@@ -161,23 +170,47 @@ function keepSharedKeyInMemory(state: LayoutStateStore, layoutKey: string): void
 }
 
 /**
- * Holds an embed's layout key while its mount is committed (its release when it goes). A mount
- * whose key another live mount holds keeps its layout in memory, with a console warning that it
- * needs its own `workbenchId` to keep its layout across reloads; it never reads that mount's
- * document. The standalone app holds nothing.
+ * Holds an embed's layout key while its mount is committed, and returns its release. A mount
+ * whose key another live mount holds keeps its layout in memory (with a console warning that it
+ * needs its own `workbenchId` to keep its layout across reloads) and waits: when the holder
+ * releases the key, the first waiting mount takes it and reads the key's document. It never
+ * reads that mount's document while the holder keeps it. The standalone app holds nothing.
  */
 export function holdWorkbenchLayoutKey(scope: WorkbenchScope): () => void {
   const layoutKey = layoutKeys.get(scope);
-  if (layoutKey === undefined || scope.state.isMemoryOnly()) return () => {};
+  if (layoutKey === undefined) return () => {};
   const holder = heldLayoutKeys.get(layoutKey);
-  if (holder !== undefined && holder !== scope) {
-    keepSharedKeyInMemory(scope.state, layoutKey);
-    return () => {};
-  }
+  if (holder === undefined || holder === scope) takeLayoutKey(layoutKey, scope);
+  else waitForLayoutKey(layoutKey, scope);
+  return () => releaseLayoutKey(layoutKey, scope);
+}
+
+/** `scope` holds `layoutKey` now: its layout is that key's document. */
+function takeLayoutKey(layoutKey: string, scope: WorkbenchScope): void {
   heldLayoutKeys.set(layoutKey, scope);
-  return () => {
-    if (heldLayoutKeys.get(layoutKey) === scope) heldLayoutKeys.delete(layoutKey);
-  };
+  if (scope.state.isMemoryOnly()) scope.state.setScope(layoutKey);
+}
+
+function waitForLayoutKey(layoutKey: string, scope: WorkbenchScope): void {
+  const waiters = waitingLayoutKeys.get(layoutKey) ?? [];
+  if (!waiters.includes(scope)) waiters.push(scope);
+  waitingLayoutKeys.set(layoutKey, waiters);
+  keepSharedKeyInMemory(scope.state, layoutKey);
+}
+
+/** The holder gives the key up (the first waiter takes it), or a waiting mount stops waiting. */
+function releaseLayoutKey(layoutKey: string, scope: WorkbenchScope): void {
+  const waiters = waitingLayoutKeys.get(layoutKey) ?? [];
+  if (heldLayoutKeys.get(layoutKey) !== scope) {
+    const rest = waiters.filter((waiter) => waiter !== scope);
+    if (rest.length > 0) waitingLayoutKeys.set(layoutKey, rest);
+    else waitingLayoutKeys.delete(layoutKey);
+    return;
+  }
+  heldLayoutKeys.delete(layoutKey);
+  const next = waiters.shift();
+  if (waiters.length === 0) waitingLayoutKeys.delete(layoutKey);
+  if (next !== undefined) takeLayoutKey(layoutKey, next);
 }
 
 /** The mount whose layout state `store` is (the window's proxy: the active mount's). */
@@ -191,11 +224,20 @@ const activationListeners = new Set<() => void>();
 
 function publish(): void {
   const top = active[active.length - 1];
-  // The service first: the state's listeners then read the new mount's service.
-  setActiveLayoutService(top?.layout ?? null);
-  setActiveProductLayout(top?.productLayout ?? null);
-  setActiveLayoutState(top?.state ?? null);
+  // Every part of the switch is in place before any listener hears it: a listener reads the
+  // new mount's service, product layout and layout state together.
+  const serviceSwitched = assignActiveLayoutService(top?.layout ?? null);
+  const policySwitched = assignActiveProductLayout(top?.productLayout ?? null);
+  const stateSwitched = assignActiveLayoutState(top?.state ?? null);
+  if (serviceSwitched) announceActiveLayoutService();
+  if (policySwitched) announceActiveProductLayout();
+  if (stateSwitched) announceActiveLayoutState();
   for (const listener of [...activationListeners]) listener();
+}
+
+/** Whether any mount is live (activated and not yet released). */
+export function hasActiveWorkbenchScopes(): boolean {
+  return active.length > 0;
 }
 
 /** The mount the window's commands reach: the one last activated, else the standalone app. */

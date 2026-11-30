@@ -96,9 +96,18 @@ class ActiveProductLayoutPolicy extends ProductLayoutPolicy {
   }
 
   setActive(next: ProductLayoutPolicy): void {
-    if (next === this.active) return;
+    if (this.assign(next)) this.announce();
+  }
+
+  /** Makes `next` the policy read, without notifying (see `announce`). */
+  assign(next: ProductLayoutPolicy): boolean {
+    if (next === this.active) return false;
     this.active = next;
     this.follow();
+    return true;
+  }
+
+  announce(): void {
     this.notify();
   }
 
@@ -114,6 +123,15 @@ export const productLayout: ProductLayoutPolicy = new ActiveProductLayoutPolicy(
 /** Makes `policy` the one the window reads (null: the standalone app's). */
 export function setActiveProductLayout(policy: ProductLayoutPolicy | null): void {
   (productLayout as ActiveProductLayoutPolicy).setActive(policy ?? standaloneProductLayout);
+}
+
+/** Makes `policy` the one the window reads, without notifying (see `announceActiveProductLayout`). */
+export function assignActiveProductLayout(policy: ProductLayoutPolicy | null): boolean {
+  return (productLayout as ActiveProductLayoutPolicy).assign(policy ?? standaloneProductLayout);
+}
+
+export function announceActiveProductLayout(): void {
+  (productLayout as ActiveProductLayoutPolicy).announce();
 }
 
 export function useProductLayout(policy: ProductLayoutPolicy = productLayout): ProductLayoutConfig {

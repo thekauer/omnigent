@@ -601,9 +601,19 @@ export const layoutService: LayoutService = new ActiveLayoutService(standaloneLa
 
 /** Makes `service` the active layout (null: the standalone app's). */
 export function setActiveLayoutService(service: LayoutService | null): void {
+  if (assignActiveLayoutService(service)) announceActiveLayoutService();
+}
+
+/** Makes `service` the active layout without telling the switch listeners (see `announce...`). */
+export function assignActiveLayoutService(service: LayoutService | null): boolean {
   const next = service ?? standaloneLayoutService;
-  if (next === activeService) return;
+  if (next === activeService) return false;
   activeService = next;
+  return true;
+}
+
+/** Tells the switch listeners that the active layout changed. */
+export function announceActiveLayoutService(): void {
   for (const listener of [...switchListeners]) listener();
 }
 

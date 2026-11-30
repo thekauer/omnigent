@@ -13,8 +13,13 @@ import {
 import { installResizableWidth } from "@/test/resizableWidth";
 import { stubWindowMediaQueries } from "@/test/windowMediaQueries";
 import { activityBarWidthPx, orderActivityBarItems } from "./activityBar";
-import { LAYOUT_SLOTS, layoutState, standaloneLayoutState } from "./layoutState";
-import { layoutService, Parts, standaloneLayoutService } from "./layoutService";
+import { activeLayoutState, LAYOUT_SLOTS, layoutState, standaloneLayoutState } from "./layoutState";
+import {
+  activeLayoutService,
+  layoutService,
+  Parts,
+  standaloneLayoutService,
+} from "./layoutService";
 import { rootRelativeLength } from "./layoutTokens";
 import { LAYOUT_WIDTH_ATTRIBUTE, viewportOfSize } from "./layoutViewport";
 import {
@@ -494,6 +499,63 @@ describe("embeds that share a basename or an id", () => {
     expect(again.state.get(LAYOUT_SLOTS.sidebar)).toEqual({ visible: false });
   });
 
+  it("hand a released key to the mount waiting for it, which then reads the key's document", () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const holder = createWorkbenchScope("/handover");
+    const releaseHolder = holdWorkbenchLayoutKey(holder);
+    holder.state.set(LAYOUT_SLOTS.sidebar, { visible: false });
+    const waiter = createWorkbenchScope("/handover");
+    const releaseWaiter = holdWorkbenchLayoutKey(waiter);
+    expect(waiter.state.isMemoryOnly()).toBe(true);
+    waiter.state.set(LAYOUT_SLOTS.panelSizes, { width: 1 });
+
+    releaseHolder();
+
+    expect(waiter.state.isMemoryOnly()).toBe(false);
+    expect(waiter.state.getScope()).toBe("embed:/handover");
+    expect(waiter.state.get(LAYOUT_SLOTS.sidebar)).toEqual({ visible: false });
+    // The waiter's in-memory values were the time it had no key; they don't reach the document.
+    expect(waiter.state.get(LAYOUT_SLOTS.panelSizes)).toBeUndefined();
+    waiter.state.set(LAYOUT_SLOTS.sidebar, { visible: true });
+    expect(
+      JSON.parse(localStorage.getItem("omnigent:layout-state@embed:/handover") ?? "null").state,
+    ).toEqual({ [LAYOUT_SLOTS.sidebar]: { visible: true } });
+    releaseWaiter();
+  });
+
+  it("gives a released key to the first mount waiting for it, then to the next", () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const holder = createWorkbenchScope("/queue");
+    const releaseHolder = holdWorkbenchLayoutKey(holder);
+    const first = createWorkbenchScope("/queue");
+    const second = createWorkbenchScope("/queue");
+    const releaseFirst = holdWorkbenchLayoutKey(first);
+    const releaseSecond = holdWorkbenchLayoutKey(second);
+
+    releaseHolder();
+    expect([first.state.isMemoryOnly(), second.state.isMemoryOnly()]).toEqual([false, true]);
+    releaseFirst();
+    expect(second.state.isMemoryOnly()).toBe(false);
+    releaseSecond();
+  });
+
+  it("skips a waiting mount that left before the key was released", () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const holder = createWorkbenchScope("/left-waiting");
+    const releaseHolder = holdWorkbenchLayoutKey(holder);
+    const leaving = createWorkbenchScope("/left-waiting");
+    const releaseLeaving = holdWorkbenchLayoutKey(leaving);
+    const staying = createWorkbenchScope("/left-waiting");
+    const releaseStaying = holdWorkbenchLayoutKey(staying);
+
+    releaseLeaving();
+    releaseHolder();
+
+    expect(leaving.state.isMemoryOnly()).toBe(true);
+    expect(staying.state.isMemoryOnly()).toBe(false);
+    releaseStaying();
+  });
+
   it("keep the standalone app's own key and document", () => {
     const embed = createWorkbenchScope("/standalone-check");
     expect(embed.state.getScope()).toBe("embed:/standalone-check");
@@ -670,6 +732,39 @@ describe("window context keys follow the active mount", () => {
       releaseWorkbenchScope(second);
       releaseWorkbenchScope(first);
     }
+  });
+});
+
+describe("the window's switch between mounts", () => {
+  it("is seen whole: a listener reads the new mount's service, product policy and state together", () => {
+    const first = createWorkbenchScope("/switch-a");
+    const second = createWorkbenchScope("/switch-b");
+    activateWorkbenchScope(first);
+    const seenWhole: boolean[] = [];
+    const checkWhole = () => {
+      const owner = [first, second].find((scope) => scope.layout === activeLayoutService());
+      seenWhole.push(
+        owner !== undefined &&
+          owner.state === activeLayoutState() &&
+          owner.productLayout === productLayout.resolve(),
+      );
+    };
+    const unsubscribes = [
+      layoutState.subscribe(checkWhole),
+      productLayout.subscribe(checkWhole),
+      layoutService.onDidChangeLayout(checkWhole),
+    ];
+    try {
+      activateWorkbenchScope(second);
+      activateWorkbenchScope(first);
+    } finally {
+      for (const unsubscribe of unsubscribes) unsubscribe();
+      releaseWorkbenchScope(first);
+      releaseWorkbenchScope(second);
+    }
+
+    expect(seenWhole.length).toBeGreaterThan(0);
+    expect(seenWhole.every(Boolean)).toBe(true);
   });
 });
 
