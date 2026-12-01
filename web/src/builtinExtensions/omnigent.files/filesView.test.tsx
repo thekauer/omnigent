@@ -2,7 +2,6 @@
 // extension host, drawn by the host's tree view. Ported from the classic
 // FilesPanel and FolderTree tests.
 import { configurationService } from "@/configuration/configurationService";
-import { TREE_ARROW_KEY_NAVIGATION_SETTING } from "@/shell/extensionViews/ExtensionRailView";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -42,7 +41,10 @@ import {
   RunnerOfflineError,
   type WorkspaceFile,
 } from "@/hooks/useWorkspaceChangedFiles";
-import { ExtensionRailView } from "@/shell/extensionViews/ExtensionRailView";
+import {
+  ExtensionRailView,
+  TREE_ARROW_KEY_NAVIGATION_SETTING,
+} from "@/shell/extensionViews/ExtensionRailView";
 import { clearExpandStates } from "@/shell/extensionViews/treeRows";
 import {
   ROW_ACTION_SIZE_CLASS,
@@ -637,7 +639,9 @@ describe("Files tab tree", () => {
     const src = await folder("src");
     src.focus();
     fireEvent.keyDown(src, { key: "ArrowDown" });
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 20);
+    });
     expect(src).toHaveFocus();
     expect(screen.getByRole("button", { name: "README.md" })).not.toHaveAttribute("tabindex", "-1");
   });

@@ -38,7 +38,11 @@ describe("useAppCommands", () => {
   it("adds the layout rows once the activity bar shows", () => {
     configurationService.update("workbench.activityBar.location", "default", "memory");
     try {
-      expect(commands().map((command) => command.label).slice(-3)).toEqual([
+      expect(
+        commands()
+          .map((command) => command.label)
+          .slice(-3),
+      ).toEqual([
         "View: Reset Layout",
         "View: Toggle Activity Bar Visibility",
         "View: Reset View Locations",

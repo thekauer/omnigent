@@ -85,12 +85,12 @@ export function readSidebarVisible(store: LayoutStateStore = layoutState): boole
  */
 export function useRememberSidebarVisible(
   open: boolean,
-  remember: boolean,
+  canRemember: boolean,
   setOpen: (open: boolean) => void,
 ): void {
   const store = useWorkbenchScope().state;
   const persist = useConfigurationValue(PERSIST_VIEW_STATE_SETTING) === true;
-  remember = remember && persist;
+  const remember = canRemember && persist;
   // The setting can turn on after the first render (an extension's `configurationDefaults`
   // arrive with it): the remembered state then applies once, unless the side bar has changed.
   const firstOpen = useRef(open);

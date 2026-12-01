@@ -19,7 +19,9 @@ let storeCount = 0;
 function mount(): LayoutService {
   storeCount += 1;
   // These embeds lay out by their own box (the `breakpoints: "root"` opt-in).
-  const layout = new LayoutService(new LayoutStateStore(`omnigent:layout-commands-test-${storeCount}`));
+  const layout = new LayoutService(
+    new LayoutStateStore(`omnigent:layout-commands-test-${storeCount}`),
+  );
   layout.setBreakpoints("root");
   return layout;
 }

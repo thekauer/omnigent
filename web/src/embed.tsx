@@ -470,7 +470,10 @@ function useEmbedProductConfig(product: ProductConfig | undefined, layout: Produ
  * Sets what the mount's layout reads (`breakpoints`, else the product's, else the window), before
  * the first paint and whenever either changes.
  */
-function useEmbedBreakpoints(workbench: WorkbenchScope, breakpoints: LayoutBreakpoints | undefined) {
+function useEmbedBreakpoints(
+  workbench: WorkbenchScope,
+  breakpoints: LayoutBreakpoints | undefined,
+) {
   const policy = workbench.productLayout;
   const productBreakpoints = useSyncExternalStore(
     useCallback((listener: () => void) => policy.subscribe(listener), [policy]),
