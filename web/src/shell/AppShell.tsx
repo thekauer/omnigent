@@ -1380,12 +1380,13 @@ function AppShellImpl() {
     () => ({
       ...serverFeatureKeys(serverInfo === "loading" ? undefined : serverInfo.features),
       [WorkbenchContextKeys.sessionHasWorkspace]: showFilesPanel,
+      [WorkbenchContextKeys.sessionPending]: pendingConversation,
       [WorkbenchContextKeys.sessionHasTasks]: sessionHasTasks,
       [WorkbenchContextKeys.automationsEnabled]:
         serverInfo !== "loading" && serverInfo.automations_enabled !== false,
       [WorkbenchContextKeys.themePickerHidden]: themePickerHidden,
     }),
-    [serverInfo, showFilesPanel, sessionHasTasks, themePickerHidden],
+    [serverInfo, showFilesPanel, pendingConversation, sessionHasTasks, themePickerHidden],
   );
   useWorkbenchContextKeys(workbenchKeys);
   // Per-tab availability for the right workspace rail — the single source

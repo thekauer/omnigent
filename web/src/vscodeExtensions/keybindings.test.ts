@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import contentSearchManifest from "@/builtinExtensions/omnigent.content-search/package.json";
 import { ContextKeyService } from "./contextKeys";
 import { normalizeKeyChord, parseContributions } from "./contributions";
 import { chordOfEvent, INPUT_FOCUS_CONTEXT_KEY, KeybindingService } from "./keybindings";
@@ -176,6 +177,46 @@ describe("keybinding guards", () => {
     expect(
       parse("omnigent.content-search", "ctrl+shift+f", "cmd+shift+f").contributions.keybindings,
     ).toEqual([]);
+  });
+
+  it("runs Content search's ⌘⇧F only on a desktop layout, outside a pending session, as upstream", () => {
+    const search = parseContributions(
+      "omnigent.content-search",
+      contentSearchManifest.contributes,
+      {
+        builtIn: true,
+      },
+    );
+    const contextKeys = new ContextKeyService();
+    const executeCommand = vi.fn(() => Promise.resolve(undefined));
+    const target = new EventTarget() as unknown as Window;
+    const keybindings = new KeybindingService({
+      contextKeys,
+      executeCommand,
+      logError: vi.fn(),
+      isMac: false,
+      target,
+    });
+    keybindings.add("omnigent.content-search", search.contributions.keybindings);
+    const press = () =>
+      target.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          cancelable: true,
+          code: "KeyF",
+          ctrlKey: true,
+          shiftKey: true,
+        }),
+      );
+    contextKeys.set("view.omnigent.content-search.view.available", true);
+    contextKeys.set("omnigent.layoutWidth", "desktop");
+    press();
+    expect(executeCommand).toHaveBeenCalledTimes(1);
+    contextKeys.set("omnigent.session.pending", true);
+    press();
+    contextKeys.set("omnigent.session.pending", false);
+    contextKeys.set("omnigent.layoutWidth", "phone");
+    press();
+    expect(executeCommand).toHaveBeenCalledTimes(1);
   });
 
   function serviceWith(key: string, isMac = false) {

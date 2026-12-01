@@ -66,7 +66,7 @@
         "command": "omnigent.content-search.view.focus",
         "key": "ctrl+shift+f",
         "mac": "cmd+shift+f",
-        "when": "view.omnigent.content-search.view.available"
+        "when": "view.omnigent.content-search.view.available && !omnigent.session.pending && omnigent.layoutWidth == desktop"
       }
     ]
   }

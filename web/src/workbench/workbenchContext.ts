@@ -11,6 +11,8 @@ import type { WhenClause } from "@/vscodeExtensions/when";
 export const WorkbenchContextKeys = Object.freeze({
   /** The session on screen has an on-disk workspace (its Files, Changes, Pull Requests). */
   sessionHasWorkspace: "omnigent.session.hasWorkspace",
+  /** The session on screen has no server session yet (its first message is on the way). */
+  sessionPending: "omnigent.session.pending",
   /** The session on screen has a Tasks page (native tasks, or a session journal). */
   sessionHasTasks: "omnigent.session.hasTasks",
   /** The server runs automations (scheduled tasks). */
