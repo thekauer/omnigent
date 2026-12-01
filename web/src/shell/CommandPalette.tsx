@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/command";
 import { type ActionCommand, filterAppCommands, useAppCommands } from "./appCommands";
 import { PaletteSessionContext } from "./PaletteSessionContext";
+import { type PaletteOpenQuery, useCommandModeEnabled, useOpenWithQuery } from "./quickAccess";
 import { type FeaturePaletteRow, useFeaturePaletteCommands } from "./useFeaturePaletteCommands";
 import { type PaletteSession, usePaletteSessionSearch } from "./usePaletteSessionSearch";
 
@@ -37,6 +38,11 @@ export interface CommandPaletteProps {
   rightSidebarShortcutEnabled?: boolean;
   /** Switches ⌘K to searching sessions only, as its session chord opens it; QuickPick offers it. */
   onGoToSession?: () => void;
+  /**
+   * A query to show once open, such as `>` from `workbench.action.showCommands`; each new
+   * `id` replaces the query once. Not for the session switcher.
+   */
+  openWith?: PaletteOpenQuery | null;
 }
 
 /** Split `text` on case-insensitive occurrences of `query`, bolding the matches
@@ -90,12 +96,16 @@ export function CommandPalette({
   onToggleLeftSidebar,
   onToggleRightSidebar,
   rightSidebarShortcutEnabled = true,
+  openWith,
 }: CommandPaletteProps) {
   const navigate = useNavigate();
   const isMobile = useIsMobileViewport();
+  // `>` lists only commands where the setting turns it on.
+  const commandMode = useCommandModeEnabled();
   const {
     query,
     setQuery,
+    quickAccess,
     debouncedQuery,
     searching,
     sessions,
@@ -112,7 +122,11 @@ export function CommandPalette({
     olderSessionsAvailable,
     searchOlderSessions,
     rememberSearchRow,
-  } = usePaletteSessionSearch({ open, sessionsOnly });
+  } = usePaletteSessionSearch({ open, sessionsOnly, commandMode });
+  useOpenWithQuery(open, sessionsOnly, openWith, setQuery);
+  // The rows' filter: the query without a Quick Access prefix (the query itself without one).
+  const commandQuery = quickAccess.text;
+  const commandsOnly = quickAccess.mode === "commands";
 
   const close = (): void => onOpenChange(false);
 
@@ -123,13 +137,13 @@ export function CommandPalette({
   });
 
   const filteredActions = useMemo(
-    () => (sessionsOnly ? [] : filterAppCommands(actions, query)),
-    [actions, query, sessionsOnly],
+    () => (sessionsOnly ? [] : filterAppCommands(actions, commandQuery)),
+    [actions, commandQuery, sessionsOnly],
   );
   const featureCommands = useFeaturePaletteCommands(open && !sessionsOnly);
   const filteredFeatureGroups = useMemo(
-    () => groupByHeading(filterAppCommands(featureCommands.rows, query)),
-    [featureCommands.rows, query],
+    () => groupByHeading(filterAppCommands(featureCommands.rows, commandQuery)),
+    [featureCommands.rows, commandQuery],
   );
 
   // The two search groups resolve independently, so a title match can render
@@ -329,7 +343,13 @@ export function CommandPalette({
               </p>
             )}
             {!loadError && !(sessionsOnly && isFetching) && (
-              <CommandEmpty>{searchFetching ? "Searching…" : "No results found"}</CommandEmpty>
+              <CommandEmpty>
+                {commandsOnly
+                  ? "No matching commands"
+                  : searchFetching
+                    ? "Searching…"
+                    : "No results found"}
+              </CommandEmpty>
             )}
             {sessions.length > 0 && (
               <CommandGroup heading="Sessions">

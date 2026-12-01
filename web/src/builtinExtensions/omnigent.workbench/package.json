@@ -94,6 +94,13 @@
           "defaultOverridable": true,
           "description": "Hides the secondary side bar while the window is narrower than this many pixels (0: never), and shows it again when the window widens."
         },
+        "omnigent.quickOpen.commandMode": {
+          "type": "boolean",
+          "default": false,
+          "scope": "window",
+          "defaultOverridable": true,
+          "description": "A leading `>` in the command palette (⌘K) lists only commands, as in VS Code: no session or message search, and the rest of the query filters the commands. Deleting the `>` returns to the full list. Off: `>` is an ordinary character."
+        },
         "workbench.menus.customizations": {
           "type": "object",
           "default": {},

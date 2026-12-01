@@ -4,11 +4,13 @@
 
 import { create } from "zustand";
 
-export type MountAction = "openSettings" | "showCommandPalette";
+export type MountAction = "openSettings" | "showCommandPalette" | "quickOpen";
 
 export interface MountRequest {
   readonly mountId: string;
   readonly action: MountAction;
+  /** `quickOpen`'s query: the text ⌘K opens with, such as a prefix (`>`). */
+  readonly query?: string;
   /** Increases with each request, so a repeated one is still a new request. */
   readonly sequence: number;
 }
@@ -21,10 +23,12 @@ export const useMountRequests = create<MountRequestState>(() => ({ request: null
 
 let sequence = 0;
 
-/** Asks the mount `mountId` to do `action`. */
-export function requestMountAction(mountId: string, action: MountAction): void {
+/** Asks the mount `mountId` to do `action` (`quickOpen` with `query`). */
+export function requestMountAction(mountId: string, action: MountAction, query?: string): void {
   sequence += 1;
-  useMountRequests.setState({ request: { mountId, action, sequence } });
+  useMountRequests.setState({
+    request: { mountId, action, sequence, ...(query === undefined ? {} : { query }) },
+  });
 }
 
 /**

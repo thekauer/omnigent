@@ -16,6 +16,7 @@ import { useOptionalLoadedConversations } from "@/hooks/useSidebarData";
 import { PROJECT_LABEL_KEY } from "@/lib/sessionListCache";
 import { BOOT_PROBE_TIMEOUT_MS } from "@/lib/bootCapabilities";
 import { useServerInfo } from "@/lib/CapabilitiesContext";
+import { parseQuickAccess, type QuickAccessQuery } from "./quickAccess";
 import { conversationDisplayLabel, getConversationAgentType } from "./sidebarNav";
 
 /** Debounce matches the sidebar search (300ms) so keystrokes don't each fetch. */
@@ -93,14 +94,20 @@ function paletteSessions(
 export function usePaletteSessionSearch({
   open,
   sessionsOnly,
+  commandMode = false,
 }: {
   open: boolean;
   sessionsOnly: boolean;
+  /** Quick Access prefixes are on (`>` lists commands only); never for the session switcher. */
+  commandMode?: boolean;
 }) {
   const { data: projects = EMPTY_PROJECTS } = useProjects({ enabled: open });
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [pageLimit, setPageLimit] = useState(SESSION_SEARCH_PAGE_BATCH);
+  // A command query (`>…`) lists no sessions and sends no session request.
+  const quickAccess: QuickAccessQuery = parseQuickAccess(query, commandMode && !sessionsOnly);
+  const commandsOnly = quickAccess.mode === "commands";
 
   // Reset the query when the palette closes so it reopens clean.
   useEffect(() => {
@@ -120,7 +127,7 @@ export function usePaletteSessionSearch({
   // a keystroke away; Find a session filters active ones by name.
   const recentIncludesArchived = !sessionsOnly;
   const { data, isFetching, isError, refetch, hasNextPage, fetchNextPage, isFetchNextPageError } =
-    useConversations("", recentIncludesArchived, { enabled: open });
+    useConversations("", recentIncludesArchived, { enabled: open && !commandsOnly });
   // The sidebar's loaded sessions fill the recent rows until that list loads.
   const sidebarSessions = useOptionalLoadedConversations();
   const recentPages =
@@ -128,7 +135,10 @@ export function usePaletteSessionSearch({
   const serverInfo = useServerInfo();
   // Older servers ignore `search_scope`, so they get one mixed group instead.
   const groupedSearch = serverInfo !== "loading" && serverInfo.session_search_scope === true;
-  const searching = !sessionsOnly && debouncedQuery !== "";
+  const debouncedCommandsOnly =
+    parseQuickAccess(debouncedQuery, commandMode && !sessionsOnly).mode === "commands";
+  const searching =
+    !sessionsOnly && !commandsOnly && !debouncedCommandsOnly && debouncedQuery !== "";
   // Wait briefly for server info so a supporting server never gets the mixed
   // request; if it stalls, fall back to that request rather than never searching.
   const serverInfoLoading = serverInfo === "loading";
@@ -188,6 +198,7 @@ export function usePaletteSessionSearch({
     [recentPages, titleSearch.data, contentSearch.data],
   );
   const sessions = useMemo(() => {
+    if (commandsOnly) return [];
     if (searching)
       return paletteSessions(titleSearch.data?.pages ?? [], {
         includeArchived: true,
@@ -217,6 +228,7 @@ export function usePaletteSessionSearch({
     query,
     searching,
     sessionsOnly,
+    commandsOnly,
     projects,
     parentTitles,
   ]);
@@ -236,14 +248,17 @@ export function usePaletteSessionSearch({
   );
   const visibleSessions = sessionsOnly ? sessions.slice(0, SESSION_SEARCH_RESULT_LIMIT) : sessions;
   const searchGroups = [titleSearch, contentSearch];
-  const loadError = searching
-    ? searchGroups.some((group) => group.isError)
-    : isError || isFetchNextPageError;
+  const loadError = commandsOnly
+    ? false
+    : searching
+      ? searchGroups.some((group) => group.isError)
+      : isError || isFetchNextPageError;
   const loadMoreError = searching
     ? searchGroups.some((group) => group.isFetchNextPageError)
     : isFetchNextPageError;
   const searchFetching =
-    (searching && awaitingServerInfo) || searchGroups.some((group) => group.isFetching);
+    !commandsOnly &&
+    ((searching && awaitingServerInfo) || searchGroups.some((group) => group.isFetching));
   const retrying = searching
     ? searchGroups.some((group) => group.isError && group.isFetching)
     : isFetching;
@@ -274,6 +289,8 @@ export function usePaletteSessionSearch({
   return {
     query,
     setQuery,
+    /** The query's Quick Access mode and the text its rows are filtered by. */
+    quickAccess,
     debouncedQuery,
     searching,
     sessions,

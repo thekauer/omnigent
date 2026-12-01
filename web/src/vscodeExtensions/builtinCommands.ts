@@ -7,6 +7,8 @@ import type { CommandCaller, CommandHandler, CommandRegistry } from "./commands"
 import type { ContextKeyService } from "./contextKeys";
 import type { ThemeService } from "@/theme/themeService";
 import { openThemePicker, useThemePickerStore } from "@/store/themePicker";
+import { requestMountAction } from "@/workbench/mountRequests";
+import { activeWorkbenchScope } from "@/workbench/workbenchScope";
 
 export const BUILT_IN_COMMAND_OWNER = "omnigent";
 export const SET_CONTEXT_COMMAND = "setContext";
@@ -44,6 +46,10 @@ export const SELECT_COLOR_THEME_COMMAND = "omnigent.selectColorTheme";
  * does nothing.
  */
 export const SELECT_THEME_PICKER_COMMAND = "workbench.action.selectTheme";
+/** VS Code's Quick Open: opens ⌘K in the active mount, with an optional query (a prefix). */
+export const QUICK_OPEN_COMMAND = "workbench.action.quickOpen";
+/** The longest query Quick Open takes. */
+const MAX_QUICK_OPEN_QUERY = 256;
 
 const MERGE_METHODS = new Set(["merge", "squash", "rebase"]);
 const MAX_LIST = 100;
@@ -162,6 +168,23 @@ export function registerBuiltInCommands(
       // A second call while it is open (in any mount) is ignored, so it can't be re-opened in a loop.
       if (useThemePickerStore.getState().open) return;
       openThemePicker();
+    }),
+    register(QUICK_OPEN_COMMAND, (query) => {
+      if (query !== undefined && query !== null) {
+        // Plain text only: no line breaks or other control characters in the field.
+        if (
+          typeof query !== "string" ||
+          query.length > MAX_QUICK_OPEN_QUERY ||
+          /[\p{Cc}\p{Cf}]/u.test(query)
+        ) {
+          throw new TypeError(`${QUICK_OPEN_COMMAND} needs a short line of text`);
+        }
+      }
+      requestMountAction(
+        activeWorkbenchScope().id,
+        "quickOpen",
+        typeof query === "string" ? query : "",
+      );
     }),
     register(OPEN_FILE_COMMAND, (path, position) => {
       if (typeof path !== "string" || path === "" || path.length > MAX_PATH) {

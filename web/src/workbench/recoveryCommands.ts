@@ -9,6 +9,7 @@ import { activeWorkbenchScope } from "./workbenchScope";
 import { requestMountAction } from "./mountRequests";
 
 export const OPEN_SETTINGS_COMMAND = "omnigent.openSettings";
+/** Opens ⌘K; on `>` (commands only) where `omnigent.quickOpen.commandMode` is on. */
 export const SHOW_COMMANDS_COMMAND = "workbench.action.showCommands";
 /** Set while a product's menu value fails closed, so the recovery items show. */
 export const MENU_RECOVERY_CONTEXT_KEY = "omnigent.menus.recovery";

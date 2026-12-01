@@ -50,6 +50,7 @@ import {
 import { currentPaletteCommand, paletteCommandItems } from "./paletteCommandRows";
 import { useWorkbenchScope } from "@/workbench/workbenchScope";
 import { PaletteSessionContext } from "./PaletteSessionContext";
+import { useCommandModeEnabled, useOpenWithQuery } from "./quickAccess";
 import type { PaletteTarget as PaletteRow } from "./paletteTarget";
 import { type OptionSettingReader, useSettingChoicesPage } from "./settingChoicesPage";
 import { type PaletteSession, usePaletteSessionSearch } from "./usePaletteSessionSearch";
@@ -101,11 +102,16 @@ export function QuickPickCommandPalette({
   onToggleRightSidebar,
   rightSidebarShortcutEnabled = true,
   onGoToSession,
+  openWith,
 }: CommandPaletteProps) {
   const navigate = useNavigate();
   const isMobile = useIsMobileViewport();
-  const search = usePaletteSessionSearch({ open, sessionsOnly });
+  // `>` lists only commands where the setting turns it on.
+  const commandMode = useCommandModeEnabled();
+  const search = usePaletteSessionSearch({ open, sessionsOnly, commandMode });
   const { query, debouncedQuery, titleSearch, contentSearch } = search;
+  useOpenWithQuery(open, sessionsOnly, openWith, search.setQuery);
+  const commandsOnly = search.quickAccess.mode === "commands";
   const close = (): void => onOpenChange(false);
   const actions = useAppCommands({
     onToggleLeftSidebar,
@@ -399,6 +405,7 @@ export function QuickPickCommandPalette({
     ) : null;
   // As in today's palette, a load error or loading message stands in for the empty one.
   const rootEmptyMessage = (): string | null => {
+    if (commandsOnly) return "No matching commands";
     if (loadStatus) return null;
     return search.searchFetching ? "Searching…" : "No results found";
   };
@@ -467,6 +474,8 @@ export function QuickPickCommandPalette({
       }
       segments={segments}
       query={childPage ? pageQuery : query}
+      // A Quick Access prefix (`>`) isn't part of what the rows match.
+      filterQuery={childPage ? undefined : search.quickAccess.text}
       onQueryChange={(next) => {
         setParkedId(null);
         settingPage.clearNotice();

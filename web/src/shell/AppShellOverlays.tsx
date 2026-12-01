@@ -9,6 +9,7 @@ import { updateOverlayToastOffset } from "@/lib/updateOverlayInset";
 import { useSettingsJsonEditorOpen } from "@/store/settingsJsonEditor";
 import { useThemePickerRequested } from "@/store/themePicker";
 import { CommandPalette } from "./CommandPalette";
+import type { PaletteOpenQuery } from "./quickAccess";
 import { RecentSessionsSwitcher } from "./RecentSessionsSwitcher";
 import { useWorkbenchScope } from "@/workbench/workbenchScope";
 
@@ -50,6 +51,8 @@ export interface AppShellOverlaysProps {
   allConversations: Conversation[] | undefined;
   serverConversationId: string | undefined;
   updateOverlayHeight: number;
+  /** A query ⌘K shows once open, from `workbench.action.quickOpen` or `showCommands`. */
+  paletteOpenWith?: PaletteOpenQuery | null;
 }
 
 /**
@@ -70,6 +73,7 @@ export function AppShellOverlays({
   allConversations,
   serverConversationId,
   updateOverlayHeight,
+  paletteOpenWith = null,
 }: AppShellOverlaysProps) {
   // Both palettes take the same props; the flag picks one for ⌘K and the session switcher.
   const quickPick = isFeatureEnabled(serverInfo, "quick_pick_palette");
@@ -104,6 +108,7 @@ export function AppShellOverlays({
           onToggleRightSidebar={toggleRightPanel}
           rightSidebarShortcutEnabled={!gridRoute}
           onGoToSession={goToSession}
+          openWith={paletteOpenWith}
         />
       </Suspense>
       {/* "Select theme…" from ⌘K, or `workbench.action.selectTheme`; previews each theme as

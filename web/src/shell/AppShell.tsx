@@ -195,6 +195,7 @@ import { AppShellOverlays } from "./AppShellOverlays";
 import { AppShellRootProviders } from "./AppShellRootProviders";
 import { replaceThemePicker, useThemePickerOpen } from "@/store/themePicker";
 import { useThemePickerHidden } from "@/theme/themeService";
+import { COMMAND_MODE_SETTING, COMMANDS_PREFIX, type PaletteOpenQuery } from "./quickAccess";
 import { commandViewForPath, useCommandSession } from "./commandContext";
 import { CloseShellDialog } from "./CloseShellDialog";
 import { CloseWindowDialog } from "./CloseWindowDialog";
@@ -2477,8 +2478,17 @@ function AppShellImpl() {
     setSessionSearch(false);
     setCommandPaletteOpen(true);
   }, []);
+  // `workbench.action.quickOpen`/`showCommands` (the mount requests below): the query ⌘K opens
+  // with, shown once; dropped when the palette closes or switches scope.
+  const [paletteOpenWith, setPaletteOpenWith] = useState<PaletteOpenQuery | null>(null);
+  useEffect(() => {
+    if (!commandPaletteOpen) setPaletteOpenWith(null);
+  }, [commandPaletteOpen]);
   // ⌘K's Go to Session…: the open palette continues as the session switcher.
-  const handleGoToSession = useCallback(() => setSessionSearch(true), []);
+  const handleGoToSession = useCallback(() => {
+    setPaletteOpenWith(null);
+    setSessionSearch(true);
+  }, []);
   const isEmbedded = useIsEmbedded();
   useCommandPaletteHotkey(
     () => {
@@ -2503,7 +2513,15 @@ function AppShellImpl() {
     if (own.action === "openSettings") {
       shellNavigate("/settings");
     } else {
+      // Show All Commands opens on `>` where command mode is on; Quick Open on its query.
+      const query =
+        own.action === "quickOpen"
+          ? (own.query ?? "")
+          : configurationService.getValue(COMMAND_MODE_SETTING) === true
+            ? COMMANDS_PREFIX
+            : "";
       setSessionSearch(false);
+      setPaletteOpenWith(query === "" ? null : { query, id: own.sequence });
       setCommandPaletteOpen(true);
     }
   }, [mountRequest, workbenchScope.id, shellNavigate]);
@@ -4231,6 +4249,7 @@ function AppShellImpl() {
             allConversations={allConversations}
             serverConversationId={serverConversationId}
             updateOverlayHeight={updateOverlayHeight}
+            paletteOpenWith={paletteOpenWith}
           />
         </ForkDialogContextProvider>
       </TerminalFirstContextProvider>

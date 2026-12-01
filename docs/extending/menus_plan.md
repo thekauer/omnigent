@@ -364,6 +364,10 @@ drawn from the resolver only).
 - Rows from built-in commands keep today's palette registrations; the palette reads both stores.
   Per mount as today (`mountedSourceKey`).
 - Both palettes show a row's provenance (its extension's name) beside its label.
+- `>` command mode (`omnigent.quickOpen.commandMode`, off by default): a leading `>` lists only
+  these rows and the host's commands, with no session search. The prefixes are the host's; an
+  extension can open the palette (`workbench.action.quickOpen`, `showCommands`) but can't add a
+  prefix or read what is typed.
 
 ### Embed and per mount
 

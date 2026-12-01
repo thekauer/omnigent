@@ -65,6 +65,11 @@ export interface QuickPickProps<Value> {
    */
   sourcesFirst?: boolean;
   query: string;
+  /**
+   * What the rows are ranked and highlighted against, when it isn't the field's text, such as
+   * the query without a mode prefix (`>`). The field's text by default.
+   */
+  filterQuery?: string;
   onQueryChange: (query: string) => void;
   onAccept: (item: QuickPickItem<Value>, details: QuickPickAcceptDetails) => QuickPickAcceptResult;
   /**
@@ -297,7 +302,8 @@ export function QuickPick<Value>({
   segments = NO_SEGMENTS,
   sources = NO_SOURCES,
   sourcesFirst = false,
-  query,
+  query: fieldQuery,
+  filterQuery,
   onQueryChange,
   onAccept,
   onAlternate,
@@ -329,6 +335,8 @@ export function QuickPick<Value>({
   inputRef,
   className,
 }: QuickPickProps<Value>) {
+  // The rows rank against the filter query; the field shows and edits what was typed.
+  const query = filterQuery ?? fieldQuery;
   const baseId = useId();
   const listId = `${baseId}-list`;
   const errorId = `${baseId}-error`;
@@ -404,15 +412,15 @@ export function QuickPick<Value>({
     query: string;
     scope: string | undefined;
     id: string | null;
-  }>({ query, scope: selectionScope, id: null });
-  const choiceCurrent = activeChoice.query === query && activeChoice.scope === selectionScope;
-  if (!choiceCurrent) setActiveChoice({ query, scope: selectionScope, id: null });
+  }>({ query: fieldQuery, scope: selectionScope, id: null });
+  const choiceCurrent = activeChoice.query === fieldQuery && activeChoice.scope === selectionScope;
+  if (!choiceCurrent) setActiveChoice({ query: fieldQuery, scope: selectionScope, id: null });
   const activeIndex = reconcileActiveIndex(
     rows,
     activeId ?? (choiceCurrent ? activeChoice.id : null),
   );
   const pick = (id: string) => {
-    setActiveChoice({ query, scope: selectionScope, id });
+    setActiveChoice({ query: fieldQuery, scope: selectionScope, id });
     onActiveIdChange?.(id);
   };
   const activeRow = activeIndex === -1 ? null : (rows[activeIndex] as QuickPickItemRow<Value>);
@@ -493,7 +501,8 @@ export function QuickPick<Value>({
   // Right Arrow at the end of the query opens the active row's page, so it still moves the caret.
   const handleExpand = (event: KeyboardEvent<HTMLInputElement>) => {
     const field = event.currentTarget;
-    const atEnd = field.selectionStart === query.length && field.selectionEnd === query.length;
+    const atEnd =
+      field.selectionStart === fieldQuery.length && field.selectionEnd === fieldQuery.length;
     if (!atEnd || event.shiftKey || event.altKey || event.metaKey || event.ctrlKey) return;
     if (!activeRow || activeRow.item.disabledReason) return;
     if (onExpand?.(activeRow.item)) {
@@ -518,7 +527,7 @@ export function QuickPick<Value>({
       handleEscape(event);
     } else if (event.key === "ArrowRight") {
       handleExpand(event);
-    } else if (event.key === "Backspace" && onBack && query === "") {
+    } else if (event.key === "Backspace" && onBack && fieldQuery === "") {
       event.preventDefault();
       goBack();
     }
@@ -826,12 +835,12 @@ export function QuickPick<Value>({
           autoCorrect="off"
           spellCheck={false}
           placeholder={placeholder}
-          value={query}
+          value={fieldQuery}
           onChange={(event) => onQueryChange(event.target.value)}
           onKeyDown={handleKeyDown}
           className="h-8 min-w-0 flex-1 bg-transparent text-ui outline-hidden placeholder:text-muted-foreground"
         />
-        {sidebar && query !== "" && (
+        {sidebar && fieldQuery !== "" && (
           <Button
             type="button"
             variant="ghost"
