@@ -29,6 +29,7 @@ import { isLoginRedirectPending, resolveIdentity, setSessionHostResolver } from 
 import { hideNativeChatTerminalBar } from "./lib/nativeChatTerminalBar";
 import { applyDesktopAppAttribute } from "./lib/desktopAppLayout";
 import { applyWindowLayoutAttribute } from "./workbench/layoutViewport";
+import { applyOverscrollLockAttribute } from "./workbench/overscrollLock";
 import { applyMacElectronShellAttribute } from "./lib/nativeBridge";
 import { applyMobileAppTargetAttribute } from "./lib/mobileAppTargets";
 import { initNativeInsets } from "./lib/nativeInsets";
@@ -241,8 +242,9 @@ function RootApp({ initialInfo }: { initialInfo: ServerInfo | "loading" }) {
 // The CapabilitiesProvider starts with "loading"; bootServerInfo.settled
 // updates it once /v1/info returns (see RootApp's useEffect above).
 // Marks the document as the standalone app's own (an embed's host page has no mark): the
-// phone layout's overscroll lock in index.css keys on it.
+// phone layout's overscroll lock in index.css keys on it, with the lock's own opt-in mark.
 document.documentElement.setAttribute("data-omnigent-standalone", "");
+applyOverscrollLockAttribute();
 const root = createRoot(document.getElementById("root")!);
 root.render(
   <StrictMode>

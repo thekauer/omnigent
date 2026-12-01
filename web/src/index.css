@@ -1903,12 +1903,13 @@ html[data-electron-mac] .breadcrumb-folder {
   body:has(.app-shell) {
     overflow: hidden;
   }
-  /* Touch phone layout: horizontal swipes belong to the drawers, so an edge swipe must not
-   * trigger the OS back navigation. Coarse pointers only: a narrow desktop window keeps the
-   * trackpad's back/forward. Standalone entry only; an embed's host keeps its own overscroll. */
+  /* Touch phone layout, when `omnigent.window.lockOverscrollNavigation` is on (off by default,
+   * as upstream): horizontal swipes belong to the drawers, so an edge swipe must not trigger the
+   * OS back navigation. Coarse pointers only: a narrow desktop window keeps the trackpad's
+   * back/forward. Standalone entry only; an embed's host keeps its own overscroll. */
   @media (max-width: 1180.98px) and (pointer: coarse) {
-    html[data-omnigent-standalone]:has(.app-shell),
-    html[data-omnigent-standalone]:has(.app-shell) body {
+    html[data-omnigent-standalone][data-omnigent-overscroll-lock]:has(.app-shell),
+    html[data-omnigent-standalone][data-omnigent-overscroll-lock]:has(.app-shell) body {
       overscroll-behavior-x: none;
     }
   }

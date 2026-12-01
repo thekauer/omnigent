@@ -171,6 +171,13 @@
           "scope": "window",
           "defaultOverridable": true,
           "description": "Offers the settings JSON in the UI: the Appearance row \"Options, style and colors\" (and its Settings search entry) and the ⌘K rows Preferences: Open Settings (JSON) and Preferences: Select Style Variant…. Off (the default), those entry points are not shown; the settings JSON and its settings still apply, and its commands still run."
+        },
+        "omnigent.window.lockOverscrollNavigation": {
+          "type": "boolean",
+          "default": false,
+          "scope": "window",
+          "defaultOverridable": true,
+          "description": "In the phone layout on a touch screen, keeps a horizontal edge swipe from triggering the browser's back or forward navigation, so the swipe belongs to the side bar drawers. Standalone app only; an embed's host page keeps its own."
         }
       }
     },

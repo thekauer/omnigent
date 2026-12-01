@@ -441,7 +441,7 @@ describe("index.css overscroll in the standalone phone layout", () => {
 
   it("applies only to coarse pointers in the phone layout, to the document the standalone entry marks", () => {
     expect(cssSource).toMatch(
-      /@media \(max-width: 1180\.98px\) and \(pointer: coarse\) \{\s*html\[data-omnigent-standalone\]:has\(\.app-shell\),\s*html\[data-omnigent-standalone\]:has\(\.app-shell\) body \{\s*overscroll-behavior-x: none;/,
+      /@media \(max-width: 1180\.98px\) and \(pointer: coarse\) \{\s*html\[data-omnigent-standalone\]\[data-omnigent-overscroll-lock\]:has\(\.app-shell\),\s*html\[data-omnigent-standalone\]\[data-omnigent-overscroll-lock\]:has\(\.app-shell\) body \{\s*overscroll-behavior-x: none;/,
     );
     // The same width as the phone layout's query.
     expect(MOBILE_QUERY).toBe("(max-width: 1180.98px)");
@@ -453,6 +453,7 @@ describe("index.css overscroll in the standalone phone layout", () => {
       .split(",")
       .map((part) => part.trim());
     document.documentElement.setAttribute("data-omnigent-standalone", "");
+    document.documentElement.setAttribute("data-omnigent-overscroll-lock", "");
     const shell = document.createElement("div");
     shell.className = "app-shell";
     const embed = document.createElement("div");
@@ -464,11 +465,16 @@ describe("index.css overscroll in the standalone phone layout", () => {
         document.body.matches(selectors[1]!),
       ];
       expect(matched()).toEqual([true, true]);
+      // Without the opt-in (omnigent.window.lockOverscrollNavigation), as upstream: no lock.
+      document.documentElement.removeAttribute("data-omnigent-overscroll-lock");
+      expect(matched()).toEqual([false, false]);
+      document.documentElement.setAttribute("data-omnigent-overscroll-lock", "");
       // A host page that embeds the app has no mark.
       document.documentElement.removeAttribute("data-omnigent-standalone");
       expect(matched()).toEqual([false, false]);
     } finally {
       document.documentElement.removeAttribute("data-omnigent-standalone");
+      document.documentElement.removeAttribute("data-omnigent-overscroll-lock");
       shell.remove();
       embed.remove();
     }
@@ -476,8 +482,10 @@ describe("index.css overscroll in the standalone phone layout", () => {
 });
 
 describe("index.css embed mobile containment", () => {
-  it("contains an embed's mobile layout to its own box", () => {
-    expect(cssSource).toMatch(/\.omnigent-app\[data-layout-width="mobile"\] \{\s*contain: layout;/);
+  it("contains a root-laid-out embed's mobile layout to its own box", () => {
+    expect(cssSource).toMatch(
+      /\.omnigent-app\[data-layout-breakpoints="root"\]\[data-layout-width="mobile"\] \{\s*contain: layout;/,
+    );
   });
 });
 
@@ -1051,7 +1059,9 @@ describe("index.css layout variants", () => {
     // An embed's root carries the layout its own box picks, which wins inside it (decision 14).
     const desktopRoot = '[data-layout-width="desktop"], [data-layout-width="desktop"] *';
     const mobileRoot = '[data-layout-width="mobile"], [data-layout-width="mobile"] *';
-    const desktopApp = `[data-desktop-app], [data-desktop-app] *, ${desktopRoot}`;
+    // A document nothing marked falls back to the desktop layout.
+    const unmarked = ":not([data-layout-width], [data-layout-width] *)";
+    const desktopApp = `[data-desktop-app], [data-desktop-app] *, ${desktopRoot}, ${unmarked}`;
     // One rule per variant: a media-query branch doubled the built CSS.
     const mobileOnly = (declaration: string) => `&:where(${mobileRoot}) { ${declaration} }`;
 
