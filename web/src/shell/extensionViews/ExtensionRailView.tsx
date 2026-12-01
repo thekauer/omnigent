@@ -756,12 +756,15 @@ function ViewTitle({
   closeLabel,
   conversationId,
   collapse,
+  bordered = false,
 }: {
   view: RailView;
   onClose?: () => void;
   closeLabel: string;
   conversationId: string | undefined;
   collapse?: ViewCollapse;
+  /** Draws its bottom border inside its height, as the classic Agents header did. */
+  bordered?: boolean;
 }) {
   const TagIcon = railViewIcon(view.tag?.icon);
   const navigation = view.actions.filter((action) => action.group === "navigation");
@@ -770,7 +773,10 @@ function ViewTitle({
   const title = (
     <div
       data-slot="view-title"
-      className="flex h-(--ui-view-title-height) shrink-0 items-center gap-(--ui-view-title-gap) px-(--ui-view-title-padding-x)"
+      className={cn(
+        "flex h-(--ui-view-title-height) shrink-0 items-center gap-(--ui-view-title-gap) px-(--ui-view-title-padding-x)",
+        bordered && "border-b",
+      )}
     >
       {collapse ? (
         <button
@@ -1340,6 +1346,8 @@ export function ExtensionRailView({
     inputRef.current.focus();
     onFocusedRef.current?.();
   }, [focusToken, viewPresent]);
+  // The Agents tab's classic header held its border in its 44px, the others' sat below it.
+  const titleBordered = view?.builtInTab === "subagents" && !collapse;
   if (!view) {
     return settled ? null : (
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 text-muted-foreground">
@@ -1403,8 +1411,9 @@ export function ExtensionRailView({
             closeLabel={closeLabel}
             conversationId={conversationId}
             collapse={collapse}
+            bordered={titleBordered}
           />
-          {!collapse?.collapsed && (
+          {!collapse?.collapsed && !titleBordered && (
             <div className="workspace-panel-header-divider shrink-0 border-t border-border" />
           )}
         </>
