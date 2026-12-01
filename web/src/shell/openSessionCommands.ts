@@ -216,3 +216,13 @@ export function useOpenSessionPaletteCommands({
   );
   usePaletteCommands(`open-session:${conversationId}`, "Session", paletteCommands);
 }
+
+/** Whether ⌘K would run `id` for these facts now: listed and available. */
+export function openSessionCommandOffered(
+  facts: OpenSessionFacts,
+  id: OpenSessionCommandId,
+): boolean {
+  return openSessionCommands(facts).some(
+    (command) => command.id === id && isCommandAvailable(command.availability),
+  );
+}

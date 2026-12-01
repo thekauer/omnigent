@@ -32,8 +32,29 @@ import {
   MENU_CUSTOMIZATIONS_SETTING,
   readMenuCustomizations,
 } from "@/menus/menuCustomizations";
-import { MenuIds } from "@/menus/menuItems";
+import { MenuIds, PROJECT_MOVE_SUBMENU } from "@/menus/menuItems";
+import { sessionForkRefusal } from "@/workbench/sessionCommands";
+import { useSectionCommandActions } from "@/workbench/sectionCommands";
+import { resolveSessionNewMenu } from "@/shell/sessionNewMenu";
+import {
+  ProjectSectionMenuRows,
+  resolveProjectSectionMenu,
+  SECTION_ITEM_IDS,
+} from "@/shell/projectSectionMenuList";
+import {
+  ProjectMenuRows,
+  resolveProjectMenu,
+  useProjectCommandActions,
+} from "@/shell/projectMenuList";
 import { menuEntryCommand } from "@/menus/menuRunner";
+import type { ResolvedMenuItem } from "@/menus/menuRegistry";
+import {
+  resolveSessionMenu,
+  SessionMenuRows,
+  type SessionMenuFacts,
+  sessionMenuKeys,
+  useSessionCommandActions,
+} from "@/shell/sessionMenuList";
 import { useConfigurationValue } from "@/configuration/useConfiguration";
 import { useSideBarLocation } from "@/workbench/sideBars";
 import {
@@ -241,6 +262,7 @@ import {
   PINNED_CONVERSATIONS_KEY,
   useTogglePinnedConversation,
   useReorderPinnedConversations,
+  setConversationMuted,
   useSetConversationMuted,
   setConversationPinned,
   useRenameConversation,
@@ -2362,6 +2384,14 @@ function ProjectFolder({
     disabled: ordering.disabled,
   });
   const orderedMenuActions = { ...menuActions, ordering };
+  // The project's `omnigent.project.*` commands run this row's actions (menus plan MN5).
+  const navigate = useNavigate();
+  useProjectCommandActions(placeholder ? null : projectId, {
+    newSession: () => navigate(`/?project=${encodeURIComponent(name)}`),
+    rename: menuActions.openRename,
+    openSettings: menuActions.openSettings,
+    delete: menuActions.openDelete,
+  });
 
   let footer: ReactNode = null;
   if (loadingFirstPage) {
@@ -2484,6 +2514,7 @@ function ProjectFolder({
         headerAction={
           placeholder ? undefined : (
             <ProjectFolderActions
+              projectId={projectId}
               projectName={name}
               onNavigate={onRowClick}
               actions={orderedMenuActions}
@@ -2498,6 +2529,7 @@ function ProjectFolder({
             >
               <ProjectFolderMenuItems
                 components={contextBundle}
+                projectId={projectId}
                 projectName={name}
                 onNavigate={onRowClick}
                 actions={orderedMenuActions}
@@ -3883,6 +3915,9 @@ function ConversationList({
       <TooltipContent side="bottom">Select sessions</TooltipContent>
     </Tooltip>
   );
+  // The "+" draws the plain link while no `session/new` entries resolve. A contributed entry would
+  // need a split button, which is held back for the user (menus plan MN5), so only the marker shows.
+  const sessionNewContributed = resolveSessionNewMenu().items.length > 0;
   // A unified selection puts "Select sessions" on the Projects header instead.
   const sessionsHeaderActions = !selectionMode ? (
     <div className="flex items-center gap-0.5">
@@ -3894,6 +3929,7 @@ function ConversationList({
             size="icon-xs"
             aria-label="New session"
             data-testid="sessions-new-session"
+            data-contributed-entries={sessionNewContributed ? "held-back" : undefined}
             className="text-muted-foreground mobile-touch-target"
           >
             <Link
@@ -5042,16 +5078,88 @@ function ProjectHeaderActions({
   const anyExpanded = projectNames.some((name) => expandedProjects.includes(name));
   // Hide the menu when there are no projects or sessions to organize.
   const showMenu = showExpandControls || hasProjectSessions || projectNames.length > 0;
+  const facts = {
+    menu: showMenu,
+    canSort: !orderDisabled,
+    canExpandAll: showExpandControls && !allExpanded,
+    canCollapseAll: showExpandControls && anyExpanded,
+    canSelect: hasProjectSessions,
+  };
+  const { inline, overflow } = resolveProjectSectionMenu(facts);
+  const newProjectOpenRef = useRef<(() => void) | null>(null);
+  const showNewProject = inline.some((item) => item.id === SECTION_ITEM_IDS.newProject);
+  // The header's latest actions, as the section commands run them: only what the menu offers.
+  useSectionCommandActions({
+    sortBy: orderDisabled ? undefined : (order) => onOrderChange(order === "manual"),
+    expandAll: facts.canExpandAll ? () => onExpandAll(projectNames) : undefined,
+    collapseAll: facts.canCollapseAll ? onCollapseAll : undefined,
+    selectSessions: hasProjectSessions ? onEnterSelectionMode : undefined,
+    newProject: showNewProject ? () => newProjectOpenRef.current?.() : undefined,
+  });
+
+  const renderBuiltIn = (item: ResolvedMenuItem): ReactNode => {
+    switch (item.id) {
+      case SECTION_ITEM_IDS.sortBy:
+        return (
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger disabled={!item.enabled}>
+              Sort projects by
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent className="min-w-40">
+              <DropdownMenuRadioGroup
+                value={manualOrder ? "manual" : "alphabetical"}
+                onValueChange={(value) => onOrderChange(value === "manual")}
+              >
+                <DropdownMenuRadioItem value="alphabetical">Alphabetically</DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="manual">Manual order</DropdownMenuRadioItem>
+              </DropdownMenuRadioGroup>
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
+        );
+      case SECTION_ITEM_IDS.expandAll:
+        return (
+          <DropdownMenuItem
+            data-testid="expand-all-projects"
+            onSelect={() => onExpandAll(projectNames)}
+          >
+            <Maximize2Icon className="size-3.5" />
+            Expand all
+          </DropdownMenuItem>
+        );
+      case SECTION_ITEM_IDS.collapseAll:
+        return (
+          <DropdownMenuItem data-testid="collapse-all-projects" onSelect={onCollapseAll}>
+            <Minimize2Icon className="size-3.5" />
+            Collapse all
+          </DropdownMenuItem>
+        );
+      case SECTION_ITEM_IDS.selectSessions:
+        return (
+          <DropdownMenuItem
+            data-testid="projects-select-sessions"
+            onSelect={() => onEnterSelectionMode()}
+          >
+            <ListChecksIcon className="size-3.5" />
+            Select sessions
+          </DropdownMenuItem>
+        );
+      default:
+        return null;
+    }
+  };
 
   return (
     <div className="flex items-center gap-0.5">
-      <NewProjectButton
-        onCreated={onProjectCreated}
-        hostId={hostId}
-        hosts={hosts}
-        hostsLoading={hostsLoading}
-      />
-      {showMenu && (
+      {showNewProject && (
+        <NewProjectButton
+          onCreated={onProjectCreated}
+          hostId={hostId}
+          hosts={hosts}
+          hostsLoading={hostsLoading}
+          openRef={newProjectOpenRef}
+        />
+      )}
+      {overflow.length > 0 && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
@@ -5067,46 +5175,7 @@ function ProjectHeaderActions({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="min-w-40">
-            <DropdownMenuSub>
-              <DropdownMenuSubTrigger disabled={orderDisabled}>
-                Sort projects by
-              </DropdownMenuSubTrigger>
-              <DropdownMenuSubContent className="min-w-40">
-                <DropdownMenuRadioGroup
-                  value={manualOrder ? "manual" : "alphabetical"}
-                  onValueChange={(value) => onOrderChange(value === "manual")}
-                >
-                  <DropdownMenuRadioItem value="alphabetical">Alphabetically</DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem value="manual">Manual order</DropdownMenuRadioItem>
-                </DropdownMenuRadioGroup>
-              </DropdownMenuSubContent>
-            </DropdownMenuSub>
-            {/* Gated independently: each hides only when it would be a no-op, so
-                a mixed set offers both. */}
-            {showExpandControls && !allExpanded && (
-              <DropdownMenuItem
-                data-testid="expand-all-projects"
-                onSelect={() => onExpandAll(projectNames)}
-              >
-                <Maximize2Icon className="size-3.5" />
-                Expand all
-              </DropdownMenuItem>
-            )}
-            {showExpandControls && anyExpanded && (
-              <DropdownMenuItem data-testid="collapse-all-projects" onSelect={onCollapseAll}>
-                <Minimize2Icon className="size-3.5" />
-                Collapse all
-              </DropdownMenuItem>
-            )}
-            {hasProjectSessions && (
-              <DropdownMenuItem
-                data-testid="projects-select-sessions"
-                onSelect={() => onEnterSelectionMode()}
-              >
-                <ListChecksIcon className="size-3.5" />
-                Select sessions
-              </DropdownMenuItem>
-            )}
+            <ProjectSectionMenuRows items={overflow} facts={facts} renderBuiltIn={renderBuiltIn} />
           </DropdownMenuContent>
         </DropdownMenu>
       )}
@@ -5718,53 +5787,81 @@ export function ConversationMenuItems({
       </>
     );
 
-  return (
-    <>
-      {!kanbanCard && isOwner && !isArchived && info !== "loading" && info.sibling_sessions && (
-        <>
+  const sessionFacts: SessionMenuFacts = {
+    place: kanbanCard ? "kanban" : "sidebar",
+    archived: isArchived,
+    pinned: !!isPinned,
+    owner: isOwner,
+    running: canStop,
+    canAddAgent:
+      !kanbanCard && isOwner && !isArchived && info !== "loading" && !!info.sibling_sessions,
+    canOpenInGrid: !kanbanCard && !isArchived && gridOptions.length > 0,
+    canPin: !!onTogglePinned && !kanbanCard && !isArchived && !isIndentedSibling(conversation),
+    pinBlocked: pinSaving || (!isPinned && atPinCap),
+    canShare: !kanbanCard && !isSingleUser,
+    shareBlocked: !(isOwner && !sharingOff),
+    canFork: true,
+    forkBlocked: !!forkDisabledReason,
+    canExport: false,
+    canShowAgentInfo: false,
+    canMute: info !== "loading" && info.session_mute === true,
+    canFlagUnread: canFlagUnread(conversation),
+    canMarkUnread,
+    canMarkRead: !canMarkUnread,
+    canCreateAutomation: !kanbanCard && canCreateAutomation,
+    canReorder: reorder !== undefined,
+    hasPrevious: reorder?.previousId !== undefined,
+    hasNext: reorder?.nextId !== undefined,
+    canMoveToProject: isOwner && (!isIndentedSibling(conversation) || canMoveNest),
+    canDelete: isOwner || isSingleUser,
+    viewItems: false,
+    workspaceItems: false,
+  };
+  const sessionItems = resolveSessionMenu(sessionFacts);
+  const renderBuiltIn = (item: ResolvedMenuItem): ReactNode => {
+    switch (item.id) {
+      case "omnigent.session.addNestedAgent":
+        return (
           <C.Item asChild data-testid="add-sibling-session">
             <Link to={`/?sibling=${encodeURIComponent(conversation.id)}`} onClick={onNavigate}>
               <PlusIcon className="size-3.5" />
               Add nested agent
             </Link>
           </C.Item>
-          <C.Separator />
-        </>
-      )}
-      {!kanbanCard && !isArchived && gridOptions.length > 0 && (
-        <C.Sub>
-          <C.SubTrigger className="mobile-touch-target">Open in grid</C.SubTrigger>
-          <C.SubContent>
-            {gridOptions.map(({ targetId, edge, label }) => (
-              <C.Item
-                className="mobile-touch-target"
-                key={`${targetId}:${edge}`}
-                onSelect={() => grids?.split(targetId, conversation.id, edge)}
-              >
-                {label}
-              </C.Item>
-            ))}
-          </C.SubContent>
-        </C.Sub>
-      )}
-      {/* Desktop pins from the hover button unless Settings hides it; archived
-          rows omit Pin (archive outranks pin). */}
-      {onTogglePinned && !kanbanCard && !isArchived && !isIndentedSibling(conversation) && (
-        <C.Item
-          data-testid="pin-conversation"
-          disabled={pinSaving || (!isPinned && atPinCap)}
-          className={cn("mobile-touch-target", showQuickActions && "md:hidden")}
-          onSelect={() => onTogglePinned(conversation.id)}
-        >
-          {isPinned ? <PinOffIcon className="size-3.5" /> : <PinIcon className="size-3.5" />}
-          {isPinned ? "Unpin" : "Pin"}
-        </C.Item>
-      )}
-      {/* Single-user mode has no other users to share with — omit the item
-          entirely rather than showing it disabled. */}
-      {!kanbanCard &&
-        !isSingleUser &&
-        (isOwner && !sharingOff ? (
+        );
+      case "builtInSubmenu:openInGrid":
+        return (
+          <C.Sub>
+            <C.SubTrigger className="mobile-touch-target">Open in grid</C.SubTrigger>
+            <C.SubContent>
+              {gridOptions.map(({ targetId, edge, label }) => (
+                <C.Item
+                  className="mobile-touch-target"
+                  key={`${targetId}:${edge}`}
+                  onSelect={() => grids?.split(targetId, conversation.id, edge)}
+                >
+                  {label}
+                </C.Item>
+              ))}
+            </C.SubContent>
+          </C.Sub>
+        );
+      // Desktop pins from the hover button unless Settings hides it; archived rows omit Pin.
+      case "omnigent.session.pin":
+        return (
+          <C.Item
+            data-testid="pin-conversation"
+            disabled={pinSaving || (!isPinned && atPinCap)}
+            className={cn("mobile-touch-target", showQuickActions && "md:hidden")}
+            onSelect={() => onTogglePinned?.(conversation.id)}
+          >
+            {isPinned ? <PinOffIcon className="size-3.5" /> : <PinIcon className="size-3.5" />}
+            {isPinned ? "Unpin" : "Pin"}
+          </C.Item>
+        );
+      // Single-user mode has no other users to share with, so Share is omitted (not disabled).
+      case "omnigent.session.share":
+        return isOwner && !sharingOff ? (
           <C.Item
             className="mobile-touch-target"
             data-testid="share-conversation"
@@ -5783,128 +5880,130 @@ export function ConversationMenuItems({
                 </C.Item>
               </div>
             </TooltipTrigger>
-            {/* Sharing-off is server-wide, so it outranks the per-user owner
-                reason when both apply. */}
+            {/* Sharing-off is server-wide, so it outranks the per-user owner reason when both apply. */}
             <TooltipContent side="left">
               {sharingOff ? SHARING_OFF_REASON : "Only the session owner can share this session"}
             </TooltipContent>
           </Tooltip>
-        ))}
-      <SessionActionMenuItem
-        className="mobile-touch-target"
-        Item={C.Item}
-        data-testid="fork-conversation"
-        disabledReason={forkDisabledReason}
-        onSelect={() => setForkOpen(true)}
-      >
-        <GitForkIcon className="size-3.5" />
-        Fork
-        {sessionShortcuts.has("fork-session") && (
-          <CompactShortcutKeys keys={FORK_SESSION_KEYS} className="ml-auto pl-4" />
-        )}
-      </SessionActionMenuItem>
-      {isOwner ? (
-        <C.Item
-          className="mobile-touch-target"
-          data-testid="rename-conversation"
-          onSelect={() => {
-            trackClick("sidebar.conversation.rename", "button");
-            setIsEditing(true);
-          }}
-        >
-          <PencilIcon className="size-3.5" />
-          Rename
-        </C.Item>
-      ) : (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <div>
-              <C.Item className="mobile-touch-target" data-testid="rename-conversation" disabled>
-                <PencilIcon className="size-3.5" />
-                Rename
-              </C.Item>
-            </div>
-          </TooltipTrigger>
-          <TooltipContent side="left">
-            Only the session owner can rename this session
-          </TooltipContent>
-        </Tooltip>
-      )}
-      {/* Older servers would share the mute label with every collaborator. */}
-      {info !== "loading" && info.session_mute === true && (
-        <C.Item
-          className="mobile-touch-target"
-          data-testid="mute-conversation"
-          onSelect={() => setMuted.mutate({ id: conversation.id, muted: !isMuted })}
-        >
-          {isMuted ? <BellIcon className="size-3.5" /> : <BellOffIcon className="size-3.5" />}
-          {isMuted ? "Unmute" : "Mute"}
-        </C.Item>
-      )}
-      {/* Muted sessions can clear unread state, but cannot be flagged unread here. */}
-      {canFlagUnread(conversation) && canMarkUnread && (
-        <C.Item
-          className="mobile-touch-target"
-          data-testid="mark-unread-conversation"
-          onSelect={() => {
-            onMarkUnread();
-            setMenuOpen(false);
-          }}
-        >
-          <MailIcon className="size-3.5" />
-          Mark as unread
-        </C.Item>
-      )}
-      {!canMarkUnread && (
-        <C.Item
-          className="mobile-touch-target"
-          data-testid="mark-read-conversation"
-          onSelect={() => {
-            onMarkRead();
-            setMenuOpen(false);
-          }}
-        >
-          <MailOpenIcon className="size-3.5" />
-          Mark as read
-        </C.Item>
-      )}
-      {!kanbanCard && canCreateAutomation && (
-        <C.Item
-          className="mobile-touch-target"
-          data-testid="create-automation-from-session"
-          onSelect={() => setAutomationOpen(true)}
-        >
-          <ClockPlusIcon className="size-3.5" />
-          Create automation
-        </C.Item>
-      )}
-      {/* The keyboard path for drag-to-reorder within the session's list. */}
-      {reorder &&
-        (["up", "down"] as const).map((direction) => {
-          const targetId = direction === "up" ? reorder.previousId : reorder.nextId;
-          return (
-            <C.Item
-              key={direction}
-              data-testid={`move-session-${direction}`}
-              disabled={targetId === undefined}
-              onSelect={() => {
-                if (targetId !== undefined) moveSession(conversation.id, targetId);
-                setMenuOpen(false);
-              }}
-            >
-              <ArrowUpDownIcon className="size-3.5" />
-              Move {direction}
-            </C.Item>
-          );
-        })}
-      {/* Projects are a My-sessions-only tool, so filing is owner-only — a
-          shared session shows no project affordance. */}
-      {isOwner &&
-        (!isIndentedSibling(conversation) || canMoveNest) &&
-        (isMobile ? (
-          // Mobile: no room for a side flyout, so this item swaps the menu
-          // body to the project picker in place (see the `view === "projects"`
-          // branch above). `preventDefault` keeps the menu open on select.
+        );
+      case "omnigent.session.fork":
+        return (
+          <SessionActionMenuItem
+            className="mobile-touch-target"
+            Item={C.Item}
+            data-testid="fork-conversation"
+            disabledReason={forkDisabledReason}
+            onSelect={() => setForkOpen(true)}
+          >
+            <GitForkIcon className="size-3.5" />
+            Fork
+            {sessionShortcuts.has("fork-session") && (
+              <CompactShortcutKeys keys={FORK_SESSION_KEYS} className="ml-auto pl-4" />
+            )}
+          </SessionActionMenuItem>
+        );
+      case "omnigent.session.rename":
+        return isOwner ? (
+          <C.Item
+            className="mobile-touch-target"
+            data-testid="rename-conversation"
+            onSelect={() => {
+              trackClick("sidebar.conversation.rename", "button");
+              setIsEditing(true);
+            }}
+          >
+            <PencilIcon className="size-3.5" />
+            Rename
+          </C.Item>
+        ) : (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <div>
+                <C.Item className="mobile-touch-target" data-testid="rename-conversation" disabled>
+                  <PencilIcon className="size-3.5" />
+                  Rename
+                </C.Item>
+              </div>
+            </TooltipTrigger>
+            <TooltipContent side="left">
+              Only the session owner can rename this session
+            </TooltipContent>
+          </Tooltip>
+        );
+      // Older servers would share the mute label with every collaborator.
+      case "omnigent.session.mute":
+        return (
+          <C.Item
+            className="mobile-touch-target"
+            data-testid="mute-conversation"
+            onSelect={() => setMuted.mutate({ id: conversation.id, muted: !isMuted })}
+          >
+            {isMuted ? <BellIcon className="size-3.5" /> : <BellOffIcon className="size-3.5" />}
+            {isMuted ? "Unmute" : "Mute"}
+          </C.Item>
+        );
+      case "omnigent.session.markUnread":
+        return (
+          <C.Item
+            className="mobile-touch-target"
+            data-testid="mark-unread-conversation"
+            onSelect={() => {
+              onMarkUnread();
+              setMenuOpen(false);
+            }}
+          >
+            <MailIcon className="size-3.5" />
+            Mark as unread
+          </C.Item>
+        );
+      case "omnigent.session.markRead":
+        return (
+          <C.Item
+            className="mobile-touch-target"
+            data-testid="mark-read-conversation"
+            onSelect={() => {
+              onMarkRead();
+              setMenuOpen(false);
+            }}
+          >
+            <MailOpenIcon className="size-3.5" />
+            Mark as read
+          </C.Item>
+        );
+      case "omnigent.session.createAutomation":
+        return (
+          <C.Item
+            className="mobile-touch-target"
+            data-testid="create-automation-from-session"
+            onSelect={() => setAutomationOpen(true)}
+          >
+            <ClockPlusIcon className="size-3.5" />
+            Create automation
+          </C.Item>
+        );
+      // The keyboard path for drag-to-reorder within the session's list.
+      case "omnigent.session.moveUp":
+      case "omnigent.session.moveDown": {
+        const direction = item.id === "omnigent.session.moveUp" ? "up" : "down";
+        const targetId = direction === "up" ? reorder?.previousId : reorder?.nextId;
+        return (
+          <C.Item
+            data-testid={`move-session-${direction}`}
+            disabled={targetId === undefined}
+            onSelect={() => {
+              if (targetId !== undefined) moveSession(conversation.id, targetId);
+              setMenuOpen(false);
+            }}
+          >
+            <ArrowUpDownIcon className="size-3.5" />
+            Move {direction}
+          </C.Item>
+        );
+      }
+      // Projects are a My-sessions-only tool: a shared session shows no project affordance.
+      case "builtInSubmenu:moveToProject":
+        return isMobile ? (
+          // Mobile has no room for a side flyout: this item swaps the menu body to the picker.
           <C.Item
             data-testid="move-to-project"
             className="mobile-touch-target whitespace-nowrap"
@@ -5914,8 +6013,7 @@ export function ConversationMenuItems({
             }}
           >
             <FolderInputIcon className="size-3.5" />
-            {/* "Add to project" until the session is filed, then "Move
-                session" to switch or remove it. */}
+            {/* "Add to project" until the session is filed, then "Move session" to switch or remove it. */}
             {canMoveNest || currentProject ? "Move session" : "Add to project"}
           </C.Item>
         ) : (
@@ -5928,21 +6026,14 @@ export function ConversationMenuItems({
               {canMoveNest || currentProject ? "Move session" : "Add to project"}
             </C.SubTrigger>
             <C.SubContent className="min-w-56">
-              {/* A native submenu flyout — no separate popover layer, so no
-                  open/dismiss race with the parent menu. */}
+              {/* A native submenu flyout: no separate popover layer, so no open/dismiss race. */}
               {canMoveNest ? choices : picker("projects")}
             </C.SubContent>
           </C.Sub>
-        ))}
-      {/* Stop / Archive / Delete are grouped at the bottom, below a
-          divider: lifecycle-ending actions separated from the everyday
-          ones above. */}
-      <C.Separator />
-      {/* Stop session — only on stoppable sessions whose runner isn't
-        already known-offline (canStop). Owner-gated like Delete:
-        non-owners see it disabled with an explanatory tooltip. */}
-      {canStop &&
-        (isOwner ? (
+        );
+      // Stop / Archive / Delete are grouped at the bottom, below a divider.
+      case "omnigent.session.stop":
+        return isOwner ? (
           <C.Item
             className="mobile-touch-target"
             data-testid="stop-conversation"
@@ -5966,71 +6057,80 @@ export function ConversationMenuItems({
               Only the session owner can stop this session
             </TooltipContent>
           </Tooltip>
-        ))}
-      {isOwner ? (
-        <C.Item
-          className="mobile-touch-target"
-          data-testid="archive-conversation"
-          onSelect={runArchive}
-        >
-          {isArchived ? (
-            <ArchiveRestoreIcon className="size-3.5" />
-          ) : (
-            <ArchiveIcon className="size-3.5" />
-          )}
-          {isArchived ? "Unarchive" : "Archive"}
-          {sessionShortcuts.has("archive-session") && (
-            <CompactShortcutKeys keys={ARCHIVE_SESSION_KEYS} className="ml-auto pl-4" />
-          )}
-        </C.Item>
-      ) : (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <div>
-              <C.Item className="mobile-touch-target" data-testid="archive-conversation" disabled>
-                {isArchived ? (
-                  <ArchiveRestoreIcon className="size-3.5" />
-                ) : (
-                  <ArchiveIcon className="size-3.5" />
-                )}
-                {isArchived ? "Unarchive" : "Archive"}
-              </C.Item>
-            </div>
-          </TooltipTrigger>
-          <TooltipContent side="left">
-            Only the session owner can {isArchived ? "unarchive" : "archive"} this session
-          </TooltipContent>
-        </Tooltip>
-      )}
-      {/* One destructive slot, resolved by ownership — NOT two items. The owner
-          deletes the session; a shared-with viewer leaves it (gives up their own
-          grant). Non-owners used to get Delete rendered disabled here, an
-          always-dead row; Leave is the action that row should have offered all
-          along, so it reuses the slot, the trash icon, and the destructive
-          styling rather than adding a button beneath it. Single-user mode has no
-          sharing, so it keeps the plain owner Delete. */}
-      {isOwner || isSingleUser ? (
-        <C.Item
-          className="mobile-touch-target"
-          data-testid="delete-conversation"
-          variant="destructive"
-          onSelect={() => setDeleteOpen(true)}
-        >
-          <Trash2Icon className="size-3.5" />
-          Delete
-        </C.Item>
-      ) : (
-        <C.Item
-          className="mobile-touch-target"
-          data-testid="leave-conversation"
-          variant="destructive"
-          onSelect={() => setLeaveOpen(true)}
-        >
-          <Trash2Icon className="size-3.5" />
-          Leave session
-        </C.Item>
-      )}
-    </>
+        );
+      case "omnigent.session.archive":
+        return isOwner ? (
+          <C.Item
+            className="mobile-touch-target"
+            data-testid="archive-conversation"
+            onSelect={runArchive}
+          >
+            {isArchived ? (
+              <ArchiveRestoreIcon className="size-3.5" />
+            ) : (
+              <ArchiveIcon className="size-3.5" />
+            )}
+            {isArchived ? "Unarchive" : "Archive"}
+            {sessionShortcuts.has("archive-session") && (
+              <CompactShortcutKeys keys={ARCHIVE_SESSION_KEYS} className="ml-auto pl-4" />
+            )}
+          </C.Item>
+        ) : (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <div>
+                <C.Item className="mobile-touch-target" data-testid="archive-conversation" disabled>
+                  {isArchived ? (
+                    <ArchiveRestoreIcon className="size-3.5" />
+                  ) : (
+                    <ArchiveIcon className="size-3.5" />
+                  )}
+                  {isArchived ? "Unarchive" : "Archive"}
+                </C.Item>
+              </div>
+            </TooltipTrigger>
+            <TooltipContent side="left">
+              Only the session owner can {isArchived ? "unarchive" : "archive"} this session
+            </TooltipContent>
+          </Tooltip>
+        );
+      // One destructive slot, by ownership: the owner deletes, a shared-with viewer leaves.
+      case "omnigent.session.delete":
+        return (
+          <C.Item
+            className="mobile-touch-target"
+            data-testid="delete-conversation"
+            variant="destructive"
+            onSelect={() => setDeleteOpen(true)}
+          >
+            <Trash2Icon className="size-3.5" />
+            Delete
+          </C.Item>
+        );
+      case "omnigent.session.leave":
+        return (
+          <C.Item
+            className="mobile-touch-target"
+            data-testid="leave-conversation"
+            variant="destructive"
+            onSelect={() => setLeaveOpen(true)}
+          >
+            <Trash2Icon className="size-3.5" />
+            Leave session
+          </C.Item>
+        );
+      default:
+        return null;
+    }
+  };
+  return (
+    <SessionMenuRows
+      items={sessionItems}
+      sessionId={conversation.id}
+      family={C === contextBundle ? "context" : "dropdown"}
+      overrides={sessionMenuKeys(sessionFacts)}
+      renderBuiltIn={renderBuiltIn}
+    />
   );
 }
 
@@ -6757,6 +6857,54 @@ function ConversationRowImpl({
   });
   // Like pins, a row dragged down lands below this one; one dragged up, above it.
   let reorderInsertion: "before" | "after" | undefined;
+  // The session's `omnigent.session.*` commands run the row's own actions (menus plan MN5). The
+  // mute write runs lazily, without a mutation observer per row.
+  const moveSession = useContext(SessionReorderContext);
+  const reorderable = canReorder && !isProvisionalRow;
+  useSessionCommandActions(conversation.id, {
+    addNestedAgent:
+      isOwner && !isArchived && serverInfo !== "loading" && !!serverInfo.sibling_sessions
+        ? () => navigate(`/?sibling=${encodeURIComponent(conversation.id)}`)
+        : undefined,
+    moveUp:
+      reorderable && previousId !== undefined
+        ? () => moveSession(conversation.id, previousId)
+        : undefined,
+    moveDown:
+      reorderable && nextId !== undefined ? () => moveSession(conversation.id, nextId) : undefined,
+    pin:
+      !isArchived && !isIndentedSibling(conversation)
+        ? () => onTogglePinned?.(conversation.id)
+        : undefined,
+    mute:
+      serverInfo !== "loading" && serverInfo.session_mute === true
+        ? () =>
+            void setConversationMuted(queryClient, { id: conversation.id, muted: !isMuted }).catch(
+              () => undefined,
+            )
+        : undefined,
+    markUnread:
+      canFlagUnread(conversation) && canMarkUnread
+        ? () => markConversationUnread(conversation.id, conversation.updated_at)
+        : undefined,
+    markRead: canMarkUnread
+      ? undefined
+      : () => markConversationRead(conversation.id, conversation.updated_at),
+    rename: isOwner ? () => setIsEditing(true) : undefined,
+    share: isOwner && !isSingleUser && !sharingOff ? () => setShareOpen(true) : undefined,
+    // Refuses while the session's details are loading, as the menu's Fork item is disabled.
+    fork: () => {
+      const refusal = sessionForkRefusal(queryClient, conversation.id);
+      if (refusal) throw new Error(refusal);
+      setForkOpen(true);
+    },
+    createAutomation: canCreateAutomation ? () => setAutomationOpen(true) : undefined,
+    archive: isOwner ? runArchive : undefined,
+    stop: canStop && isOwner ? () => setStopOpen(true) : undefined,
+    delete: isOwner || isSingleUser ? () => setDeleteOpen(true) : undefined,
+    leave: !isOwner && !isSingleUser ? () => setLeaveOpen(true) : undefined,
+  });
+
   if (isReorderTarget && reorderIndex !== undefined) {
     const from = reorderDrag?.data.current?.reorderIndex as number;
     reorderInsertion = from < reorderIndex ? "after" : "before";
@@ -7583,10 +7731,12 @@ function PinnedProjectFlyoutContent({
 }
 
 function ProjectFolderActions({
+  projectId,
   projectName,
   onNavigate,
   actions,
 }: {
+  projectId: string | null;
   projectName: string;
   onNavigate: (e: MouseEvent<HTMLAnchorElement>) => void;
   actions: ProjectFolderMenuActions;
@@ -7616,22 +7766,30 @@ function ProjectFolderActions({
         </TooltipTrigger>
         <TooltipContent side="bottom">New session in project</TooltipContent>
       </Tooltip>
-      <ProjectFolderMenu projectName={projectName} onNavigate={onNavigate} actions={actions} />
+      <ProjectFolderMenu
+        projectId={projectId}
+        projectName={projectName}
+        onNavigate={onNavigate}
+        actions={actions}
+      />
     </div>
   );
 }
 
 // ── ProjectFolderMenu ─────────────────────────────────────────────────────────
 
-/** The menu body shared by the project-folder kebab and context menu. */
+/** The menu body shared by the project-folder kebab and context menu (`project/context`). */
 function ProjectFolderMenuItems({
   components: C,
+  projectId,
   projectName,
   onNavigate,
   actions,
   hideNewSessionOnDesktop = false,
 }: {
   components: MenuComponents;
+  /** The first-class project's id; null for a label-only folder. */
+  projectId: string | null;
   projectName: string;
   onNavigate: (e: MouseEvent<HTMLAnchorElement>) => void;
   actions: ProjectFolderMenuActions;
@@ -7643,64 +7801,88 @@ function ProjectFolderMenuItems({
     return onMenuClose;
   }, [onMenuOpen, onMenuClose]);
 
+  const items = resolveProjectMenu({ custom: projectId !== null });
+  const renderBuiltIn = (item: ResolvedMenuItem): ReactNode => {
+    switch (item.id) {
+      case "omnigent.project.newSession":
+        return (
+          <C.Item
+            asChild
+            data-testid="project-new-session-menu"
+            className={hideNewSessionOnDesktop ? "md:hidden" : undefined}
+          >
+            <Link
+              to={`/?project=${encodeURIComponent(projectName)}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                onNavigate(e);
+              }}
+            >
+              <MessageCirclePlusIcon className="size-3.5" />
+              New session
+            </Link>
+          </C.Item>
+        );
+      case "omnigent.project.rename":
+        return (
+          <C.Item data-testid="rename-project" onSelect={actions.openRename}>
+            <PencilIcon className="size-3.5" />
+            Rename project
+          </C.Item>
+        );
+      case "omnigent.project.openSettings":
+        return (
+          <C.Item data-testid="project-settings" onSelect={actions.openSettings}>
+            <Settings2Icon className="size-3.5" />
+            Project settings
+          </C.Item>
+        );
+      case `builtInSubmenu:${PROJECT_MOVE_SUBMENU}`:
+        if (!actions.ordering) return null;
+        return (
+          <C.Sub>
+            <C.SubTrigger data-testid="move-project">
+              <ArrowUpDownIcon className="size-3.5" />
+              Move
+            </C.SubTrigger>
+            <C.SubContent>
+              {(["up", "down", "top", "bottom"] as const).map((destination) => (
+                <C.Item
+                  key={destination}
+                  disabled={
+                    actions.ordering!.disabled ||
+                    (destination === "up" || destination === "top"
+                      ? actions.ordering!.first
+                      : actions.ordering!.last)
+                  }
+                  onSelect={() => actions.ordering!.move(destination)}
+                >
+                  {destination === "top" || destination === "bottom"
+                    ? `Move to ${destination}`
+                    : `Move ${destination}`}
+                </C.Item>
+              ))}
+            </C.SubContent>
+          </C.Sub>
+        );
+      case "omnigent.project.delete":
+        return (
+          <C.Item data-testid="delete-project" variant="destructive" onSelect={actions.openDelete}>
+            <Trash2Icon className="size-3.5" />
+            Delete project
+          </C.Item>
+        );
+      default:
+        return null;
+    }
+  };
   return (
-    <>
-      <C.Item
-        asChild
-        data-testid="project-new-session-menu"
-        className={hideNewSessionOnDesktop ? "md:hidden" : undefined}
-      >
-        <Link
-          to={`/?project=${encodeURIComponent(projectName)}`}
-          onClick={(e) => {
-            e.stopPropagation();
-            onNavigate(e);
-          }}
-        >
-          <MessageCirclePlusIcon className="size-3.5" />
-          New session
-        </Link>
-      </C.Item>
-      <C.Item data-testid="rename-project" onSelect={actions.openRename}>
-        <PencilIcon className="size-3.5" />
-        Rename project
-      </C.Item>
-      <C.Item data-testid="project-settings" onSelect={actions.openSettings}>
-        <Settings2Icon className="size-3.5" />
-        Project settings
-      </C.Item>
-      {actions.ordering && (
-        <C.Sub>
-          <C.SubTrigger data-testid="move-project">
-            <ArrowUpDownIcon className="size-3.5" />
-            Move
-          </C.SubTrigger>
-          <C.SubContent>
-            {(["up", "down", "top", "bottom"] as const).map((destination) => (
-              <C.Item
-                key={destination}
-                disabled={
-                  actions.ordering!.disabled ||
-                  (destination === "up" || destination === "top"
-                    ? actions.ordering!.first
-                    : actions.ordering!.last)
-                }
-                onSelect={() => actions.ordering!.move(destination)}
-              >
-                {destination === "top" || destination === "bottom"
-                  ? `Move to ${destination}`
-                  : `Move ${destination}`}
-              </C.Item>
-            ))}
-          </C.SubContent>
-        </C.Sub>
-      )}
-      <C.Separator />
-      <C.Item data-testid="delete-project" variant="destructive" onSelect={actions.openDelete}>
-        <Trash2Icon className="size-3.5" />
-        Delete project
-      </C.Item>
-    </>
+    <ProjectMenuRows
+      items={items}
+      projectId={projectId}
+      family={C === contextBundle ? "context" : "dropdown"}
+      renderBuiltIn={renderBuiltIn}
+    />
   );
 }
 
@@ -7726,7 +7908,7 @@ export function useProjectFolderMenu(
   icon?: string | null,
   onRenamed?: (oldName: string, newName: string) => void,
   onDeleted?: () => void,
-): { actions: ProjectFolderMenuActions; dialogs: ReactNode } {
+): { actions: ProjectFolderMenuActions; dialogs: ReactNode; dialogsOpen: boolean } {
   const [menuOpen, setMenuOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   // Set once the first Delete click finds members whose agents are working.
@@ -8065,14 +8247,16 @@ export function useProjectFolderMenu(
     </>
   );
 
-  return { actions, dialogs };
+  return { actions, dialogs, dialogsOpen: renameOpen || settingsOpen || deleteOpen };
 }
 
 function ProjectFolderMenu({
+  projectId,
   projectName,
   onNavigate,
   actions,
 }: {
+  projectId: string | null;
   projectName: string;
   onNavigate: (e: MouseEvent<HTMLAnchorElement>) => void;
   actions: ProjectFolderMenuActions;
@@ -8100,6 +8284,7 @@ function ProjectFolderMenu({
         <ProjectFolderMenuItems
           components={dropdownBundle}
           hideNewSessionOnDesktop
+          projectId={projectId}
           projectName={projectName}
           onNavigate={onNavigate}
           actions={actions}

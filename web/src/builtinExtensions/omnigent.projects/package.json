@@ -1,0 +1,134 @@
+{
+  "name": "projects",
+  "displayName": "Projects",
+  "description": "The project row's menu: the right-click and \"...\" of a project folder, with its built-in items and the project commands they run.",
+  "publisher": "omnigent",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "omnigent": "*"
+  },
+  "activationEvents": [
+    "*"
+  ],
+  "browser": "./extension.ts",
+  "contributes": {
+    "commands": [
+      {
+        "command": "omnigent.project.newSession",
+        "title": "New session",
+        "omnigent.requiresArgs": true
+      },
+      {
+        "command": "omnigent.project.rename",
+        "title": "Rename project",
+        "omnigent.requiresArgs": true
+      },
+      {
+        "command": "omnigent.project.openSettings",
+        "title": "Project settings",
+        "omnigent.requiresArgs": true
+      },
+      {
+        "command": "omnigent.project.delete",
+        "title": "Delete project",
+        "omnigent.requiresArgs": true
+      },
+      {
+        "command": "omnigent.project.sortBy",
+        "title": "Sort projects by",
+        "omnigent.requiresArgs": true,
+        "enablement": "omnigent.projects.canSort"
+      },
+      {
+        "command": "omnigent.project.expandAll",
+        "title": "Expand all"
+      },
+      {
+        "command": "omnigent.project.collapseAll",
+        "title": "Collapse all"
+      },
+      {
+        "command": "omnigent.project.selectSessions",
+        "title": "Select sessions"
+      },
+      {
+        "command": "omnigent.project.newProject",
+        "title": "New project"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "omnigent.project.sortBy",
+          "when": "false"
+        },
+        {
+          "command": "omnigent.project.expandAll",
+          "when": "false"
+        },
+        {
+          "command": "omnigent.project.collapseAll",
+          "when": "false"
+        },
+        {
+          "command": "omnigent.project.selectSessions",
+          "when": "false"
+        },
+        {
+          "command": "omnigent.project.newProject",
+          "when": "false"
+        }
+      ],
+      "conversations/section/title": [
+        {
+          "command": "omnigent.project.sortBy",
+          "when": "omnigent.conversationSection == 'projects' && omnigent.projects.menu",
+          "group": "a@0"
+        },
+        {
+          "command": "omnigent.project.expandAll",
+          "when": "omnigent.conversationSection == 'projects' && omnigent.projects.canExpandAll",
+          "group": "a@1"
+        },
+        {
+          "command": "omnigent.project.collapseAll",
+          "when": "omnigent.conversationSection == 'projects' && omnigent.projects.canCollapseAll",
+          "group": "a@2"
+        },
+        {
+          "command": "omnigent.project.selectSessions",
+          "when": "omnigent.conversationSection == 'projects' && omnigent.projects.canSelect",
+          "group": "a@3"
+        },
+        {
+          "command": "omnigent.project.newProject",
+          "when": "omnigent.conversationSection == 'projects'",
+          "group": "navigation@0"
+        }
+      ],
+      "project/context": [
+        {
+          "command": "omnigent.project.newSession",
+          "group": "a@0"
+        },
+        {
+          "command": "omnigent.project.rename",
+          "group": "a@1"
+        },
+        {
+          "command": "omnigent.project.openSettings",
+          "group": "a@2"
+        },
+        {
+          "builtInSubmenu": "projectMove",
+          "group": "a@3"
+        },
+        {
+          "command": "omnigent.project.delete",
+          "group": "b@0"
+        }
+      ]
+    }
+  }
+}

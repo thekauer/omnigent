@@ -8,13 +8,15 @@
 import { commandIdProblem } from "@/vscodeExtensions/commands";
 import type { WhenClause } from "@/vscodeExtensions/when";
 import {
+  BUILT_IN_SUBMENU_TITLES,
+  type BuiltInSubmenuKind,
   MAX_ENTRIES_PER_MENU,
   MAX_SUBMENU_DEPTH,
   type MenuItemContribution,
+  type HostItemKind,
   type MenuItemTone,
   parseMenuGroup,
   type SubmenuContribution,
-  type TitleBarItemKind,
 } from "./menuItems";
 import {
   customizationOfMenu,
@@ -46,8 +48,8 @@ const HOST_COMMAND_PREFIXES = ["omnigent.", "workbench."];
 
 /**
  * Titles of the controls the host draws itself (the views' "Open in" and filter toggle, the title
- * bar's layout toggles and command center, the account's Settings button), refused to a third
- * party's entries in every menu.
+ * bar's layout toggles and command center, the account's Settings button, the session header's
+ * Chat / Terminal modes and workspace rail), refused to a third party's entries in every menu.
  */
 const HOST_DRAWN_TITLES: readonly string[] = [
   "Open in",
@@ -56,6 +58,13 @@ const HOST_DRAWN_TITLES: readonly string[] = [
   "Toggle Secondary Side Bar",
   "Search or run a command",
   "Settings",
+  // The session header's host-drawn view modes and workspace rail (mobile).
+  "Chat",
+  "Terminal",
+  "Files",
+  "Agents",
+  "Shells",
+  "Logs",
 ];
 
 /** The skeletons of the host-drawn titles. */
@@ -141,7 +150,9 @@ export interface ResolvedMenuItem {
   /** The command it runs; empty for a submenu or a built-in item. */
   readonly command: string;
   readonly submenu: string | undefined;
-  readonly builtInItem: TitleBarItemKind | undefined;
+  readonly builtInItem: HostItemKind | undefined;
+  /** A host-drawn dynamic submenu (`builtInSubmenu`); its id is `builtInSubmenu:<kind>`. */
+  readonly builtInSubmenu: BuiltInSubmenuKind | undefined;
   readonly title: string;
   readonly icon: string | undefined;
   /** The entry's tooltip: only its command's owner's (or a built-in's). */
@@ -172,9 +183,9 @@ type Listener = () => void;
 
 /** An entry's id in its menu: its submenu's, its command's or its built-in item's. */
 export function keyOfEntry(item: MenuItemContribution): string {
-  return (
-    item.submenu ?? (item.command === "" ? `builtInItem:${item.builtInItem ?? ""}` : item.command)
-  );
+  if (item.submenu !== undefined) return item.submenu;
+  if (item.builtInSubmenu !== undefined) return `builtInSubmenu:${item.builtInSubmenu}`;
+  return item.command === "" ? `builtInItem:${item.builtInItem ?? ""}` : item.command;
 }
 
 function groupRank(name: string): number {
@@ -470,6 +481,8 @@ export class MenuRegistry {
           sequence: index,
         }));
         for (const title of this.builtInTitles(children, seen)) titles.add(title);
+      } else if (item.builtInSubmenu !== undefined) {
+        titles.add(titleSkeleton(BUILT_IN_SUBMENU_TITLES[item.builtInSubmenu]));
       } else if (item.command !== "") {
         titles.add(titleSkeleton(this.commandInfo(item.command)?.title ?? item.command));
       }
@@ -544,6 +557,7 @@ export class MenuRegistry {
         builtIn || item.command === "" || ownsCommand(extensionId, item.command, owners);
       const base = {
         builtInItem: item.builtInItem,
+        builtInSubmenu: item.builtInSubmenu,
         tone: ownEntry ? item.tone : undefined,
         group,
         groupName: name,
@@ -555,6 +569,24 @@ export class MenuRegistry {
         active: holds(entry),
         sequence: entry.sequence,
       };
+      if (item.builtInSubmenu !== undefined) {
+        return [
+          {
+            ...base,
+            id: `builtInSubmenu:${item.builtInSubmenu}`,
+            command: "",
+            submenu: undefined,
+            title: BUILT_IN_SUBMENU_TITLES[item.builtInSubmenu],
+            icon: undefined,
+            tooltip: undefined,
+            toggled: undefined,
+            enabled: true,
+            category: undefined,
+            alt: undefined,
+            items: undefined,
+          },
+        ];
+      }
       if (item.submenu !== undefined) {
         const submenu = this.submenus.get(item.submenu)?.submenu;
         if (!submenu && !builtIn) return [];

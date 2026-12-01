@@ -1,0 +1,218 @@
+{
+  "name": "sessions",
+  "displayName": "Sessions",
+  "description": "The session menus: the sidebar row's right-click and \"...\", the chat header's session menu and the kanban card, with their built-in items and the session commands they run.",
+  "publisher": "omnigent",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "omnigent": "*"
+  },
+  "activationEvents": [
+    "*"
+  ],
+  "browser": "./extension.ts",
+  "contributes": {
+    "commands": [
+      {
+        "command": "omnigent.session.addNestedAgent",
+        "title": "Add nested agent",
+        "omnigent.requiresArgs": true
+      },
+      {
+        "command": "omnigent.session.pin",
+        "title": "Pin",
+        "omnigent.requiresArgs": true
+      },
+      {
+        "command": "omnigent.session.share",
+        "title": "Share",
+        "omnigent.requiresArgs": true,
+        "enablement": "!omnigent.session.shareBlocked"
+      },
+      {
+        "command": "omnigent.session.fork",
+        "title": "Fork",
+        "omnigent.requiresArgs": true,
+        "enablement": "!omnigent.session.forkBlocked"
+      },
+      {
+        "command": "omnigent.session.export",
+        "title": "Export",
+        "omnigent.requiresArgs": true
+      },
+      {
+        "command": "omnigent.session.showAgentInfo",
+        "title": "Agent info",
+        "omnigent.requiresArgs": true
+      },
+      {
+        "command": "omnigent.session.rename",
+        "title": "Rename",
+        "omnigent.requiresArgs": true,
+        "enablement": "omnigent.session.owner"
+      },
+      {
+        "command": "omnigent.session.mute",
+        "title": "Mute",
+        "omnigent.requiresArgs": true
+      },
+      {
+        "command": "omnigent.session.markUnread",
+        "title": "Mark as unread",
+        "omnigent.requiresArgs": true
+      },
+      {
+        "command": "omnigent.session.markRead",
+        "title": "Mark as read",
+        "omnigent.requiresArgs": true
+      },
+      {
+        "command": "omnigent.session.createAutomation",
+        "title": "Create automation",
+        "omnigent.requiresArgs": true
+      },
+      {
+        "command": "omnigent.session.moveUp",
+        "title": "Move up",
+        "omnigent.requiresArgs": true,
+        "enablement": "omnigent.session.hasPrevious"
+      },
+      {
+        "command": "omnigent.session.moveDown",
+        "title": "Move down",
+        "omnigent.requiresArgs": true,
+        "enablement": "omnigent.session.hasNext"
+      },
+      {
+        "command": "omnigent.session.stop",
+        "title": "Stop session",
+        "omnigent.requiresArgs": true,
+        "enablement": "omnigent.session.owner"
+      },
+      {
+        "command": "omnigent.session.archive",
+        "title": "Archive",
+        "omnigent.requiresArgs": true,
+        "enablement": "omnigent.session.owner"
+      },
+      {
+        "command": "omnigent.session.delete",
+        "title": "Delete",
+        "omnigent.requiresArgs": true
+      },
+      {
+        "command": "omnigent.session.leave",
+        "title": "Leave session",
+        "omnigent.requiresArgs": true
+      }
+    ],
+    "menus": {
+      "session/context": [
+        {
+          "command": "omnigent.session.addNestedAgent",
+          "when": "omnigent.session.canAddAgent",
+          "group": "a-add@0"
+        },
+        {
+          "builtInItem": "viewModes",
+          "when": "omnigent.session.viewItems",
+          "group": "b-items@1"
+        },
+        {
+          "builtInSubmenu": "openInGrid",
+          "when": "omnigent.session.canOpenInGrid",
+          "group": "b-items@0"
+        },
+        {
+          "command": "omnigent.session.pin",
+          "when": "omnigent.session.canPin",
+          "group": "b-items@2"
+        },
+        {
+          "command": "omnigent.session.share",
+          "when": "omnigent.session.canShare",
+          "group": "b-items@3"
+        },
+        {
+          "command": "omnigent.session.fork",
+          "when": "omnigent.session.canFork",
+          "group": "b-items@4"
+        },
+        {
+          "command": "omnigent.session.export",
+          "when": "omnigent.session.canExport",
+          "group": "b-items@5"
+        },
+        {
+          "command": "omnigent.session.showAgentInfo",
+          "when": "omnigent.session.canShowAgentInfo",
+          "group": "b-items@6"
+        },
+        {
+          "command": "omnigent.session.rename",
+          "group": "b-items@7"
+        },
+        {
+          "command": "omnigent.session.mute",
+          "when": "omnigent.session.canMute",
+          "group": "b-items@8"
+        },
+        {
+          "command": "omnigent.session.markUnread",
+          "when": "omnigent.session.canFlagUnread && omnigent.session.canMarkUnread",
+          "group": "b-items@9"
+        },
+        {
+          "command": "omnigent.session.markRead",
+          "when": "omnigent.session.canMarkRead",
+          "group": "b-items@9"
+        },
+        {
+          "command": "omnigent.session.createAutomation",
+          "when": "omnigent.session.canCreateAutomation",
+          "group": "b-items@10"
+        },
+        {
+          "command": "omnigent.session.moveUp",
+          "when": "omnigent.session.canReorder",
+          "group": "b-items@11"
+        },
+        {
+          "command": "omnigent.session.moveDown",
+          "when": "omnigent.session.canReorder",
+          "group": "b-items@12"
+        },
+        {
+          "builtInSubmenu": "moveToProject",
+          "when": "omnigent.session.canMoveToProject",
+          "group": "b-items@13"
+        },
+        {
+          "builtInItem": "workspace",
+          "when": "omnigent.session.workspaceItems",
+          "group": "c-workspace@0"
+        },
+        {
+          "command": "omnigent.session.stop",
+          "when": "(omnigent.session.running && omnigent.sessionMenu != 'header')",
+          "group": "d-end@0"
+        },
+        {
+          "command": "omnigent.session.archive",
+          "group": "d-end@1"
+        },
+        {
+          "command": "omnigent.session.delete",
+          "when": "omnigent.session.canDelete",
+          "group": "d-end@2"
+        },
+        {
+          "command": "omnigent.session.leave",
+          "when": "!omnigent.session.canDelete",
+          "group": "d-end@3"
+        }
+      ]
+    }
+  }
+}

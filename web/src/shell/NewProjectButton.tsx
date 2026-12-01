@@ -189,11 +189,14 @@ export function NewProjectButton({
   hostId,
   hosts,
   hostsLoading,
+  openRef,
 }: {
   onCreated: (name: string) => void;
   hostId: string | null;
   hosts: Host[];
   hostsLoading: boolean;
+  /** Set to a function that opens the dialog while mounted (the section command runs it). */
+  openRef?: { current: (() => void) | null };
 }) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
@@ -417,6 +420,37 @@ export function NewProjectButton({
       },
     );
   };
+
+  // Resets the form and opens the dialog; the button and the section command both open it.
+  const openNew = () => {
+    submissionGeneration.current += 1;
+    setName("");
+    setIcon(undefined);
+    setRunOn(hostId);
+    runOnPicked.current = false;
+    setSourceMode("folder");
+    setWorkspace(null);
+    setCreatedWorkspace(null);
+    setWorkspacePickerOpen(false);
+    setCreateWorkspaceFolder(false);
+    setRepositories([]);
+    setPendingRepoUrl("");
+    setPendingRepoBranch("");
+    setCloneParent("~");
+    setDestinationOverride(null);
+    setParentPickerOpen(false);
+    setCheckout(null);
+    setRepositorySubmitting(false);
+    setSubmitError(null);
+    setOpen(true);
+  };
+  useEffect(() => {
+    if (!openRef) return;
+    openRef.current = openNew;
+    return () => {
+      openRef.current = null;
+    };
+  });
 
   const dialog = (
     <Dialog
@@ -803,26 +837,7 @@ export function NewProjectButton({
             className="text-muted-foreground mobile-touch-target"
             onClick={(e) => {
               e.stopPropagation();
-              submissionGeneration.current += 1;
-              setName("");
-              setIcon(undefined);
-              setRunOn(hostId);
-              runOnPicked.current = false;
-              setSourceMode("folder");
-              setWorkspace(null);
-              setCreatedWorkspace(null);
-              setWorkspacePickerOpen(false);
-              setCreateWorkspaceFolder(false);
-              setRepositories([]);
-              setPendingRepoUrl("");
-              setPendingRepoBranch("");
-              setCloneParent("~");
-              setDestinationOverride(null);
-              setParentPickerOpen(false);
-              setCheckout(null);
-              setRepositorySubmitting(false);
-              setSubmitError(null);
-              setOpen(true);
+              openNew();
             }}
           >
             <PlusIcon className="size-3.5" />

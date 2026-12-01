@@ -51,8 +51,6 @@ import { useServerInfo } from "@/lib/CapabilitiesContext";
 import { isIndentedSibling, isSessionPinned } from "@/lib/sessionFamilies";
 import { PIN_WRITE_MUTATION_KEY } from "@/lib/sessionListCache";
 import { canFlagUnread } from "@/lib/sessionMute";
-import { exportSessionTranscript } from "@/lib/sessionsApi";
-import { triggerBrowserDownload } from "@/hooks/useFileContent";
 import {
   type Conversation,
   useArchiveConversation,
@@ -68,8 +66,14 @@ import {
   automationDeletedWith,
   useDeleteSourceAutomations,
 } from "@/lib/automationFromSession";
-import { type OpenSessionCommandId, useOpenSessionPaletteCommands } from "./openSessionCommands";
+import {
+  type OpenSessionCommandId,
+  type OpenSessionFacts,
+  openSessionCommandOffered,
+  useOpenSessionPaletteCommands,
+} from "./openSessionCommands";
 import { ProjectPicker } from "./ProjectPicker";
+import { downloadSessionTranscript } from "./sessionExport";
 import { markConversationUnread } from "@/hooks/useUnseenConversations";
 import { useOmnigentAnalytics } from "@/lib/analytics";
 import { useIsMobileViewport } from "@/hooks/useIsMobileViewport";
@@ -87,6 +91,16 @@ import { conversationDisplayLabel } from "./sidebarNav";
 import { MobileHeaderButton } from "./MobileHeaderButton";
 import { RenameSessionDialog } from "./RenameSessionDialog";
 import { SessionMenuHeader } from "./SessionMenuHeader";
+import {
+  resolveSessionMenu,
+  SessionMenuRows,
+  type SessionMenuFacts,
+  sessionMenuKeys,
+  useSessionCommandActions,
+} from "./sessionMenuList";
+import type { ResolvedMenuItem } from "@/menus/menuRegistry";
+import { isSessionStoppable } from "@/lib/sessionStop";
+import { useSessionRunnerOnline } from "@/hooks/RunnerHealthProvider";
 import { isActiveWorkbenchScopeForEvent, useWorkbenchScope } from "@/workbench/workbenchScope";
 
 interface HeaderConversationMenuProps {
@@ -243,11 +257,7 @@ export function HeaderConversationMenu({
 
   const exportConversation = async () => {
     try {
-      const jsonl = await exportSessionTranscript(conversation.id);
-      triggerBrowserDownload(
-        new Blob([jsonl], { type: "application/jsonl" }),
-        `${conversation.id}.jsonl`,
-      );
+      await downloadSessionTranscript(conversation.id);
     } catch {
       toast.error("Export failed");
     }
@@ -330,31 +340,88 @@ export function HeaderConversationMenu({
     }
   };
   // ⌘K offers these same items for the session shown here.
+  const openSessionFacts: OpenSessionFacts = {
+    canAddAgent: canAddAgent === true,
+    pinnable: canPin,
+    pinned: isPinned,
+    pinSaving,
+    canShare,
+    shareDisabledReason: shareDisabled
+      ? (shareDisabledReason ?? "Sharing is unavailable.")
+      : undefined,
+    canFork,
+    forkDisabledReason,
+    canMarkUnread: canFlagUnread(conversation),
+    canCreateAutomation,
+    archived: isArchived,
+    desktopShortcuts,
+  };
+  // ⌘K offers these same items for the session shown here.
   useOpenSessionPaletteCommands({
     conversationId: conversation.id,
-    facts: {
-      canAddAgent: canAddAgent === true,
-      pinnable: canPin,
-      pinned: isPinned,
-      pinSaving,
-      canShare,
-      shareDisabledReason: shareDisabled
-        ? (shareDisabledReason ?? "Sharing is unavailable.")
-        : undefined,
-      canFork,
-      forkDisabledReason,
-      canMarkUnread: canFlagUnread(conversation),
-      canCreateAutomation,
-      archived: isArchived,
-      desktopShortcuts,
-    },
+    facts: openSessionFacts,
     onRun: runOpenSessionCommand,
   });
+  // The header's stop gate, as the row's: a stoppable session whose runner isn't known offline.
+  const headerRunnerOnline = useSessionRunnerOnline(conversation.id);
+  const headerCanStop =
+    isSessionStoppable({
+      labels: conversation.labels,
+      hostId: conversation.host_id,
+      runnerId: conversation.runner_id,
+    }) && headerRunnerOnline !== false;
+  // The session's `omnigent.session.*` commands run the items ⌘K offers (menus plan MN5).
+  const commandFor = (id: OpenSessionCommandId) =>
+    openSessionCommandOffered(openSessionFacts, id) ? () => runOpenSessionCommand(id) : undefined;
+  useSessionCommandActions(conversation.id, {
+    addNestedAgent: canAddAgent ? () => navigate(addAgentPath) : undefined,
+    export: () => exportConversation(),
+    showAgentInfo: hasAgentInfo && onAgentInfo ? () => onAgentInfo() : undefined,
+    pin: commandFor(isPinned ? "unpin" : "pin"),
+    markUnread: commandFor("mark-unread"),
+    rename: commandFor("rename"),
+    share: commandFor("share"),
+    fork: commandFor("fork"),
+    createAutomation: commandFor("create-automation"),
+    archive: commandFor(isArchived ? "unarchive" : "archive"),
+    delete: commandFor("delete"),
+    stop: undefined,
+  });
 
-  const mainItems = (
-    <>
-      {canAddAgent && (
-        <>
+  const headerFacts: SessionMenuFacts = {
+    place: "header",
+    archived: isArchived,
+    pinned: isPinned,
+    owner: true,
+    running: headerCanStop,
+    canAddAgent: !!canAddAgent,
+    canOpenInGrid: false,
+    canPin,
+    pinBlocked: pinSaving,
+    canShare,
+    shareBlocked: shareDisabled,
+    canFork,
+    forkBlocked: !!forkDisabledReason,
+    canExport: true,
+    canShowAgentInfo: hasAgentInfo && !!onAgentInfo,
+    canMute: false,
+    canFlagUnread: canFlagUnread(conversation),
+    canMarkUnread: true,
+    canMarkRead: false,
+    canCreateAutomation,
+    canReorder: false,
+    hasPrevious: false,
+    hasNext: false,
+    canMoveToProject: !isIndentedSibling(conversation),
+    canDelete: true,
+    viewItems: !!viewItems,
+    workspaceItems: !!workspaceItems,
+  };
+  const sessionItems = resolveSessionMenu(headerFacts);
+  const renderBuiltIn = (item: ResolvedMenuItem): ReactNode => {
+    switch (item.id) {
+      case "omnigent.session.addNestedAgent":
+        return (
           <DropdownMenuItem
             data-testid="add-sibling-session"
             className={itemClass}
@@ -364,118 +431,124 @@ export function HeaderConversationMenu({
             <PlusIcon className="size-3.5" />
             Add nested agent
           </DropdownMenuItem>
-          <DropdownMenuSeparator />
-        </>
-      )}
-      {/* Chat/Terminal renders its own trailing separator (null on other sessions). */}
-      {viewItems}
-      {canPin && (
-        <DropdownMenuItem
-          data-testid="header-pin-conversation"
-          className={itemClass}
-          disabled={pinSaving}
-          onSelect={togglePin}
-        >
-          {isPinned ? <PinOffIcon className="size-3.5" /> : <PinIcon className="size-3.5" />}
-          {isPinned ? "Unpin" : "Pin"}
-          {desktopShortcuts && (
-            <CompactShortcutKeys keys={PIN_SESSION_KEYS} className="ml-auto pl-4" />
-          )}
-        </DropdownMenuItem>
-      )}
-      {canShare && (
-        <DropdownMenuItem
-          data-testid="header-share-conversation"
-          className={itemClass}
-          disabled={shareDisabled}
-          title={shareDisabledReason}
-          onSelect={
-            shareDisabled
-              ? undefined
-              : () => {
-                  trackMobile("chat.header.mobile_share");
-                  onShare();
-                }
-          }
-        >
-          <ShareIcon className="size-3.5" />
-          Share
-        </DropdownMenuItem>
-      )}
-      {canFork && (
-        <SessionActionMenuItem
-          data-testid="header-fork-conversation"
-          disabledReason={forkDisabledReason}
-          className={itemClass}
-          onSelect={onFork}
-        >
-          <GitForkIcon className="size-3.5" />
-          Fork
-          {desktopShortcuts && (
-            <CompactShortcutKeys keys={FORK_SESSION_KEYS} className="ml-auto pl-4" />
-          )}
-        </SessionActionMenuItem>
-      )}
-      <DropdownMenuItem
-        data-testid="header-export-conversation"
-        className={itemClass}
-        onSelect={() => void exportConversation()}
-      >
-        <DownloadIcon className="size-3.5" />
-        Export
-      </DropdownMenuItem>
-      {hasAgentInfo && onAgentInfo && (
-        <DropdownMenuItem
-          data-testid="header-agent-info"
-          className={itemClass}
-          onSelect={() => {
-            trackMobile("chat.header.mobile_agent_info");
-            onAgentInfo();
-          }}
-        >
-          <InfoIcon className="size-3.5" />
-          Agent info
-        </DropdownMenuItem>
-      )}
-      {/* Rename is also reachable on desktop by clicking the breadcrumb title
-          (HeaderTitle); on mobile the native shells hide the breadcrumb, so this
-          menu is the sole entry point. */}
-      <DropdownMenuItem
-        data-testid="header-rename-conversation"
-        className={itemClass}
-        onSelect={() => setRenameOpen(true)}
-      >
-        <PencilIcon className="size-3.5" />
-        Rename
-      </DropdownMenuItem>
-      {/* A muted session can't be flagged unread, matching its row menu. */}
-      {canFlagUnread(conversation) && (
-        <DropdownMenuItem
-          data-testid="header-mark-unread-conversation"
-          className={itemClass}
-          onSelect={() => markConversationUnread(conversation.id, conversation.updated_at)}
-        >
-          <MailIcon className="size-3.5" />
-          Mark as unread
-        </DropdownMenuItem>
-      )}
-      {canCreateAutomation && (
-        <DropdownMenuItem
-          data-testid="header-create-automation"
-          className={itemClass}
-          onSelect={() => setAutomationOpen(true)}
-        >
-          <ClockPlusIcon className="size-3.5" />
-          Create automation
-        </DropdownMenuItem>
-      )}
-      {/* Move to project is also reachable on desktop via the breadcrumb's
-          folder tag (HeaderProjectTag); on mobile the native shells hide the
-          breadcrumb, so this menu is the sole entry point. */}
-      {!isIndentedSibling(conversation) &&
-        (isMobile ? (
-          // Mobile has no room for a side flyout, so this item swaps the menu body
-          // to the project picker in place (see the `projectPickerOpen` branch).
+        );
+      // Chat/Terminal renders its own trailing separator (null on other sessions).
+      case "builtInItem:viewModes":
+        return viewItems;
+      case "omnigent.session.pin":
+        return (
+          <DropdownMenuItem
+            data-testid="header-pin-conversation"
+            className={itemClass}
+            disabled={pinSaving}
+            onSelect={togglePin}
+          >
+            {isPinned ? <PinOffIcon className="size-3.5" /> : <PinIcon className="size-3.5" />}
+            {isPinned ? "Unpin" : "Pin"}
+            {desktopShortcuts && (
+              <CompactShortcutKeys keys={PIN_SESSION_KEYS} className="ml-auto pl-4" />
+            )}
+          </DropdownMenuItem>
+        );
+      case "omnigent.session.share":
+        return (
+          <DropdownMenuItem
+            data-testid="header-share-conversation"
+            className={itemClass}
+            disabled={shareDisabled}
+            title={shareDisabledReason}
+            onSelect={
+              shareDisabled
+                ? undefined
+                : () => {
+                    trackMobile("chat.header.mobile_share");
+                    onShare();
+                  }
+            }
+          >
+            <ShareIcon className="size-3.5" />
+            Share
+          </DropdownMenuItem>
+        );
+      case "omnigent.session.fork":
+        return (
+          <SessionActionMenuItem
+            data-testid="header-fork-conversation"
+            disabledReason={forkDisabledReason}
+            className={itemClass}
+            onSelect={onFork}
+          >
+            <GitForkIcon className="size-3.5" />
+            Fork
+            {desktopShortcuts && (
+              <CompactShortcutKeys keys={FORK_SESSION_KEYS} className="ml-auto pl-4" />
+            )}
+          </SessionActionMenuItem>
+        );
+      case "omnigent.session.export":
+        return (
+          <DropdownMenuItem
+            data-testid="header-export-conversation"
+            className={itemClass}
+            onSelect={() => void exportConversation()}
+          >
+            <DownloadIcon className="size-3.5" />
+            Export
+          </DropdownMenuItem>
+        );
+      case "omnigent.session.showAgentInfo":
+        return (
+          <DropdownMenuItem
+            data-testid="header-agent-info"
+            className={itemClass}
+            onSelect={() => {
+              trackMobile("chat.header.mobile_agent_info");
+              onAgentInfo?.();
+            }}
+          >
+            <InfoIcon className="size-3.5" />
+            Agent info
+          </DropdownMenuItem>
+        );
+      // Rename is also reachable on desktop by clicking the breadcrumb title (HeaderTitle); on
+      // mobile the native shells hide the breadcrumb, so this menu is the sole entry point.
+      case "omnigent.session.rename":
+        return (
+          <DropdownMenuItem
+            data-testid="header-rename-conversation"
+            className={itemClass}
+            onSelect={() => setRenameOpen(true)}
+          >
+            <PencilIcon className="size-3.5" />
+            Rename
+          </DropdownMenuItem>
+        );
+      case "omnigent.session.markUnread":
+        return (
+          <DropdownMenuItem
+            data-testid="header-mark-unread-conversation"
+            className={itemClass}
+            onSelect={() => markConversationUnread(conversation.id, conversation.updated_at)}
+          >
+            <MailIcon className="size-3.5" />
+            Mark as unread
+          </DropdownMenuItem>
+        );
+      case "omnigent.session.createAutomation":
+        return (
+          <DropdownMenuItem
+            data-testid="header-create-automation"
+            className={itemClass}
+            onSelect={() => setAutomationOpen(true)}
+          >
+            <ClockPlusIcon className="size-3.5" />
+            Create automation
+          </DropdownMenuItem>
+        );
+      // Move to project is also reachable on desktop via the breadcrumb's folder tag (HeaderProjectTag).
+      case "builtInSubmenu:moveToProject":
+        return isMobile ? (
+          // Mobile has no room for a side flyout: this item swaps the menu body to the picker.
           <DropdownMenuItem
             data-testid="header-move-to-project"
             className={cn("whitespace-nowrap", itemClass)}
@@ -496,46 +569,49 @@ export function HeaderConversationMenu({
               <FolderInputIcon className="size-3.5" />
               {currentProject ? "Move session" : "Add to project"}
             </DropdownMenuSubTrigger>
-            {/* A native submenu flyout — no separate popover layer, so no
-              open/dismiss race with the parent menu. */}
+            {/* A native submenu flyout: no separate popover layer, so no open/dismiss race. */}
             <DropdownMenuSubContent className="min-w-56">
               <ProjectPicker currentProject={currentProject} onSelect={handleProjectSelect} />
             </DropdownMenuSubContent>
           </DropdownMenuSub>
-        ))}
-      {workspaceItems && (
-        <>
-          <DropdownMenuSeparator />
-          {workspaceItems}
-        </>
-      )}
-      <DropdownMenuSeparator />
-      <DropdownMenuItem
-        data-testid="header-archive-conversation"
-        className={itemClass}
-        onSelect={archiveConversation}
-      >
-        {isArchived ? (
-          <ArchiveRestoreIcon className="size-3.5" />
-        ) : (
-          <ArchiveIcon className="size-3.5" />
-        )}
-        {isArchived ? "Unarchive" : "Archive"}
-        {desktopShortcuts && (
-          <CompactShortcutKeys keys={ARCHIVE_SESSION_KEYS} className="ml-auto pl-4" />
-        )}
-      </DropdownMenuItem>
-      <DropdownMenuItem
-        data-testid="header-delete-conversation"
-        className={itemClass}
-        variant="destructive"
-        onSelect={() => setDeleteOpen(true)}
-      >
-        <Trash2Icon className="size-3.5" />
-        Delete
-      </DropdownMenuItem>
-    </>
-  );
+        );
+      // Mobile workspace-rail entries (Files · Agents · Shells · Logs), between the item groups.
+      case "builtInItem:workspace":
+        return workspaceItems;
+      case "omnigent.session.archive":
+        return (
+          <DropdownMenuItem
+            data-testid="header-archive-conversation"
+            className={itemClass}
+            onSelect={archiveConversation}
+          >
+            {isArchived ? (
+              <ArchiveRestoreIcon className="size-3.5" />
+            ) : (
+              <ArchiveIcon className="size-3.5" />
+            )}
+            {isArchived ? "Unarchive" : "Archive"}
+            {desktopShortcuts && (
+              <CompactShortcutKeys keys={ARCHIVE_SESSION_KEYS} className="ml-auto pl-4" />
+            )}
+          </DropdownMenuItem>
+        );
+      case "omnigent.session.delete":
+        return (
+          <DropdownMenuItem
+            data-testid="header-delete-conversation"
+            className={itemClass}
+            variant="destructive"
+            onSelect={() => setDeleteOpen(true)}
+          >
+            <Trash2Icon className="size-3.5" />
+            Delete
+          </DropdownMenuItem>
+        );
+      default:
+        return null;
+    }
+  };
 
   return (
     <>
@@ -594,7 +670,13 @@ export function HeaderConversationMenu({
               <ProjectPicker currentProject={currentProject} onSelect={handleProjectSelect} />
             </>
           ) : (
-            mainItems
+            <SessionMenuRows
+              items={sessionItems}
+              sessionId={conversation.id}
+              family="dropdown"
+              overrides={sessionMenuKeys(headerFacts)}
+              renderBuiltIn={renderBuiltIn}
+            />
           )}
         </DropdownMenuContent>
       </DropdownMenu>

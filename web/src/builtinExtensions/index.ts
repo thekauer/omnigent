@@ -23,6 +23,10 @@ import * as inbox from "./omnigent.inbox/extension";
 import inboxManifest from "./omnigent.inbox/package.json";
 import * as workbench from "./omnigent.workbench/extension";
 import workbenchManifest from "./omnigent.workbench/package.json";
+import * as projects from "./omnigent.projects/extension";
+import projectsManifest from "./omnigent.projects/package.json";
+import * as sessions from "./omnigent.sessions/extension";
+import sessionsManifest from "./omnigent.sessions/package.json";
 import * as tasks from "./omnigent.tasks/extension";
 import tasksManifest from "./omnigent.tasks/package.json";
 import * as themes from "./omnigent.themes/extension";
@@ -53,6 +57,10 @@ export const BUILT_IN_EXTENSIONS: readonly BuiltInExtension[] = Object.freeze([
   { manifest: pullRequestsManifest, module: pullRequests },
   { manifest: tasksManifest, module: tasks },
   { manifest: workbenchManifest, module: workbench },
+  // The session menus' built-in items (session/context) and their commands.
+  { manifest: sessionsManifest, module: sessions },
+  // The project row's built-in items (project/context) and their commands.
+  { manifest: projectsManifest, module: projects },
   // The built-in colour themes: generated from the palettes (lib/themePalette.ts).
   {
     manifest: {

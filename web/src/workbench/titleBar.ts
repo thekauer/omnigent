@@ -71,7 +71,7 @@ export function builtInTitleBarEntries(): readonly TitleBarMenuEntry[] {
         Object.freeze({
           region: item.region,
           command: item.command,
-          builtInItem: item.builtInItem,
+          builtInItem: item.builtInItem as TitleBarItemKind | undefined,
           title: item.builtInItem ?? item.command,
           icon: undefined,
           tooltip: item.tooltip,

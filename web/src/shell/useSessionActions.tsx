@@ -44,6 +44,8 @@ export interface SessionActions {
   runUnarchive: () => void;
   /** The dialogs these actions open; render them next to the menu. */
   dialogs: ReactNode;
+  /** Whether any of those dialogs is open now. */
+  dialogsOpen: boolean;
 }
 
 /**
@@ -391,5 +393,13 @@ export function useSessionActions({
     runArchive,
     runUnarchive,
     dialogs,
+    dialogsOpen:
+      shareOpen ||
+      forkOpen ||
+      automationOpen ||
+      stopOpen ||
+      deleteOpen ||
+      leaveOpen ||
+      archivePrompt.open,
   };
 }

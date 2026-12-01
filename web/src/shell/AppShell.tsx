@@ -178,6 +178,8 @@ import { revealPullRequest } from "./revealPullRequest";
 import type { ChangedSort } from "@/lib/changedSort";
 import { openSessionFromView, SubagentPanelOpenerContext } from "./subagentPanelOpener";
 import { isMobileViewport, Sidebar } from "./Sidebar";
+import { ProjectCommandHost } from "./ProjectCommandHost";
+import { SessionCommandHost } from "./SessionCommandHost";
 import { MobilePanelDrawer } from "./MobilePanelDrawer";
 import { ResponsiveViewerSlot } from "./ResponsiveViewerSlot";
 import { SidebarHeaderActions } from "./SidebarHeaderActions";
@@ -374,6 +376,8 @@ export function AppShell() {
     <GridSessionsProvider>
       <MobileHeaderControlsProvider>
         <ShellCommandDraftContext.Provider value={draftContext}>
+          <SessionCommandHost />
+          <ProjectCommandHost />
           <AppShellImpl />
         </ShellCommandDraftContext.Provider>
       </MobileHeaderControlsProvider>

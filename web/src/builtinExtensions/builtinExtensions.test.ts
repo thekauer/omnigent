@@ -371,6 +371,8 @@ describe("built-in extensions", () => {
       "omnigent.pull-requests",
       "omnigent.tasks",
       "omnigent.workbench",
+      "omnigent.sessions",
+      "omnigent.projects",
       "omnigent.themes",
     ]);
     expect(error).toHaveBeenCalledWith(expect.stringContaining("invalid built-in extension"));

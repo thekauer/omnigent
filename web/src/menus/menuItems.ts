@@ -17,6 +17,10 @@ export interface MenuDescriptor {
   readonly submenus: boolean;
   /** Built-in extensions may put host-drawn items (`builtInItem`) here. */
   readonly builtInItems?: boolean;
+  /** The host-drawn item kinds allowed here (default: the title bar's). */
+  readonly builtInItemKinds?: readonly string[];
+  /** Built-in extensions may put host-drawn dynamic submenus (`builtInSubmenu`) here. */
+  readonly builtInSubmenus?: readonly string[];
   /** What the menu is, for the settings JSON's hover (markdown). */
   readonly description?: string;
 }
@@ -44,6 +48,36 @@ export const TITLE_BAR_ITEM_KINDS = Object.freeze([
 
 export type TitleBarItemKind = (typeof TITLE_BAR_ITEM_KINDS)[number];
 
+/** The host-drawn items of the session menu: the Chat / Terminal modes and the workspace items. */
+export const SESSION_MENU_ITEM_KINDS = Object.freeze(["viewModes", "workspace"] as const);
+
+/** The session menu's host-drawn dynamic submenus (their lists are the host's). */
+export const SESSION_BUILT_IN_SUBMENU_KINDS = Object.freeze([
+  "openInGrid",
+  "moveToProject",
+] as const);
+
+/** The project row's host-drawn dynamic submenu: Move (the project's place in the custom order). */
+export const PROJECT_MOVE_SUBMENU = "projectMove";
+
+/** Every host-drawn dynamic submenu; a menu takes only the kinds its descriptor names. */
+export const BUILT_IN_SUBMENU_KINDS = Object.freeze([
+  ...SESSION_BUILT_IN_SUBMENU_KINDS,
+  PROJECT_MOVE_SUBMENU,
+] as const);
+
+export type BuiltInSubmenuKind = (typeof BUILT_IN_SUBMENU_KINDS)[number];
+
+/** A host-drawn item of any menu: the title bar's or the session menu's. */
+export type HostItemKind = TitleBarItemKind | (typeof SESSION_MENU_ITEM_KINDS)[number];
+
+/** The title a host-drawn submenu's entry carries (its label is the host's, by state). */
+export const BUILT_IN_SUBMENU_TITLES: Readonly<Record<BuiltInSubmenuKind, string>> = Object.freeze({
+  openInGrid: "Open in grid",
+  moveToProject: "Move to project",
+  [PROJECT_MOVE_SUBMENU]: "Move",
+});
+
 export const MenuIds = Object.freeze({
   commandPalette: "commandPalette",
   viewTitle: "view/title",
@@ -52,6 +86,14 @@ export const MenuIds = Object.freeze({
   titleBarLeft: "titleBar/left",
   titleBarCenter: "titleBar/center",
   titleBarRight: "titleBar/right",
+  /** The session row's right-click and "...", the chat header's session menu, the kanban card. */
+  sessionContext: "session/context",
+  /** A project row's right-click and "...". */
+  projectContext: "project/context",
+  /** The Sessions and Projects section headers. */
+  conversationSectionTitle: "conversations/section/title",
+  /** The Sessions "+" (a plain button while it has no entries). */
+  sessionNew: "session/new",
 });
 
 const descriptors = new Map<string, MenuDescriptor>();
@@ -110,6 +152,55 @@ registerMenu({
   submenus: false,
   description: "The side bar's navigation rows.",
 });
+registerMenu({
+  id: MenuIds.sessionContext,
+  kind: "list",
+  contextKeys: [
+    "omnigent.sessionMenu",
+    "omnigent.session.archived",
+    "omnigent.session.pinned",
+    "omnigent.session.owner",
+    "omnigent.session.running",
+  ],
+  submenus: true,
+  builtInItems: true,
+  builtInItemKinds: SESSION_MENU_ITEM_KINDS,
+  builtInSubmenus: SESSION_BUILT_IN_SUBMENU_KINDS,
+  description:
+    "A session's menu: the sidebar row's right-click and \"...\", the chat header's session menu, the kanban card. Context keys `omnigent.sessionMenu` (`sidebar`, `header`, `kanban`) and the `omnigent.session.*` keys documented in vscode_style_extensions.md. Args `{ sessionId }`.",
+});
+registerMenu({
+  id: MenuIds.projectContext,
+  kind: "list",
+  contextKeys: ["omnigent.project.custom"],
+  submenus: true,
+  builtInSubmenus: [PROJECT_MOVE_SUBMENU],
+  description:
+    'A project row\'s right-click and "...". Context key `omnigent.project.custom`. Args `{ projectId }`.',
+});
+registerMenu({
+  id: MenuIds.conversationSectionTitle,
+  kind: "toolbar",
+  contextKeys: [
+    "omnigent.conversationSection",
+    "omnigent.projects.menu",
+    "omnigent.projects.canSort",
+    "omnigent.projects.canExpandAll",
+    "omnigent.projects.canCollapseAll",
+    "omnigent.projects.canSelect",
+  ],
+  submenus: true,
+  description:
+    "The Sessions and Projects section headers' buttons. Context keys `omnigent.conversationSection` (`sessions`, `projects`) and the `omnigent.projects.*` keys documented in vscode_style_extensions.md. Args none.",
+});
+registerMenu({
+  id: MenuIds.sessionNew,
+  kind: "list",
+  contextKeys: [],
+  submenus: true,
+  description:
+    'The Sessions "+": a plain button while no extension adds entries. Args `{ projectId? }`.',
+});
 for (const [id, region] of Object.entries(TITLE_BAR_MENUS)) {
   registerMenu({
     id,
@@ -142,7 +233,9 @@ export interface MenuItemContribution {
   /** Omnigent: the warning color; `destructive` is for built-in extensions. */
   readonly tone?: MenuItemTone;
   /** A built-in extension's title bar item the host draws itself (`TITLE_BAR_ITEM_KINDS`). */
-  readonly builtInItem?: TitleBarItemKind;
+  readonly builtInItem?: HostItemKind;
+  /** A built-in extension's dynamic submenu the host draws itself (`BUILT_IN_SUBMENU_KINDS`). */
+  readonly builtInSubmenu?: BuiltInSubmenuKind;
 }
 
 export interface SubmenuContribution {
@@ -205,7 +298,8 @@ function menuItemOf(
   entry: unknown,
   where: string,
   warnings: string[],
-  builtInItems: boolean,
+  hostItemKinds: readonly string[],
+  hostSubmenuKinds: readonly string[],
   builtIn: boolean,
 ): MenuItemContribution | undefined {
   if (!isRecord(entry)) {
@@ -214,20 +308,36 @@ function menuItemOf(
   }
   let builtInItem: TitleBarItemKind | undefined;
   if (entry.builtInItem !== undefined) {
-    if (!builtInItems) {
-      warnings.push(
-        `${where}: "builtInItem" is for built-in extensions' title bar items; ignoring it`,
-      );
-    } else if (TITLE_BAR_ITEM_KINDS.includes(entry.builtInItem as TitleBarItemKind)) {
+    if (hostItemKinds.length === 0) {
+      warnings.push(`${where}: "builtInItem" is for built-in extensions' menu items; ignoring it`);
+    } else if (hostItemKinds.includes(entry.builtInItem as string)) {
       builtInItem = entry.builtInItem as TitleBarItemKind;
     } else {
       warnings.push(`${where}: unknown "builtInItem" ${JSON.stringify(entry.builtInItem)}`);
       return undefined;
     }
   }
+  let builtInSubmenu: BuiltInSubmenuKind | undefined;
+  if (entry.builtInSubmenu !== undefined) {
+    if (hostSubmenuKinds.length === 0) {
+      warnings.push(`${where}: "builtInSubmenu" is not allowed in this menu; ignoring it`);
+      return undefined;
+    }
+    if (hostSubmenuKinds.includes(entry.builtInSubmenu as string)) {
+      builtInSubmenu = entry.builtInSubmenu as BuiltInSubmenuKind;
+    } else {
+      warnings.push(`${where}: unknown "builtInSubmenu" ${JSON.stringify(entry.builtInSubmenu)}`);
+      return undefined;
+    }
+  }
   const command = typeof entry.command === "string" ? entry.command : "";
   const submenu = typeof entry.submenu === "string" && entry.submenu !== "" ? entry.submenu : "";
-  if (command === "" && submenu === "" && builtInItem === undefined) {
+  if (
+    command === "" &&
+    submenu === "" &&
+    builtInItem === undefined &&
+    builtInSubmenu === undefined
+  ) {
     warnings.push(`${where}: "command" must be a non-empty string`);
     return undefined;
   }
@@ -258,6 +368,7 @@ function menuItemOf(
     ...(tooltip === undefined ? {} : { tooltip }),
     ...(tone === undefined ? {} : { tone }),
     ...(builtInItem === undefined ? {} : { builtInItem }),
+    ...(builtInSubmenu === undefined ? {} : { builtInSubmenu }),
   });
 }
 
@@ -355,7 +466,10 @@ export function parseMenus(
           entry,
           where,
           warnings,
-          options.builtIn && descriptor?.builtInItems === true,
+          options.builtIn && descriptor?.builtInItems === true
+            ? (descriptor.builtInItemKinds ?? TITLE_BAR_ITEM_KINDS)
+            : [],
+          options.builtIn && descriptor?.builtInSubmenus ? descriptor.builtInSubmenus : [],
           options.builtIn,
         );
         if (!item) return;

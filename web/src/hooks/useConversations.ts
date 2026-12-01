@@ -27,6 +27,7 @@ import {
   useQuery,
   useQueryClient,
   type QueryClient,
+  type UseMutationOptions,
 } from "@tanstack/react-query";
 import { useServerInfo } from "@/lib/CapabilitiesContext";
 import { authenticatedFetch, getCurrentUserId } from "@/lib/identity";
@@ -1987,7 +1988,10 @@ export async function setConversationPinned(
  * window lives only in its folder's cache). Used by the pin and move overlays
  * to read the row's current fields before patching them optimistically.
  */
-function findCachedConversationRow(queryClient: QueryClient, id: string): Conversation | undefined {
+export function findCachedConversationRow(
+  queryClient: QueryClient,
+  id: string,
+): Conversation | undefined {
   return (
     queryClient
       .getQueryData<PinnedConversationsResult>(PINNED_CONVERSATIONS_KEY)
@@ -2370,9 +2374,16 @@ function overlayLabelIntoCaches(
  * cached rows; a failed save restores the previous preference. Like a pin, the
  * write leaves `updated_at` alone, so it never changes the row's read state.
  */
-export function useSetConversationMuted() {
-  const queryClient = useQueryClient();
-  return useMutation({
+/** The mute write as a mutation's options; a surface runs it without a hook per row. */
+export function conversationMutedOptions(
+  queryClient: QueryClient,
+): UseMutationOptions<
+  { labels?: Record<string, string> },
+  Error,
+  { id: string; muted: boolean },
+  { previous: boolean }
+> {
+  return {
     mutationFn: async ({ id, muted }: { id: string; muted: boolean }) => {
       const res = await authenticatedFetch(`/v1/sessions/${encodeURIComponent(id)}`, {
         method: "PATCH",
@@ -2410,7 +2421,26 @@ export function useSetConversationMuted() {
       settleMuteSave(id, value);
       overlayLabelIntoCaches(queryClient, id, MUTED_LABEL_KEY, value ? "1" : undefined);
     },
-  });
+  };
+}
+
+/**
+ * Writes a session's mute flag through the same mutation as `useSetConversationMuted`, without
+ * a mutation observer (the session menus call it per row, lazily).
+ */
+export function setConversationMuted(
+  queryClient: QueryClient,
+  variables: { id: string; muted: boolean },
+): Promise<unknown> {
+  return queryClient
+    .getMutationCache()
+    .build(queryClient, conversationMutedOptions(queryClient))
+    .execute(variables);
+}
+
+export function useSetConversationMuted() {
+  const queryClient = useQueryClient();
+  return useMutation(conversationMutedOptions(queryClient));
 }
 
 // ── Project hooks ─────────────────────────────────────────────────────────────

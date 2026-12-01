@@ -14,6 +14,9 @@ import { builtInExtensions } from "@/builtinExtensions";
 import { registerLayoutCommands } from "@/workbench/layoutCommands";
 import { registerNavigationCommands } from "@/workbench/navigationCommands";
 import { MENU_RECOVERY_CONTEXT_KEY, registerRecoveryCommands } from "@/workbench/recoveryCommands";
+import { registerProjectCommands } from "@/workbench/projectCommands";
+import { registerSectionCommands } from "@/workbench/sectionCommands";
+import { registerSessionCommands } from "@/workbench/sessionCommands";
 import { type LayoutService, layoutService } from "@/workbench/layoutService";
 import { registerLayoutSettingsSchema } from "@/shell/layoutSettingsSchema";
 import { type WorkbenchContext, workbenchContext } from "@/workbench/workbenchContext";
@@ -119,6 +122,9 @@ export function createExtensionRuntime(options: ExtensionRuntimeOptions = {}): E
   const navigationCommands = registerNavigationCommands(commands);
   // The recovery items' commands (Settings, the Command Palette), per mount.
   const recoveryCommands = registerRecoveryCommands(commands);
+  const sessionCommands = registerSessionCommands(commands);
+  const projectCommands = registerProjectCommands(commands);
+  const sectionCommands = registerSectionCommands(commands);
   // The settings JSON's completions for the layout keys: the views and containers there are.
   const layoutSettingsSchema = registerLayoutSettingsSchema(
     options.configuration ?? configurationService,
@@ -302,6 +308,9 @@ export function createExtensionRuntime(options: ExtensionRuntimeOptions = {}): E
       layoutCommands.dispose();
       navigationCommands.dispose();
       recoveryCommands.dispose();
+      sessionCommands.dispose();
+      projectCommands.dispose();
+      sectionCommands.dispose();
       layoutSettingsSchema.dispose();
       settingsSubscription.dispose();
       shellContextSubscription.dispose();

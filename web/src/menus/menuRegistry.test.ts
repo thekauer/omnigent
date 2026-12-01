@@ -520,4 +520,21 @@ describe("validation fixes: the host's own control titles", () => {
     expect(ids(registry, "view/title", { view: VIEW })).toContain("acme.t.c");
     warn.mockRestore();
   });
+
+  it("refuses a third party's entry titled like the session header's Chat, Terminal and workspace labels", () => {
+    const registry = new MenuRegistry();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const labels = ["Chat", "Terminal", "Files", "Agents", "Shells", "Logs"];
+    add(registry, "acme.h", {
+      commands: labels.map((label, index) => ({ command: `acme.h.${index}`, title: label })),
+      menus: {
+        "session/context": labels.map((_, index) => ({
+          command: `acme.h.${index}`,
+          group: "acme@0",
+        })),
+      },
+    });
+    expect(ids(registry, "session/context", {})).toEqual([]);
+    warn.mockRestore();
+  });
 });
