@@ -4,7 +4,9 @@
 
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 
+import { useConfigurationValue } from "@/configuration/useConfiguration";
 import type { ContextKeyValue } from "@/vscodeExtensions/contextKeys";
+import { PERSIST_VIEW_STATE_SETTING } from "@/workbench/layoutSettings";
 import { LAYOUT_SLOTS, type LayoutStateStore, layoutState } from "@/workbench/layoutState";
 import {
   hasActiveWorkbenchScopes,
@@ -81,8 +83,30 @@ export function readSidebarVisible(store: LayoutStateStore = layoutState): boole
  * maximized rail, a peek). The default (open) is not written, so a window that never closed it
  * stores nothing, and another window's choice stands until this one's user changes it.
  */
-export function useRememberSidebarVisible(open: boolean, remember: boolean): void {
+export function useRememberSidebarVisible(
+  open: boolean,
+  remember: boolean,
+  setOpen: (open: boolean) => void,
+): void {
   const store = useWorkbenchScope().state;
+  const persist = useConfigurationValue(PERSIST_VIEW_STATE_SETTING) === true;
+  remember = remember && persist;
+  // The setting can turn on after the first render (an extension's `configurationDefaults`
+  // arrive with it): the remembered state then applies once, unless the side bar has changed.
+  const firstOpen = useRef(open);
+  const changed = useRef(false);
+  if (open !== firstOpen.current) changed.current = true;
+  const persisted = useRef(persist);
+  useEffect(() => {
+    const turnedOn = persist && !persisted.current;
+    persisted.current = persist;
+    if (!turnedOn || changed.current || !remember) return;
+    const stored = readSidebarVisible(store);
+    if (stored !== undefined && stored !== open) {
+      firstOpen.current = stored;
+      setOpen(stored);
+    }
+  }, [persist, remember, open, setOpen, store]);
   // The state when remembering last began or changed: coming back from Settings (or a narrow
   // window) to a state is not a choice, so only a change while remembering is written.
   const seen = useRef<boolean | null>(null);

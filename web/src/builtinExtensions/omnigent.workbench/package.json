@@ -68,6 +68,13 @@
           "defaultOverridable": true,
           "description": "Where the primary side bar (and its activity bar) sits; the secondary side bar takes the other side."
         },
+        "omnigent.workbench.persistViewState": {
+          "type": "boolean",
+          "default": false,
+          "scope": "window",
+          "defaultOverridable": true,
+          "description": "Remembers view state: the primary side bar's open state across reloads, the Files and Changes tabs' hidden-files toggle and sort order in your settings, and the Changes tab's filter text and list or tree mode per session. Off (the default), the side bar opens on every load, the hidden-files toggle lasts the session, the sort order stays on this device and the Changes filter and mode reset when you switch sessions."
+        },
         "workbench.secondarySideBar.defaultVisibility": {
           "type": "string",
           "enum": [

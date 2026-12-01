@@ -2537,7 +2537,37 @@ describe("Sidebar across the md breakpoint", () => {
       });
   }
 
+  it("writes no sidebar state and opens it on every load by default, as upstream", () => {
+    mockViewportWidth(1280);
+    mockConversations([{ id: "conv_abc", permission_level: null }]);
+    // A state stored while the setting was on doesn't apply with it off.
+    layoutState.set(LAYOUT_SLOTS.sidebar, { visible: false });
+    renderShell("/c/conv_abc");
+    expect(screen.getByTestId("sidebar")).toHaveAttribute("data-open", "true");
+    layoutState.set(LAYOUT_SLOTS.sidebar, undefined);
+    fireEvent.keyDown(document, { code: "BracketLeft", ctrlKey: true, altKey: true });
+    expect(screen.getByTestId("sidebar")).toHaveAttribute("data-open", "false");
+    expect(layoutState.get(LAYOUT_SLOTS.sidebar)).toBeUndefined();
+  });
+
+  it("applies the remembered state once when the setting turns on after the first render", () => {
+    mockViewportWidth(1280);
+    mockConversations([{ id: "conv_abc", permission_level: null }]);
+    layoutState.set(LAYOUT_SLOTS.sidebar, { visible: false });
+    renderShell("/c/conv_abc");
+    expect(screen.getByTestId("sidebar")).toHaveAttribute("data-open", "true");
+    onTestFinished(() =>
+      configurationService.update("omnigent.workbench.persistViewState", undefined, "memory"),
+    );
+    act(() => configurationService.update("omnigent.workbench.persistViewState", true, "memory"));
+    expect(screen.getByTestId("sidebar")).toHaveAttribute("data-open", "false");
+  });
+
   it("remembers the desktop sidebar's open state in the layout state, across a reload", () => {
+    configurationService.update("omnigent.workbench.persistViewState", true, "memory");
+    onTestFinished(() =>
+      configurationService.update("omnigent.workbench.persistViewState", undefined, "memory"),
+    );
     mockViewportWidth(1280);
     mockConversations([{ id: "conv_abc", permission_level: null }]);
     renderShell("/c/conv_abc");

@@ -222,7 +222,7 @@ import { TITLE_BAR_VISIBLE_SETTING, useTitleBarSetting } from "@/workbench/title
 import { useProductHidesPart } from "@/workbench/productLayout";
 import { isActiveWorkbenchScope, useWorkbenchScope } from "@/workbench/workbenchScope";
 import type { LayoutStateStore } from "@/workbench/layoutState";
-import { installLayoutIntentMigration } from "@/workbench/layoutSettings";
+import { installLayoutIntentMigration, persistsViewState } from "@/workbench/layoutSettings";
 import { TitleBar } from "./TitleBar";
 import { setShellNavigator } from "@/workbench/navigationCommands";
 import { contributedNavigation, navigationRefsNow } from "@/workbench/sidebarNavigation";
@@ -3560,6 +3560,7 @@ function AppShellImpl() {
   useRememberSidebarVisible(
     sidebarOpen,
     !mobileViewport && !inSettings && !canvasMode && !rightPanelMaximized && !sidebarPeek,
+    setSidebarOpen,
   );
   // WIP(session_overview): docks beside chat when a wide window leaves the right side
   // free; otherwise it opens as a popover from the header cost.
@@ -4262,12 +4263,13 @@ function AppShellImpl() {
 }
 
 /**
- * Initial sidebar open state: on desktop as the layout state remembers it (open by
- * default), closed on mobile. SSR-
+ * Initial sidebar open state: open on desktop (as the layout state remembers it when
+ * `omnigent.workbench.persistViewState` is on), closed on mobile. SSR-
  * safe (returns false when window is undefined). The threshold is
  * Tailwind's `md` breakpoint, used in the Sidebar's responsive classes.
  */
 function initialSidebarOpen(store: LayoutStateStore, layout: LayoutService): boolean {
   if (typeof window === "undefined") return false;
-  return isDesktopLayout(layout) && (readSidebarVisible(store) ?? true);
+  if (!isDesktopLayout(layout)) return false;
+  return persistsViewState() ? (readSidebarVisible(store) ?? true) : true;
 }

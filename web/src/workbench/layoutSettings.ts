@@ -26,6 +26,18 @@ export const ACTIVITY_BAR_ORDER_SETTING = "workbench.activityBar.order";
 /** The activity bar's container ids the user hides. */
 export const ACTIVITY_BAR_HIDDEN_SETTING = "workbench.activityBar.hidden";
 
+/**
+ * Whether view state outlives the moment (default false, as upstream): the side bar's open state
+ * across reloads, the Files and Changes view options in the user's settings, and the Changes
+ * filter and mode per session. Off, nothing of it is written.
+ */
+export const PERSIST_VIEW_STATE_SETTING = "omnigent.workbench.persistViewState";
+
+/** Whether {@link PERSIST_VIEW_STATE_SETTING} is on. */
+export function persistsViewState(configuration: ConfigurationService = configurationService) {
+  return configuration.getValue(PERSIST_VIEW_STATE_SETTING) === true;
+}
+
 /** The keys a product's `lockViewLocations` locks, to what they hold with nothing set. */
 export const VIEW_LOCATION_LOCKS: Readonly<Record<string, unknown>> = Object.freeze({
   [VIEW_HIDDEN_SETTING]: Object.freeze([]),
