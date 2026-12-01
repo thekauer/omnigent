@@ -8,6 +8,7 @@ import { useSessionHostOnline } from "@/hooks/RunnerHealthProvider";
 import { sandboxOptionLabel } from "@/lib/capabilities";
 import { hostReconnectProviders } from "@/lib/hostReconnectProviders";
 import { useHostProgress, type HostProgressFailure } from "@/lib/hostProgress";
+import { useInlineReconnectProgress } from "@/hooks/useSessionReconnect";
 import { isSandboxLaunchStopped, SANDBOX_STAGE_LABELS } from "@/lib/sandboxStatus";
 import type { SandboxStatus } from "@/lib/types";
 import { useChatStore } from "@/store/chatStore";
@@ -234,7 +235,9 @@ export function HostBadge({
       : liveOnline;
 
   const badge = resolveHostBadge({ hostId, host, online });
-  // Progress shown at this host (a reconnect's steps), and its last reconnect's failure.
+  // Progress shown at this host (a reconnect's steps), and its last reconnect's failure, with
+  // `omnigent.reconnect.inlineProgress`; off, Reconnect host is upstream's menu item and toasts.
+  const inlineProgress = useInlineReconnectProgress();
   const hostProgressState = useHostProgress(hostId);
   const progressMessage = badge ? hostProgressState.progress : null;
   // Only a badge that can retry shows the failure; elsewhere it would be a dead end.
@@ -314,9 +317,9 @@ export function HostBadge({
         : "";
     const hostMenu = (
       <DropdownMenu
-        // Not modal: it stays open while a reconnect runs, and a modal menu hides
-        // the rest of the page from assistive tech until its exit animation ends.
-        modal={false}
+        // With inline progress not modal: it stays open while a reconnect runs, and a modal
+        // menu hides the rest of the page from assistive tech until its exit animation ends.
+        modal={inlineProgress ? false : appearance !== "header"}
         onOpenChange={(open) => {
           setMenuOpen(open);
           // Lets reconnect providers warm what they decide from before a click.
@@ -384,9 +387,9 @@ export function HostBadge({
               {reconnectable && (
                 <DropdownMenuItem
                   disabled={readOnly}
-                  // The menu stays open, so its steps show in place of this item.
+                  // With inline progress the menu stays open, so its steps show in place of this item.
                   onSelect={(event) => {
-                    event.preventDefault();
+                    if (inlineProgress) event.preventDefault();
                     onReconnect?.();
                   }}
                 >
@@ -489,14 +492,16 @@ export function HostBadge({
           hostMenu
         )}
         {/* A live region without the status role, so it doesn't stand in for the composer's own. */}
-        <span
-          aria-live="polite"
-          aria-atomic="true"
-          className="sr-only"
-          data-testid="composer-host-reconnect-announcer"
-        >
-          {announcement}
-        </span>
+        {inlineProgress && (
+          <span
+            aria-live="polite"
+            aria-atomic="true"
+            className="sr-only"
+            data-testid="composer-host-reconnect-announcer"
+          >
+            {announcement}
+          </span>
+        )}
         {switchOpen && canSwitch && (
           <SwitchHostDialog
             open

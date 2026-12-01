@@ -1,4 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { configurationService } from "@/configuration/configurationService";
+import { RECONNECT_INLINE_PROGRESS_SETTING } from "@/hooks/useSessionReconnect";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
@@ -892,7 +894,28 @@ describe("HostBadge", () => {
   });
 });
 
+describe("HostBadge without inline progress, as upstream", () => {
+  it("closes its modal menu on Reconnect host and renders no reconnect announcer", () => {
+    useSessionHostOnlineMock.mockReturnValue(false);
+    const onReconnect = vi.fn();
+    render(<HostBadge sessionId="conv_1" appearance="composer" onReconnect={onReconnect} />);
+    expect(screen.queryByTestId("composer-host-reconnect-announcer")).toBeNull();
+    fireEvent.pointerDown(screen.getByTestId("composer-host-select"), { button: 0 });
+    fireEvent.click(screen.getByRole("menuitem", { name: "Reconnect host" }));
+    expect(onReconnect).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+  });
+});
+
 describe("HostBadge with progress at its host", () => {
+  // Inline progress is opt-in (`omnigent.reconnect.inlineProgress`).
+  beforeEach(() => {
+    configurationService.update(RECONNECT_INLINE_PROGRESS_SETTING, true, "memory");
+  });
+  afterEach(() => {
+    configurationService.update(RECONNECT_INLINE_PROGRESS_SETTING, undefined, "memory");
+  });
+
   const open: HostProgressHandle[] = [];
   const owner = {};
   const begin = (message: string) => {

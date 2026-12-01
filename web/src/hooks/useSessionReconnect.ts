@@ -2,6 +2,8 @@ import { QueryClientContext } from "@tanstack/react-query";
 import { useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 
+import { useConfigurationValue } from "@/configuration/useConfiguration";
+
 import { fetchHosts } from "@/hooks/useHosts";
 import {
   HostOfflineError,
@@ -54,11 +56,42 @@ function errorText(error: unknown): string {
   return typeof error === "string" && error ? error : "Something went wrong.";
 }
 
-/** A reconnect run by a provider, shown inline at its host until the host is online. */
+/**
+ * Whether Reconnect host shows its steps and failure inline at the host
+ * (`omnigent.reconnect.inlineProgress`, default false). Off, as upstream: a resumable sandbox
+ * is woken directly with its failures as toasts, and a reconnect provider's steps show as a
+ * toast.
+ */
+export const RECONNECT_INLINE_PROGRESS_SETTING = "omnigent.reconnect.inlineProgress";
+
+/** React's read of {@link RECONNECT_INLINE_PROGRESS_SETTING}. */
+export function useInlineReconnectProgress(): boolean {
+  return useConfigurationValue(RECONNECT_INLINE_PROGRESS_SETTING) === true;
+}
+
+/** A reconnect run by a provider, shown inline at its host (or as a toast) until the host is online. */
 interface ProviderRun {
   readonly hostId: string;
   readonly handle: HostProgressHandle;
+  /** Shows the run's failure: at the host inline, else as a toast. */
+  readonly fail: (failure: HostProgressFailure) => void;
   promise: Promise<void>;
+}
+
+/** A provider's steps as one loading toast, for Reconnect host without inline progress. */
+function toastProgress(message: string): HostProgressHandle {
+  let ended = false;
+  const id = toast.loading(message);
+  return {
+    report: (next) => {
+      if (!ended) toast.loading(next, { id });
+    },
+    end: () => {
+      if (ended) return;
+      ended = true;
+      toast.dismiss(id);
+    },
+  };
 }
 
 // One sandbox wake request per session, shared by everything that wakes it
@@ -167,6 +200,11 @@ export function useSessionReconnect({
     deadline: number;
   } | null>(null);
   const [failureOwner] = useState(() => ({}));
+  const inlineProgress = useInlineReconnectProgress();
+  const inlineProgressRef = useRef(inlineProgress);
+  useEffect(() => {
+    inlineProgressRef.current = inlineProgress;
+  }, [inlineProgress]);
   const queryClient = useContext(QueryClientContext);
   // Set while an async provider answers whether it can reconnect the host.
   const selectingProvider = useRef<object | null>(null);
@@ -201,10 +239,10 @@ export function useSessionReconnect({
       if (!run || providerRun.current !== run) return;
       providerRun.current = null;
       run.handle.end();
-      if (failure) hostProgress.setFailure(run.hostId, failure, failureOwner);
+      if (failure) run.fail(failure);
       setAwaitingOnline(null);
     },
-    [failureOwner],
+    [],
   );
 
   useEffect(() => {
@@ -365,6 +403,11 @@ export function useSessionReconnect({
       offlinePolls += 1;
       if (offlinePolls !== SANDBOX_WAKE_ONLINE_GRACE_POLLS) return;
       setSandboxWake(null);
+      // Woken without inline progress (as upstream): the failure is a toast.
+      if (!providerRun.current) {
+        toast.error("The sandbox didn't come online. Try Reconnect host again.");
+        return;
+      }
       finishProviderRun({
         message: HOST_DID_NOT_COME_ONLINE,
         detail: "The sandbox didn't come online. Try Reconnect host again.",
@@ -439,9 +482,16 @@ export function useSessionReconnect({
       wake: () => Promise<ReconnectOutcome>,
     ): Promise<void> => {
       hostProgress.clearFailure(host.hostId);
+      const inline = inlineProgressRef.current;
       const run: ProviderRun = {
         hostId: host.hostId,
-        handle: hostProgress.begin(host.hostId, RECONNECT_STEP.starting),
+        handle: inline
+          ? hostProgress.begin(host.hostId, RECONNECT_STEP.starting)
+          : toastProgress(RECONNECT_STEP.starting),
+        fail: inline
+          ? (failure) => hostProgress.setFailure(host.hostId, failure, failureOwner)
+          : (failure) =>
+              toast.error(failure.message, failure.detail ? { description: failure.detail } : {}),
         promise: Promise.resolve(),
       };
       providerRun.current = run;
@@ -485,7 +535,7 @@ export function useSessionReconnect({
       })();
       return run.promise;
     },
-    [finishProviderRun],
+    [finishProviderRun, failureOwner],
   );
 
   const runProviderRef = useRef(runProvider);
@@ -497,6 +547,20 @@ export function useSessionReconnect({
     // A provider's reconnect is shown at the host; clicking again joins it.
     if (providerRun.current) return providerRun.current.promise;
     if (inFlight.current || selectingProvider.current) return;
+    // Without inline progress a resumable sandbox is woken directly, its failures toasts (upstream).
+    if (hostId && hostResumable && !inlineProgressRef.current) {
+      try {
+        await wakeSandbox();
+      } catch (err) {
+        const cause = err instanceof Error ? err.cause : undefined;
+        toast.error(
+          cause instanceof Error && cause.message
+            ? `Couldn't reconnect the sandbox: ${cause.message}`
+            : "Couldn't reconnect the sandbox. Try again.",
+        );
+      }
+      return;
+    }
     if (hostId) {
       const details = providerHostDetails.current;
       const host: ReconnectHost = {
