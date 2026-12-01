@@ -1259,7 +1259,9 @@ function ViewTree({
               aria-selected={selected === row.node.handle || undefined}
               ref={virtualizer.measureElement}
               className="absolute top-0 left-0 w-full"
-              style={{ transform: `translateY(${item.start}px)` }}
+              // `top`, not a transform: a fractional offset then snaps to the pixel grid as the
+              // classic lists' rows did (a transformed row's text rasterizes off it).
+              style={{ top: `${item.start}px` }}
             >
               <div
                 data-tree-motion={row.motion}
