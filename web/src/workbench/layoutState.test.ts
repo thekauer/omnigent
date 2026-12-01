@@ -206,3 +206,24 @@ describe("LayoutStateStore in memory", () => {
     expect(store.get("slot")).toBe("stored");
   });
 });
+
+describe("an embed's document without its own id", () => {
+  it("starts once from the preferences upstream shared per origin, leaving the old keys", () => {
+    localStorage.setItem("omnigent:collapsed-sidebar-sections", JSON.stringify(["Archived"]));
+    localStorage.setItem(
+      LAYOUT_STATE_STORAGE_KEY,
+      JSON.stringify({ version: 1, state: { [LAYOUT_SLOTS.expandedProjects]: ["web"] } }),
+    );
+    const embed = new LayoutStateStore();
+    embed.setScope("embed:/ml/omnigent");
+    embed.seedFromShared();
+    expect(embed.get(LAYOUT_SLOTS.collapsedSections)).toEqual(["Archived"]);
+    expect(embed.get(LAYOUT_SLOTS.expandedProjects)).toEqual(["web"]);
+    // The standalone app still carries its old key in.
+    expect(localStorage.getItem("omnigent:collapsed-sidebar-sections")).not.toBeNull();
+    // Once: its own document wins from then on.
+    embed.set(LAYOUT_SLOTS.collapsedSections, []);
+    localStorage.setItem("omnigent:collapsed-sidebar-sections", JSON.stringify(["Other"]));
+    expect(embed.get(LAYOUT_SLOTS.collapsedSections)).toEqual([]);
+  });
+});

@@ -135,6 +135,8 @@ export function createWorkbenchScope(
   const state = new LayoutStateStore();
   if (heldLayoutKeys.has(layoutKey)) keepSharedKeyInMemory(state, layoutKey);
   else state.setScope(layoutKey);
+  // Without its own id, an embed starts from the preferences upstream shared per origin.
+  if (!workbenchId) state.seedFromShared();
   createdScopes += 1;
   const id = `workbench-${createdScopes}`;
   const productLayout = new ProductLayoutPolicy();

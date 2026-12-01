@@ -126,6 +126,11 @@ export class LayoutStateStore {
   private unsaved: LayoutStateValues | null = null;
   /** Kept in memory only: no storage key is read or written (see {@link keepInMemory}). */
   private memoryOnly = false;
+  /**
+   * An embed's document that starts from the origin's shared preferences (see
+   * {@link seedFromShared}) when it is first read and nothing is stored under it yet.
+   */
+  private seedShared = false;
 
   constructor(
     storageKey: string = LAYOUT_STATE_STORAGE_KEY,
@@ -182,6 +187,31 @@ export class LayoutStateStore {
     return this.memoryOnly;
   }
 
+  /**
+   * An embed's document starts, once, from the preferences upstream kept per origin and shared
+   * with the standalone app (the old keys: panel sizes, the conversation list's view, collapsed
+   * sections, expanded projects and families), read from those keys, or from the standalone
+   * app's document where it carried them in already. The old keys stay for the standalone app.
+   */
+  seedFromShared(): void {
+    this.seedShared = true;
+    this.cache = null;
+  }
+
+  /** The shared preferences an embed's new document starts from (see {@link seedFromShared}). */
+  private sharedSeed(): LayoutStateValues | null {
+    if (!this.seedShared || this.scope === "" || this.memoryOnly) return null;
+    if (readStorage(this.storageKey) !== null) return null;
+    const standalone = readLayoutStateText(readStorage(this.baseKey));
+    const seed: Record<string, unknown> = {};
+    for (const [legacyKey, slot] of Object.entries(this.baseLegacy)) {
+      const legacy = parseJson(readStorage(legacyKey));
+      const value = legacy !== undefined ? legacy : standalone[slot];
+      if (value !== undefined) seed[slot] = value;
+    }
+    return Object.keys(seed).length > 0 ? Object.freeze(seed) : null;
+  }
+
   private storedTexts(): (string | null)[] {
     return [this.storageKey, ...Object.keys(this.legacy)].map(readStorage);
   }
@@ -197,6 +227,11 @@ export class LayoutStateStore {
     }
     const [raw = null, ...legacyRaw] = stored;
     let values = readLayoutStateText(raw);
+    const seed = this.sharedSeed();
+    if (seed) {
+      values = seed;
+      this.persist(values);
+    }
     const legacyKeys = Object.keys(this.legacy);
     if (legacyRaw.some((text) => text !== null)) {
       const merged: Record<string, unknown> = { ...values };
