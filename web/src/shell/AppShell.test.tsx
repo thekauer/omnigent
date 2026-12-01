@@ -3289,7 +3289,46 @@ describe("FilesPanel visibility", () => {
     expect(builtIns.bridge.getState().settings.showHidden).toBe(true);
   });
 
+  it("keeps the sort on this device and writes no settings document by default, as upstream", () => {
+    useEnvironmentMock.mockReturnValue({
+      data: { available: true, root: null },
+      isLoading: false,
+    } as unknown as ReturnType<typeof useWorkspaceEnvironment>);
+    mockConversations([
+      { id: "conv_abc", permission_level: null },
+      { id: "conv_xyz", permission_level: null },
+    ]);
+    localStorage.setItem("omnigent:files-panel-preferences", JSON.stringify({ sort: "size" }));
+    try {
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      render(sessionShellTree(qc, "/c/conv_abc", <SessionNavButton to="/c/conv_xyz" />));
+      expect(builtIns.bridge.getState().settings).toMatchObject({
+        showHidden: true,
+        sortOrder: "size",
+      });
+      act(() => builtIns.bridge.updateSettings({ sortOrder: "recent", showHidden: false }));
+      expect(builtIns.bridge.getState().settings).toMatchObject({
+        showHidden: false,
+        sortOrder: "recent",
+      });
+      expect(localStorage.getItem(SETTINGS_STORAGE_KEY)).toBeNull();
+      expect(localStorage.getItem("omnigent:files-panel-preferences")).toBe('{"sort":"recent"}');
+      // The eye is this session's: the next one shows hidden files again.
+      fireEvent.click(screen.getByTestId("nav-session"));
+      expect(builtIns.bridge.getState().settings).toMatchObject({
+        showHidden: true,
+        sortOrder: "recent",
+      });
+    } finally {
+      localStorage.removeItem("omnigent:files-panel-preferences");
+    }
+  });
+
   it("reads the Files settings from the settings JSON, the sort written back and the eye per session", () => {
+    configurationService.update("omnigent.workbench.persistViewState", true, "memory");
+    onTestFinished(() =>
+      configurationService.update("omnigent.workbench.persistViewState", undefined, "memory"),
+    );
     useEnvironmentMock.mockReturnValue({
       data: { available: true, root: null },
       isLoading: false,

@@ -13,6 +13,18 @@
   ],
   "browser": "./extension.ts",
   "contributes": {
+    "configuration": {
+      "title": "Changes",
+      "properties": {
+        "omnigent.changes.showViewMode": {
+          "type": "boolean",
+          "default": false,
+          "scope": "window",
+          "defaultOverridable": true,
+          "description": "Shows the Changes tab's View as Tree and View as List toggle. Off (the default), the changed files are a flat list."
+        }
+      }
+    },
     "views": {
       "omnigent.rightPanel": [
         {
@@ -91,12 +103,12 @@
       "view/title": [
         {
           "command": "omnigent.changes.viewAsTree",
-          "when": "view == omnigent.changes.view && omnigent.changes.viewMode != tree",
+          "when": "view == omnigent.changes.view && config.omnigent.changes.showViewMode && omnigent.changes.viewMode != tree",
           "group": "navigation@1"
         },
         {
           "command": "omnigent.changes.viewAsList",
-          "when": "view == omnigent.changes.view && omnigent.changes.viewMode == tree",
+          "when": "view == omnigent.changes.view && config.omnigent.changes.showViewMode && omnigent.changes.viewMode == tree",
           "group": "navigation@2"
         },
         {

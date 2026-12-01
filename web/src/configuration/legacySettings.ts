@@ -1,12 +1,9 @@
 // The localStorage keys that held settings before the settings document, and how each
 // carries into it. The store reads them on its first read, writes their values into the
-// document's text and removes them once every value is there (the M10b rule).
+// document's text and removes them once every value is there (the M10b rule). The Files sort's
+// device key is not one: it stays the sort's home unless view state persists
+// (`lib/filesPanelPreferences.ts`).
 
-import {
-  FILES_SORT_ORDER_SETTING,
-  LEGACY_FILES_PANEL_STORAGE_KEY,
-  legacyFilesSettingsWrites,
-} from "@/lib/filesPanelPreferences";
 import {
   LEGACY_COLOR_CUSTOMIZATIONS_STORAGE_KEY,
   LEGACY_THEME_OPTIONS_STORAGE_KEY,
@@ -34,12 +31,6 @@ export const LEGACY_SETTINGS_SOURCES: readonly LegacySettingsSource[] = Object.f
     ],
     writes: ([options, variants, customizations], existing) =>
       legacyThemeSettingsWrites({ options, variants, customizations }, existing),
-  },
-  {
-    // Layout L1: the Files and Changes tabs' sort.
-    storageKeys: [LEGACY_FILES_PANEL_STORAGE_KEY],
-    writes: ([preferences], existing) => legacyFilesSettingsWrites(preferences, existing),
-    settings: [FILES_SORT_ORDER_SETTING],
   },
 ]);
 

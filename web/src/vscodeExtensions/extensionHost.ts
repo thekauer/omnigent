@@ -19,6 +19,7 @@ import { registerSectionCommands } from "@/workbench/sectionCommands";
 import { registerSessionCommands } from "@/workbench/sessionCommands";
 import { type LayoutService, layoutService } from "@/workbench/layoutService";
 import { registerLayoutSettingsSchema } from "@/shell/layoutSettingsSchema";
+import { persistsViewState } from "@/workbench/layoutSettings";
 import { type WorkbenchContext, workbenchContext } from "@/workbench/workbenchContext";
 import { type ViewContainerRegistry, viewContainers } from "@/workbench/viewContainers";
 import {
@@ -210,6 +211,7 @@ export function createExtensionRuntime(options: ExtensionRuntimeOptions = {}): E
     isBuiltInCommand: (command) => commands.isBuiltIn(command),
     showError: (message) => toastNotifications.error(message),
     workspace,
+    persistFilters: () => persistsViewState(menuSettings),
     // VS Code's `<view>.focus`: the workspace on screen shows the view's tab and focuses it.
     // A side bar view's: the side bar shows its container.
     registerFocusCommand: (extensionId, command, viewId, builtIn) =>

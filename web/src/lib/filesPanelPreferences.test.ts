@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import filesManifest from "@/builtinExtensions/omnigent.files/package.json";
 import { SettingsStore } from "@/configuration/settingsStore";
-import { readStoredSettings, SETTINGS_STORAGE_KEY } from "@/configuration/settingsDocument";
+import { SETTINGS_STORAGE_KEY } from "@/configuration/settingsDocument";
 import {
   DEFAULT_FILES_SHOW_HIDDEN,
   DEFAULT_FILES_SORT_ORDER,
@@ -10,14 +10,13 @@ import {
   FILES_SORT_ORDER_SETTING,
   filesSortOrder,
   LEGACY_FILES_PANEL_STORAGE_KEY,
-  legacyFilesSettingsWrites,
+  readDeviceFilesSortOrder,
+  writeDeviceFilesSortOrder,
 } from "./filesPanelPreferences";
 
 afterEach(() => {
   localStorage.clear();
 });
-
-const stored = () => readStoredSettings(localStorage.getItem(SETTINGS_STORAGE_KEY));
 
 describe("filesPanelPreferences", () => {
   it("registers its settings with the defaults the panel falls back to", () => {
@@ -34,31 +33,22 @@ describe("filesPanelPreferences", () => {
     expect(filesSortOrder(3)).toBeUndefined();
   });
 
-  it("carries the legacy sort into the document unless the document sets one", () => {
-    expect(legacyFilesSettingsWrites({ sort: "size" }, {})).toEqual([
-      [[FILES_SORT_ORDER_SETTING], "size"],
-    ]);
-    expect(
-      legacyFilesSettingsWrites({ sort: "size" }, { [FILES_SORT_ORDER_SETTING]: "type" }),
-    ).toEqual([]);
-    // The wrong shape or an unknown sort carries nothing.
-    for (const legacy of [undefined, null, [true], "recent", { sort: "bogus" }, { sort: 1 }]) {
-      expect(legacyFilesSettingsWrites(legacy, {})).toEqual([]);
+  it("keeps the sort on this device, under the upstream key", () => {
+    expect(readDeviceFilesSortOrder()).toBeUndefined();
+    writeDeviceFilesSortOrder("size");
+    expect(localStorage.getItem(LEGACY_FILES_PANEL_STORAGE_KEY)).toBe('{"sort":"size"}');
+    expect(readDeviceFilesSortOrder()).toBe("size");
+    for (const raw of ["}{not json", "[1]", '{"sort":"bogus"}', '{"sort":1}']) {
+      localStorage.setItem(LEGACY_FILES_PANEL_STORAGE_KEY, raw);
+      expect(readDeviceFilesSortOrder()).toBeUndefined();
     }
   });
 
-  it("is migrated into the settings document on the first read, and the old key goes", () => {
+  it("is not carried into the settings document: no document is written for it", () => {
     localStorage.setItem(LEGACY_FILES_PANEL_STORAGE_KEY, JSON.stringify({ sort: "recent" }));
     const store = new SettingsStore();
-    expect(store.read().values[FILES_SORT_ORDER_SETTING]).toBe("recent");
-    expect(stored().text).toContain('"omnigent.files.sortOrder": "recent"');
-    expect(localStorage.getItem(LEGACY_FILES_PANEL_STORAGE_KEY)).toBeNull();
-  });
-
-  it("drops a malformed legacy key without writing a document", () => {
-    localStorage.setItem(LEGACY_FILES_PANEL_STORAGE_KEY, "}{not json");
-    new SettingsStore().read();
+    expect(store.read().values[FILES_SORT_ORDER_SETTING]).toBeUndefined();
     expect(localStorage.getItem(SETTINGS_STORAGE_KEY)).toBeNull();
-    expect(localStorage.getItem(LEGACY_FILES_PANEL_STORAGE_KEY)).toBeNull();
+    expect(localStorage.getItem(LEGACY_FILES_PANEL_STORAGE_KEY)).toBe('{"sort":"recent"}');
   });
 });

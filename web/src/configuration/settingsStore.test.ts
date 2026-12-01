@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { LEGACY_FILES_PANEL_STORAGE_KEY } from "@/lib/filesPanelPreferences";
-import { LEGACY_VARIANTS_STORAGE_KEY } from "@/theme/themeSettingKeys";
+import {
+  LEGACY_COLOR_CUSTOMIZATIONS_STORAGE_KEY,
+  LEGACY_VARIANTS_STORAGE_KEY,
+} from "@/theme/themeSettingKeys";
 import { LEGACY_SETTINGS_STORAGE_KEYS } from "./legacySettings";
 import { readStoredSettings, SETTINGS_STORAGE_KEY, SETTINGS_TEXT_LIMIT } from "./settingsDocument";
 import { type SettingsDocumentChange, SettingsStore, SettingsWriteError } from "./settingsStore";
@@ -13,11 +15,14 @@ afterEach(() => localStorage.clear());
 describe("SettingsStore", () => {
   it("carries every legacy source into one document, and removes them all once it can", () => {
     localStorage.setItem(LEGACY_VARIANTS_STORAGE_KEY, JSON.stringify({ density: "compact" }));
-    localStorage.setItem(LEGACY_FILES_PANEL_STORAGE_KEY, JSON.stringify({ sort: "size" }));
+    localStorage.setItem(
+      LEGACY_COLOR_CUSTOMIZATIONS_STORAGE_KEY,
+      JSON.stringify({ "--ui-accent": "#123456" }),
+    );
     const store = new SettingsStore();
     expect(store.read().values).toEqual({
       "omnigent.style.density": "compact",
-      "omnigent.files.sortOrder": "size",
+      "workbench.colorCustomizations": { "--ui-accent": "#123456" },
     });
     for (const key of LEGACY_SETTINGS_STORAGE_KEYS) expect(localStorage.getItem(key)).toBeNull();
   });
@@ -27,16 +32,16 @@ describe("SettingsStore", () => {
       SETTINGS_STORAGE_KEY,
       JSON.stringify({ version: 1, text: "{ broken", values: { "acme.x.y": 1 } }),
     );
-    localStorage.setItem(LEGACY_FILES_PANEL_STORAGE_KEY, JSON.stringify({ sort: "type" }));
+    localStorage.setItem(LEGACY_VARIANTS_STORAGE_KEY, JSON.stringify({ density: "compact" }));
     const store = new SettingsStore();
     expect(store.read()).toMatchObject({
       valid: false,
-      values: { "acme.x.y": 1, "omnigent.files.sortOrder": "type" },
+      values: { "acme.x.y": 1, "omnigent.style.density": "compact" },
     });
-    expect(localStorage.getItem(LEGACY_FILES_PANEL_STORAGE_KEY)).not.toBeNull();
+    expect(localStorage.getItem(LEGACY_VARIANTS_STORAGE_KEY)).not.toBeNull();
     store.saveText('{ "acme.x.y": 1 }');
-    expect(store.read().values).toEqual({ "acme.x.y": 1, "omnigent.files.sortOrder": "type" });
-    expect(localStorage.getItem(LEGACY_FILES_PANEL_STORAGE_KEY)).toBeNull();
+    expect(store.read().values).toEqual({ "acme.x.y": 1, "omnigent.style.density": "compact" });
+    expect(localStorage.getItem(LEGACY_VARIANTS_STORAGE_KEY)).toBeNull();
   });
 
   it("edits several keys in one write and one event, naming the paths and the writer", () => {
@@ -69,9 +74,9 @@ describe("SettingsStore", () => {
   it("clears the document and only the legacy keys it is given", () => {
     const store = new SettingsStore();
     store.edit([[["acme.x.a"], 1]]);
-    localStorage.setItem(LEGACY_FILES_PANEL_STORAGE_KEY, "{}");
+    localStorage.setItem(LEGACY_COLOR_CUSTOMIZATIONS_STORAGE_KEY, "{}");
     store.clear(undefined, [LEGACY_VARIANTS_STORAGE_KEY]);
     expect(localStorage.getItem(SETTINGS_STORAGE_KEY)).toBeNull();
-    expect(localStorage.getItem(LEGACY_FILES_PANEL_STORAGE_KEY)).toBe("{}");
+    expect(localStorage.getItem(LEGACY_COLOR_CUSTOMIZATIONS_STORAGE_KEY)).toBe("{}");
   });
 });

@@ -1,6 +1,7 @@
 // The Changes tab: the changed files of the workspace on screen, as a flat list
-// with folder subtitles or as a folder tree ("View as List" / "View as Tree",
-// remembered per chat session), grouped by repository, with the search field,
+// with folder subtitles or as a folder tree ("View as List" / "View as Tree", shown with
+// `omnigent.changes.showViewMode` and remembered per chat session with
+// `omnigent.workbench.persistViewState`), grouped by repository, with the search field,
 // sort order and hidden-files toggle of the Files views.
 import type * as Omnigent from "omnigent";
 import {
@@ -38,6 +39,10 @@ export const HIDDEN_TOOLTIP_CONTEXT_KEY = "omnigent.changes.hiddenFilesTooltip";
 /** The workspaceState key of the mode, per chat session. */
 export const VIEW_MODE_STATE_KEY = "viewMode";
 const FILES_SECTION = "omnigent.files";
+/** Shows the tree toggle; off, the list is flat. */
+export const SHOW_VIEW_MODE_SETTING = "omnigent.changes.showViewMode";
+/** Remembers the mode per chat session; off, a session switch goes back to the list. */
+export const PERSIST_VIEW_STATE_SETTING = "omnigent.workbench.persistViewState";
 
 export function activate(context: Omnigent.ExtensionContext): void {
   let mode: ViewMode = "list";
@@ -102,11 +107,18 @@ export function activate(context: Omnigent.ExtensionContext): void {
     setContext(VIEW_MODE_CONTEXT_KEY, mode);
     rebuild();
   };
-  const readMode = () => normalizeMode(context.workspaceState.get(VIEW_MODE_STATE_KEY));
+  const enabled = (key: string) => omnigent.workspace.getConfiguration().get(key) === true;
+  const showsViewMode = () => enabled(SHOW_VIEW_MODE_SETTING);
+  const persists = () => enabled(PERSIST_VIEW_STATE_SETTING);
+  // The mode the next session starts in: its remembered one when that is on, else the list.
+  const readMode = (): ViewMode => {
+    if (!showsViewMode() || !persists()) return "list";
+    return normalizeMode(context.workspaceState.get(VIEW_MODE_STATE_KEY));
+  };
   const setMode = async (next: ViewMode) => {
     applyMode(next);
     // Without a chat session there is nothing to remember it for.
-    if (omnigent.workspace.activeSessionId !== undefined) {
+    if (omnigent.workspace.activeSessionId !== undefined && persists()) {
       await context.workspaceState.update(VIEW_MODE_STATE_KEY, next);
     }
   };
@@ -140,6 +152,15 @@ export function activate(context: Omnigent.ExtensionContext): void {
     omnigent.workspace.onDidChangeChangedFiles(onWorkspace),
     omnigent.workspace.onDidChangeConfiguration((event) => {
       if (event.affectsConfiguration(FILES_SECTION)) rebuild();
+      // The toggle went away: back to the list. The settings turning on (an extension's
+      // defaults arriving) brings back the session's remembered mode.
+      if (
+        event.affectsConfiguration(SHOW_VIEW_MODE_SETTING) ||
+        event.affectsConfiguration(PERSIST_VIEW_STATE_SETTING)
+      ) {
+        if (!showsViewMode()) applyMode("list");
+        else if (persists()) applyMode(readMode());
+      }
     }),
     view.onDidChangeFilter(rebuild),
     // A list that failed to load (a 502 on the first fetch, say) retries when shown.

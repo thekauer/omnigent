@@ -77,6 +77,8 @@ import {
   FILES_SHOW_HIDDEN_SETTING,
   FILES_SORT_ORDER_SETTING,
   filesSortOrder,
+  readDeviceFilesSortOrder,
+  writeDeviceFilesSortOrder,
 } from "@/lib/filesPanelPreferences";
 import { useOptimisticTitle } from "@/lib/optimisticTitles";
 import { derivePermissionLevel, isOwnerLevel } from "@/lib/permissionsApi";
@@ -222,7 +224,11 @@ import { TITLE_BAR_VISIBLE_SETTING, useTitleBarSetting } from "@/workbench/title
 import { useProductHidesPart } from "@/workbench/productLayout";
 import { isActiveWorkbenchScope, useWorkbenchScope } from "@/workbench/workbenchScope";
 import type { LayoutStateStore } from "@/workbench/layoutState";
-import { installLayoutIntentMigration, persistsViewState } from "@/workbench/layoutSettings";
+import {
+  installLayoutIntentMigration,
+  PERSIST_VIEW_STATE_SETTING,
+  persistsViewState,
+} from "@/workbench/layoutSettings";
 import { TitleBar } from "./TitleBar";
 import { setShellNavigator } from "@/workbench/navigationCommands";
 import { contributedNavigation, navigationRefsNow } from "@/workbench/sidebarNavigation";
@@ -774,9 +780,16 @@ function AppShellImpl() {
     filesPanelShowHiddenOverride ??
     (typeof configuredShowHidden === "boolean" ? configuredShowHidden : DEFAULT_FILES_SHOW_HIDDEN);
   // One source of truth for the Changes list order and the FileViewer prev/next order
-  // (otherwise the "X/N" index won't match the list position): `omnigent.files.sortOrder`.
-  const filesPanelSort =
-    filesSortOrder(useConfigurationValue(FILES_SORT_ORDER_SETTING)) ?? DEFAULT_FILES_SORT_ORDER;
+  // (otherwise the "X/N" index won't match the list position): kept on this device, as
+  // upstream, or `omnigent.files.sortOrder` when view state persists.
+  const persistViewState = useConfigurationValue(PERSIST_VIEW_STATE_SETTING) === true;
+  const [deviceFilesSort, setDeviceFilesSort] = useState<ChangedSort>(
+    () => readDeviceFilesSortOrder() ?? DEFAULT_FILES_SORT_ORDER,
+  );
+  const configuredFilesSort = filesSortOrder(useConfigurationValue(FILES_SORT_ORDER_SETTING));
+  const filesPanelSort = persistViewState
+    ? (configuredFilesSort ?? deviceFilesSort)
+    : deviceFilesSort;
   const [panelInitialKey, setPanelInitialKeyState] = useState<string | null>(null);
   const [executionLogsKey, setExecutionLogsKey] = useState<string | null>(null);
   const [filesPanelOpen, setFilesPanelOpen] = useState(false);
@@ -1970,6 +1983,11 @@ function AppShellImpl() {
   }, [rightRailTab, openPanels, openFiles, selectedFilePath, selectedTerminalKey]);
 
   const handleFilesSortChange = useCallback((s: ChangedSort) => {
+    if (!persistsViewState()) {
+      setDeviceFilesSort(s);
+      writeDeviceFilesSortOrder(s);
+      return;
+    }
     try {
       configurationService.update(FILES_SORT_ORDER_SETTING, s);
     } catch (error) {

@@ -16,7 +16,13 @@ import { RailViewRegistry } from "@/shell/railViews";
 import { SCROLL_RESTORE_BUDGET_MS } from "@/shell/useScrollRestore";
 import { WorkspaceBridge } from "@/shell/workspaceBridge";
 import { type BuiltInHarness, changedFile, startBuiltIns } from "@/test/builtInExtensions";
-import { VIEW_ID } from "./extension";
+import { configurationService } from "@/configuration/configurationService";
+import { PERSIST_VIEW_STATE_SETTING, SHOW_VIEW_MODE_SETTING, VIEW_ID } from "./extension";
+
+/** Turns on the opt-ins for this test (the tree toggle, view state per session). */
+function optIn(...keys: string[]) {
+  for (const key of keys) configurationService.update(key, true, "memory");
+}
 
 let harness: BuiltInHarness;
 
@@ -53,13 +59,27 @@ const rowButton = (path: string) => screen.findByRole("button", { name: path });
 
 beforeEach(() => copyTextMock.mockClear());
 afterEach(async () => {
+  for (const key of [SHOW_VIEW_MODE_SETTING, PERSIST_VIEW_STATE_SETTING]) {
+    configurationService.update(key, undefined, "memory");
+  }
   cleanup();
   clearExpandStates();
   await harness?.dispose();
 });
 
 describe("Changes tab chrome", () => {
-  it("has the Changes heading, View as Tree and Refresh, the search field, Sort and the hidden toggle", async () => {
+  it("has the Changes heading, Refresh, the search field, Sort and the hidden toggle, as upstream", async () => {
+    await start({ files: [changedFile("src/app.ts")] });
+    render(view());
+    expect(await screen.findByRole("heading", { name: "Changes" })).toBeInTheDocument();
+    const titleActions = Array.from(document.querySelectorAll("[data-view-action]")).map((node) =>
+      node.getAttribute("aria-label"),
+    );
+    expect(titleActions).toEqual(["Refresh files", "Sort: Filename", "Hide hidden files"]);
+  });
+
+  it("adds View as Tree with omnigent.changes.showViewMode", async () => {
+    optIn(SHOW_VIEW_MODE_SETTING);
     await start({ files: [changedFile("src/app.ts")] });
     render(view());
     expect(await screen.findByRole("heading", { name: "Changes" })).toBeInTheDocument();
@@ -296,7 +316,23 @@ describe("Changes tab search, sort and hidden files", () => {
     expect(await screen.findByText('No changed files match "zzz"')).toBeInTheDocument();
   });
 
-  it("keeps each session's search text", async () => {
+  it("clears the search text on a session switch by default, as upstream", async () => {
+    await start({ files, sessionId: "conv_a" });
+    const { rerender } = render(view("conv_a"));
+    await rowButton("src/Alpha.ts");
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "beta" } });
+    await waitFor(() => expect(rowNames()).toEqual(["docs/beta.md"]));
+    await act(() => harness.publish({ sessionId: "conv_b" }));
+    rerender(view("conv_b"));
+    await waitFor(() => expect(rowNames()).toHaveLength(3));
+    await act(() => harness.publish({ sessionId: "conv_a" }));
+    rerender(view("conv_a"));
+    await waitFor(() => expect(rowNames()).toHaveLength(3));
+    expect(screen.getByRole("searchbox")).toHaveValue("");
+  });
+
+  it("keeps each session's search text with omnigent.workbench.persistViewState", async () => {
+    optIn(PERSIST_VIEW_STATE_SETTING);
     await start({ files, sessionId: "conv_a" });
     const { rerender } = render(view("conv_a"));
     await rowButton("src/Alpha.ts");
@@ -392,7 +428,23 @@ describe("Changes tab list and tree", () => {
     changedFile("README.md"),
   ];
 
+  it("goes back to the list on a session switch without persistViewState", async () => {
+    optIn(SHOW_VIEW_MODE_SETTING);
+    await start({ files, sessionId: "conv_a" });
+    const { rerender } = render(view("conv_a"));
+    await rowButton("src/b.ts");
+    fireEvent.click(screen.getByRole("button", { name: "View as Tree" }));
+    expect(await screen.findByRole("button", { name: "View as List" })).toBeInTheDocument();
+    await act(() => harness.publish({ sessionId: "conv_b" }));
+    rerender(view("conv_b"));
+    expect(await screen.findByRole("button", { name: "View as Tree" })).toBeInTheDocument();
+    await act(() => harness.publish({ sessionId: "conv_a" }));
+    rerender(view("conv_a"));
+    expect(await screen.findByRole("button", { name: "View as Tree" })).toBeInTheDocument();
+  });
+
   it("toggles to a folder tree and back, remembering the mode per session", async () => {
+    optIn(SHOW_VIEW_MODE_SETTING, PERSIST_VIEW_STATE_SETTING);
     await start({ files, sessionId: "conv_a" });
     const { rerender } = render(view("conv_a"));
     await rowButton("src/b.ts");

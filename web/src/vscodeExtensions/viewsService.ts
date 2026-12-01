@@ -169,6 +169,11 @@ export interface ViewsServiceOptions {
   showError: (message: string) => void;
   /** The workspace on screen; views keep their filter text per its session. */
   workspace?: ViewsWorkspace;
+  /**
+   * Whether a view's filter text is kept per chat session (`omnigent.workbench.persistViewState`).
+   * Without it (or when it answers false) a session switch clears the filters, as upstream.
+   */
+  persistFilters?: () => boolean;
   /** Called whenever a view comes on screen, for host-side refreshes. */
   onViewShown?: (viewId: string) => void;
   /**
@@ -441,7 +446,10 @@ export class ViewsService {
     const session = this.currentSession();
     if (session === this.workspaceSession) return;
     this.workspaceSession = session;
+    const keepFilters = this.options.persistFilters?.() === true;
     for (const entry of this.views.values()) {
+      // Not kept per session: the next session's search starts empty.
+      if (!keepFilters) entry.filters.clear();
       const tree = entry.tree;
       if (!tree) continue;
       const filter = entry.filters.get(sessionKey(session)) ?? "";

@@ -390,6 +390,7 @@ describe("view filter, submenus, notices and visibility", () => {
       changed: new EventEmitter<unknown>(),
     };
     const shown = vi.fn();
+    const persistFilters = { value: false };
     const views = new ViewsService({
       registry,
       contextKeys,
@@ -402,6 +403,7 @@ describe("view filter, submenus, notices and visibility", () => {
         onDidChangeChangedFiles: workspace.changed.event,
       },
       onViewShown: shown,
+      persistFilters: () => persistFilters.value,
     });
     const { contributions, warnings } = parseContributions("pub.rich", RICH);
     expect(warnings).toEqual([]);
@@ -445,6 +447,7 @@ describe("view filter, submenus, notices and visibility", () => {
       changed,
       ui,
       shown,
+      persistFilters,
       setRoots: (next: string[]) => {
         roots = next;
         changed.fire();
@@ -496,8 +499,25 @@ describe("view filter, submenus, notices and visibility", () => {
     expect(registry.get(view)?.actions[0]?.tooltip).toBe(`2||true||${view}|`);
   });
 
+  it("clears the filter text on a session switch unless filters persist", async () => {
+    const { tree, ui, workspace } = richSetup();
+    const { rerender } = render(ui("s1"));
+    const search = await screen.findByRole("searchbox", { name: "Search things" });
+    fireEvent.change(search, { target: { value: "tw" } });
+    expect(tree.filter).toBe("tw");
+    workspace.activeSessionId = "s2";
+    workspace.changed.fire(undefined);
+    rerender(ui("s2"));
+    expect(tree.filter).toBe("");
+    workspace.activeSessionId = "s1";
+    workspace.changed.fire(undefined);
+    rerender(ui("s1"));
+    expect(tree.filter).toBe("");
+  });
+
   it("keeps the filter text per session and tells the extension", async () => {
-    const { tree, ui, workspace, changed } = richSetup();
+    const { tree, ui, workspace, changed, persistFilters } = richSetup();
+    persistFilters.value = true;
     const seen: string[] = [];
     tree.onDidChangeFilter((text) => {
       seen.push(text);
