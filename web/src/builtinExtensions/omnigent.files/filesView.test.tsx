@@ -292,7 +292,7 @@ describe("Files tab states", () => {
     await harness.publish({ settings: { sortOrder: "alpha", showHidden: false } });
     render(view());
     expect(
-      await screen.findByText("All files are hidden. Click the eye icon to reveal them."),
+      await screen.findByText("All files are hidden — click the eye icon to reveal them."),
     ).toBeInTheDocument();
   });
 
@@ -438,7 +438,7 @@ describe("Files tab tree", () => {
     render(view());
     fireEvent.click(await folder("src"));
     expect(
-      await screen.findByText("All files are hidden. Click the eye icon to reveal them."),
+      await screen.findByText("All files are hidden — click the eye icon to reveal them."),
     ).toBeInTheDocument();
   });
 
@@ -759,7 +759,7 @@ describe("Files tab search", () => {
     search("zzz");
     expect(
       await screen.findByText(
-        'No files match "zzz". The search stopped early, so results may be incomplete.',
+        'No files match "zzz" — the search stopped early, so results may be incomplete',
       ),
     ).toBeInTheDocument();
   });
@@ -770,7 +770,7 @@ describe("Files tab search", () => {
     render(view());
     search("a");
     expect(
-      await screen.findByText("Search stopped early, so results may be incomplete."),
+      await screen.findByText("Search stopped early — results may be incomplete."),
     ).toBeInTheDocument();
   });
 
@@ -781,7 +781,7 @@ describe("Files tab search", () => {
     render(view());
     search("ci");
     const line = await screen.findByText(/1 match in hidden directories/);
-    expect(line).toHaveTextContent("Search stopped early, so results may be incomplete.");
+    expect(line).toHaveTextContent("Search stopped early — results may be incomplete.");
     fireEvent.click(within(line).getByRole("button", { name: "Show hidden files" }));
     await waitFor(() => expect(harness.updateSettings).toHaveBeenCalledWith({ showHidden: true }));
   });

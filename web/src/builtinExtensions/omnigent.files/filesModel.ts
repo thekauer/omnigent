@@ -350,9 +350,10 @@ export function parentPath(path: string): string {
 export const LOADING = "Loading…";
 export const NO_FILES = "No files in workspace";
 export const FOLDER_FAILED = "Failed to load this folder.";
-export const ALL_HIDDEN = "All files are hidden. Click the eye icon to reveal them.";
+// Upstream product text, its em dashes kept (written as escapes).
+export const ALL_HIDDEN = "All files are hidden \u2014 click the eye icon to reveal them.";
 export const SEARCHING = "Searching…";
-const STOPPED_EARLY = "Search stopped early, so results may be incomplete.";
+const STOPPED_EARLY = "Search stopped early \u2014 results may be incomplete.";
 
 const plural = (count: number, word: string, suffix = "s") =>
   `${count} ${word}${count === 1 ? "" : suffix}`;
@@ -397,7 +398,7 @@ export function searchView(
   if (entries.length === 0) {
     return {
       results: [],
-      message: `No files match "${state.query}"${truncated ? `. ${STOPPED_EARLY.replace("Search", "The search")}` : ""}`,
+      message: `No files match "${state.query}"${truncated ? " \u2014 the search stopped early, so results may be incomplete" : ""}`,
       severity: undefined,
     };
   }

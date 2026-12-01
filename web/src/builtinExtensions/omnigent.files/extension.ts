@@ -313,7 +313,7 @@ export function activate(context: Omnigent.ExtensionContext): void {
           text: "Asleep",
           icon: "moon",
           tooltip:
-            "Agent is asleep. Files are shown live from the host; send a message to wake it.",
+            "Agent is asleep \u2014 files shown live from the host. Send a message to wake it.",
         }
       : undefined;
     const rootListing = state.listings.get(at);
