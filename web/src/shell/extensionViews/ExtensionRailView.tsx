@@ -1210,14 +1210,21 @@ function ViewTree({
       />
     );
   } else if (rows.length > 0) {
+    // A flat list reads as one, as the classic lists' <ul> did.
+    const listRoles = listLayout && !matchLayout;
     body = (
-      <div className="relative w-full" style={{ height: `${virtualizer.getTotalSize()}px` }}>
+      <div
+        role={listRoles ? "list" : undefined}
+        className="relative w-full"
+        style={{ height: `${virtualizer.getTotalSize()}px` }}
+      >
         {virtualizer.getVirtualItems().map((item) => {
           const row = rows[item.index];
           if (!row) return null;
           return (
             <div
               key={item.key}
+              role={listRoles ? "listitem" : undefined}
               data-index={item.index}
               data-tree-item={row.node.handle}
               aria-selected={selected === row.node.handle || undefined}

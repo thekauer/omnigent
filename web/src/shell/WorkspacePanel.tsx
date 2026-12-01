@@ -2163,15 +2163,31 @@ function WorkspacePanelImpl({
                 name={rightRailTab === "github" ? "pull requests" : "this view"}
                 resetKey={JSON.stringify([conversationId, activeView.extensionViewId])}
               >
-                <ExtensionRailView
-                  key={activeView.extensionViewId}
-                  viewId={activeView.extensionViewId}
-                  settled={extensionViewsSettled}
-                  conversationId={conversationId}
-                  visible={open && !inert}
-                  focusToken={viewFocusToken}
-                  onFocused={() => setViewFocusRequest(null)}
-                />
+                {rightRailTab === "changes" ? (
+                  // The classic Changes list sat in the Files pane's wrapper, so the dark
+                  // rail kept its card surface (the rail clears only its direct children's).
+                  <div className="flex min-h-0 flex-1 flex-col">
+                    <ExtensionRailView
+                      key={activeView.extensionViewId}
+                      viewId={activeView.extensionViewId}
+                      settled={extensionViewsSettled}
+                      conversationId={conversationId}
+                      visible={open && !inert}
+                      focusToken={viewFocusToken}
+                      onFocused={() => setViewFocusRequest(null)}
+                    />
+                  </div>
+                ) : (
+                  <ExtensionRailView
+                    key={activeView.extensionViewId}
+                    viewId={activeView.extensionViewId}
+                    settled={extensionViewsSettled}
+                    conversationId={conversationId}
+                    visible={open && !inert}
+                    focusToken={viewFocusToken}
+                    onFocused={() => setViewFocusRequest(null)}
+                  />
+                )}
               </RenderErrorBoundary>
             ) : scopeView === "extension" ? (
               // A built-in tab whose built-in view never registered: say so, never blank.
