@@ -1,7 +1,8 @@
 // Which layout a width picks (layout plan L9, decision 14): the mobile layout below `md`, the
 // side bar docked beside the chat in the band from 600px at aspect 3/4. The standalone app reads
-// the window's media queries; an embed reads its root's box, so a narrow host box gets the
-// mobile layout in a wide window. The desktop app keeps the desktop layout at every width.
+// the window's media queries, and so does an embed by default; an embed that opts in
+// (`breakpoints: "root"`) reads its root's box, so a narrow host box gets the mobile layout in a
+// wide window. The desktop app keeps the desktop layout at every width.
 
 import { keepsDesktopLayout } from "@/lib/desktopAppLayout";
 
@@ -62,6 +63,19 @@ export function onDidChangeWindowViewport(listener: () => void): () => void {
  * layout) or on the standalone app's <html> (the window's).
  */
 export const LAYOUT_WIDTH_ATTRIBUTE = "data-layout-width";
+
+/**
+ * What an embed's layout reads (the mount's `breakpoints` option): the window's width, as the
+ * standalone app (the default), or the root's own box.
+ */
+export type LayoutBreakpoints = "window" | "root";
+
+export function isLayoutBreakpoints(value: unknown): value is LayoutBreakpoints {
+  return value === "window" || value === "root";
+}
+
+/** Set to `root` on an embed's root that lays out by its own box (its fixed layers stay inside it). */
+export const LAYOUT_BREAKPOINTS_ATTRIBUTE = "data-layout-breakpoints";
 
 export function layoutWidthAttributeValue(viewport: LayoutViewport): "mobile" | "desktop" {
   return viewport.mobile ? "mobile" : "desktop";

@@ -195,6 +195,7 @@ describe("the product's layout", () => {
 describe("an embed's root", () => {
   it("is what the layout service measures", () => {
     const scope = createWorkbenchScope("/one");
+    scope.layout.setBreakpoints("root");
     const root = document.createElement("div");
     root.getBoundingClientRect = () => ({ width: 640, height: 480 }) as DOMRect;
     document.body.append(root);
@@ -234,8 +235,38 @@ describe("an embed's breakpoints (decision 14)", () => {
     };
   }
 
+  it("follow the window by default, as the standalone app, whatever the root's box", () => {
+    const scope = createWorkbenchScope("/window");
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <WorkbenchScopeProvider scope={scope}>{children}</WorkbenchScopeProvider>
+    );
+    const mobile = renderHook(() => [useIsMobileViewport(), useIsSideBySideSidebarViewport()], {
+      wrapper,
+    });
+    const root = mountRoot(scope, 390, 844);
+    // The test window is desktop: so is a phone-width root, its CSS marked from the window.
+    expect(root.root).toHaveAttribute(LAYOUT_WIDTH_ATTRIBUTE, "desktop");
+    expect(root.root).not.toHaveAttribute("data-layout-breakpoints");
+    expect(mobile.result.current).toEqual([false, false]);
+    expect(scope.layout.getRootViewport()).toBeNull();
+    expect(scope.layout.getRootSize()).toEqual({
+      width: window.innerWidth,
+      height: window.innerHeight,
+    });
+    // Opting in reads the root's box.
+    act(() => scope.layout.setBreakpoints("root"));
+    expect(root.root).toHaveAttribute(LAYOUT_WIDTH_ATTRIBUTE, "mobile");
+    expect(root.root).toHaveAttribute("data-layout-breakpoints", "root");
+    expect(mobile.result.current).toEqual([true, false]);
+    act(() => scope.layout.setBreakpoints("window"));
+    expect(root.root).toHaveAttribute(LAYOUT_WIDTH_ATTRIBUTE, "desktop");
+    expect(mobile.result.current).toEqual([false, false]);
+    root.remove();
+  });
+
   it("follow the root's box, not the window's, and mark it for the CSS variants", () => {
     const scope = createWorkbenchScope("/narrow");
+    scope.layout.setBreakpoints("root");
     const wrapper = ({ children }: { children: ReactNode }) => (
       <WorkbenchScopeProvider scope={scope}>{children}</WorkbenchScopeProvider>
     );
@@ -311,6 +342,7 @@ describe("the side bar's width in an embed", () => {
   it("clamps against the embed's root, not the window", () => {
     vi.spyOn(window, "innerWidth", "get").mockReturnValue(3000);
     const scope = createWorkbenchScope("/sized");
+    scope.layout.setBreakpoints("root");
     const root = document.createElement("div");
     root.getBoundingClientRect = () => ({ width: 1400, height: 900 }) as DOMRect;
     document.body.append(root);
@@ -340,6 +372,7 @@ describe("the side bar's width in an embed", () => {
     // the width read at render (the window's 3000) must still follow the root's 1000.
     vi.spyOn(window, "innerWidth", "get").mockReturnValue(3000);
     const scope = createWorkbenchScope("/first-measure");
+    scope.layout.setBreakpoints("root");
     writePanelSizePreference("sidebarWidthPx", 900, scope.state);
     function Probe() {
       return <span data-testid="width">{useResizableSidebar().width}</span>;
@@ -371,6 +404,7 @@ describe("the side bar's width in an embed", () => {
     stubWindowMediaQueries();
     const setRootWidth = installResizableWidth(390);
     const scope = createWorkbenchScope("/hidden-phone");
+    scope.layout.setBreakpoints("root");
     const root = document.createElement("div");
     document.body.append(root);
     try {
@@ -396,6 +430,7 @@ describe("the side bar's width in an embed", () => {
     const originalResizeObserver = globalThis.ResizeObserver;
     const setRootWidth = installResizableWidth(1400);
     const scope = createWorkbenchScope("/hidden");
+    scope.layout.setBreakpoints("root");
     const root = document.createElement("div");
     document.body.append(root);
     try {
@@ -743,6 +778,7 @@ function embedOn(parent: HTMLElement, name: string): { scope: WorkbenchScope; in
   root.appendChild(input);
   parent.appendChild(root);
   const scope = createWorkbenchScope(`/${name}`);
+  scope.layout.setBreakpoints("root");
   scope.layout.setRoot(root);
   return { scope, input };
 }

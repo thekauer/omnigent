@@ -475,6 +475,7 @@ describe("mobile sidebar drawer in an embed", () => {
     const originalMatchMedia = window.matchMedia;
     stubWindowMediaQueries();
     const scope = createWorkbenchScope("/phone-embed");
+    scope.layout.setBreakpoints("root");
     const root = document.createElement("div");
     root.getBoundingClientRect = () => ({ width: 390, height: 800 }) as DOMRect;
     document.body.append(root);
@@ -500,6 +501,7 @@ describe("isMobileViewport", () => {
     const originalMatchMedia = window.matchMedia;
     stubWindowMediaQueries();
     const scope = createWorkbenchScope("/phone-embed");
+    scope.layout.setBreakpoints("root");
     const root = document.createElement("div");
     root.getBoundingClientRect = () => ({ width: 390, height: 800 }) as DOMRect;
     try {

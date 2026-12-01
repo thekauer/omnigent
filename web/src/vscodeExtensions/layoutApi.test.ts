@@ -24,7 +24,10 @@ let storeCount = 0;
 /** A layout service with its own, memory-only-by-key state (no other test's document). */
 function mount(): LayoutService {
   storeCount += 1;
-  return new LayoutService(new LayoutStateStore(`omnigent:layout-api-test-${storeCount}`));
+  // These embeds lay out by their own box (the `breakpoints: "root"` opt-in).
+  const layout = new LayoutService(new LayoutStateStore(`omnigent:layout-api-test-${storeCount}`));
+  layout.setBreakpoints("root");
+  return layout;
 }
 
 /** A part the shell draws: visible or not, with a box the service reports. */

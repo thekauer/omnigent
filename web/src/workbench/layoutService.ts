@@ -9,7 +9,9 @@ import { configurationService } from "@/configuration/configurationService";
 import { CONVERSATIONS_CONTAINER } from "./viewContainers";
 import { LAYOUT_SLOTS, type LayoutStateStore, standaloneLayoutState } from "./layoutState";
 import {
+  LAYOUT_BREAKPOINTS_ATTRIBUTE,
   LAYOUT_WIDTH_ATTRIBUTE,
+  type LayoutBreakpoints,
   type LayoutViewport,
   layoutWidthAttributeValue,
   onDidChangeWindowViewport,
@@ -139,6 +141,9 @@ export class LayoutService {
   /** The root's layout once it has a box (a root not laid out yet follows the window). */
   private rootViewport: LayoutViewport | null = null;
   private readonly viewportListeners = new Set<() => void>();
+  /** What an embed's breakpoints read: the window's width (the default) or its root's box. */
+  private breakpoints: LayoutBreakpoints = "window";
+  private stopFollowingWindow: (() => void) | null = null;
 
   constructor(store: LayoutStateStore = standaloneLayoutState) {
     this.store = store;
@@ -155,10 +160,53 @@ export class LayoutService {
    */
   setRoot(root: HTMLElement | null): void {
     if (root === this.root) return;
+    this.detachRoot();
+    this.root = root;
+    this.attachRoot();
+  }
+
+  /**
+   * What the root's breakpoints and part sizes read (the mount's `breakpoints` option):
+   * `"window"` (the default) lays an embed out by the window's width, as the standalone app is;
+   * `"root"` by its root's box, so a narrow host box gets the mobile layout in a wide window.
+   */
+  setBreakpoints(mode: LayoutBreakpoints): void {
+    if (mode === this.breakpoints) return;
+    this.detachRoot();
+    this.breakpoints = mode;
+    this.attachRoot();
+  }
+
+  getBreakpoints(): LayoutBreakpoints {
+    return this.breakpoints;
+  }
+
+  private detachRoot(): void {
     this.rootObserver?.disconnect();
     this.rootObserver = null;
+    this.stopFollowingWindow?.();
+    this.stopFollowingWindow = null;
     this.root?.removeAttribute(LAYOUT_WIDTH_ATTRIBUTE);
-    this.root = root;
+    this.root?.removeAttribute(LAYOUT_BREAKPOINTS_ATTRIBUTE);
+  }
+
+  private attachRoot(): void {
+    const root = this.root;
+    if (root && this.breakpoints === "window") {
+      // The root follows the window: no box of its own, its CSS marked from the window's width.
+      const sync = () =>
+        root.setAttribute(LAYOUT_WIDTH_ATTRIBUTE, layoutWidthAttributeValue(windowViewport()));
+      sync();
+      this.stopFollowingWindow = onDidChangeWindowViewport(sync);
+      const hadViewport = this.rootViewport !== null;
+      this.rootSize = undefined;
+      this.rootViewport = null;
+      fire(this.rootListeners, undefined);
+      fire(this.layoutListeners, undefined);
+      if (hadViewport) for (const listener of [...this.viewportListeners]) listener();
+      return;
+    }
+    if (root) root.setAttribute(LAYOUT_BREAKPOINTS_ATTRIBUTE, "root");
     if (root && typeof ResizeObserver !== "undefined") {
       this.rootObserver = new ResizeObserver(() => this.measureRoot());
       this.rootObserver.observe(root);
@@ -248,7 +296,7 @@ export class LayoutService {
   onDidChangeRootSize(listener: Listener<void>): () => void {
     this.rootListeners.add(listener);
     const onResize = () => {
-      if (!this.root) listener(undefined);
+      if (!this.root || this.breakpoints === "window") listener(undefined);
     };
     if (typeof window !== "undefined") window.addEventListener("resize", onResize);
     return () => {
@@ -566,6 +614,12 @@ class ActiveLayoutService extends LayoutService {
   }
   override setRoot(root: HTMLElement | null): void {
     activeService.setRoot(root);
+  }
+  override setBreakpoints(mode: LayoutBreakpoints): void {
+    activeService.setBreakpoints(mode);
+  }
+  override getBreakpoints(): LayoutBreakpoints {
+    return activeService.getBreakpoints();
   }
   override getRoot(): HTMLElement | null {
     return activeService.getRoot();

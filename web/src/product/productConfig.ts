@@ -22,6 +22,7 @@ import {
 import { snapshotPlainData } from "@/theme/validate";
 import { BUILD_PRODUCT_FILE } from "./buildProductFile";
 import { VIEW_LOCATION_LOCKS } from "@/workbench/layoutSettings";
+import { isLayoutBreakpoints } from "@/workbench/layoutViewport";
 import {
   type ProductLayoutConfig,
   type ProductLayoutPolicy,
@@ -340,6 +341,10 @@ export function parseProductLayout(raw: unknown, origin: string): ProductLayoutC
     else if (typeof block.lockViewLocations === "boolean") {
       out.lockViewLocations = block.lockViewLocations;
     } else warn("lockViewLocations must be true or false");
+  }
+  if (block.breakpoints !== undefined) {
+    if (isLayoutBreakpoints(block.breakpoints)) out.breakpoints = block.breakpoints;
+    else warn('breakpoints must be "window" or "root"');
   }
   warnOver("layout", PRODUCT_LAYOUT_MAX_CHARS, budget, warn);
   return Object.keys(out).length > 0 ? out : undefined;

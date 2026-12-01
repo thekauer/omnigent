@@ -6,6 +6,7 @@
 // plus the React read.
 
 import { useCallback, useSyncExternalStore } from "react";
+import type { LayoutBreakpoints } from "./layoutViewport";
 import { RIGHT_PANEL_CONTAINER } from "./viewContainers";
 
 /** `product.layout`, as merged from the product's sources. Every field is optional. */
@@ -20,6 +21,11 @@ export interface ProductLayoutConfig {
   readonly containerOrder?: readonly string[];
   /** Views stay where their extensions put them: the user can't move or hide them. */
   readonly lockViewLocations?: boolean;
+  /**
+   * What an embed's breakpoints read: `"window"` (the default, as the standalone app) or
+   * `"root"`, its root's box. The mount's `breakpoints` prop wins over it.
+   */
+  readonly breakpoints?: LayoutBreakpoints;
 }
 
 const EMPTY: ProductLayoutConfig = Object.freeze({});

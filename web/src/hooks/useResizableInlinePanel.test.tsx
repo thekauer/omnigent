@@ -328,6 +328,7 @@ describe("useResizableInlinePanel in an embed (decision 14)", () => {
   // A 1200px embed root at x 100 in the 2000px window.
   function embedScope() {
     const scope = createWorkbenchScope("/embed");
+    scope.layout.setBreakpoints("root");
     const root = document.createElement("div");
     root.getBoundingClientRect = () =>
       ({ width: 1200, height: 900, left: 100, right: 1300 }) as DOMRect;
@@ -414,6 +415,7 @@ describe("useResizableInlinePanel per mount", () => {
     expect(app.result.current.panelWidth).toBe(600);
     // A 390px embed clamps its own width to nothing; the app's store must not see it.
     const scope = createWorkbenchScope("/narrow");
+    scope.layout.setBreakpoints("root");
     const root = document.createElement("div");
     root.getBoundingClientRect = () =>
       ({ width: 390, height: 800, left: 0, right: 390 }) as DOMRect;

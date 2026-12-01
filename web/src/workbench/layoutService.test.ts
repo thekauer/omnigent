@@ -166,6 +166,7 @@ describe("LayoutService layout listeners", () => {
 describe("LayoutService root removal", () => {
   it("drops the root's layout when the root is removed, and tells the viewport listeners", () => {
     const layout = new LayoutService();
+    layout.setBreakpoints("root");
     // A phone-width embed root, as a DOM element the service can measure and mark.
     const root = {
       getBoundingClientRect: () => ({ width: 390, height: 800 }),

@@ -46,6 +46,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import App from "./App";
 import { TooltipProvider } from "./components/ui/tooltip";
@@ -66,6 +67,7 @@ import { prefetchSessionHostChain } from "./hooks/useSession";
 import { resolveIdentity, setSessionHostResolver } from "./lib/identity";
 import { keepsDesktopLayout } from "./lib/desktopAppLayout";
 import type { ProductLayoutPolicy } from "./workbench/productLayout";
+import { isLayoutBreakpoints, type LayoutBreakpoints } from "./workbench/layoutViewport";
 import { isMacElectronShell, isNativeShell } from "./lib/nativeBridge";
 import {
   applyStoredUiFontSize,
@@ -178,6 +180,13 @@ export interface OmnigentAppProps extends OmnigentHostConfig {
    * server's.
    */
   product?: ProductConfig;
+  /**
+   * What this mount's breakpoints (the mobile and desktop layouts, the side bar's band) and part
+   * sizes read: `"window"` (the default) the window's width, as the standalone app; `"root"` the
+   * mount's own box, so a narrow host box gets the mobile layout in a wide window. Wins over
+   * `product.layout.breakpoints`.
+   */
+  breakpoints?: LayoutBreakpoints;
 }
 
 /**
@@ -458,6 +467,25 @@ function useEmbedProductConfig(product: ProductConfig | undefined, layout: Produ
 }
 
 /**
+ * Sets what the mount's layout reads (`breakpoints`, else the product's, else the window), before
+ * the first paint and whenever either changes.
+ */
+function useEmbedBreakpoints(workbench: WorkbenchScope, breakpoints: LayoutBreakpoints | undefined) {
+  const policy = workbench.productLayout;
+  const productBreakpoints = useSyncExternalStore(
+    useCallback((listener: () => void) => policy.subscribe(listener), [policy]),
+    () => policy.get().breakpoints,
+    () => undefined,
+  );
+  const mode: LayoutBreakpoints = isLayoutBreakpoints(breakpoints)
+    ? breakpoints
+    : (productBreakpoints ?? "window");
+  useLayoutEffect(() => {
+    workbench.layout.setBreakpoints(mode);
+  }, [workbench, mode]);
+}
+
+/**
  * The Omnigent app for the SAME-ROOT path: a plain component the host renders
  * directly inside its OWN React tree + router. Renders NO `<Router>` (that
  * would throw "Router inside a Router").
@@ -476,6 +504,7 @@ export function OmnigentApp({
   routing,
   isDarkMode,
   product,
+  breakpoints,
   ...hostConfig
 }: OmnigentAppProps = {}) {
   // Install transport config ONCE per mount (not on every render). Setting it in
@@ -497,6 +526,7 @@ export function OmnigentApp({
   useWindowExtensionHost();
   useEmbedProductTheme(product);
   useEmbedProductConfig(product, workbench.productLayout);
+  useEmbedBreakpoints(workbench, breakpoints);
 
   const routingApi = useMemo<RoutingApi>(() => {
     // Host overrides compose UNDER the basename wrapper: merge the host's

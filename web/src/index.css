@@ -31,14 +31,17 @@
 
 /* Width picks the layout: below md the mobile touch UI, md and up the mouse-driven desktop UI.
  * `data-layout-width` on <html> (standalone, from the window) or on an embed's root (from its box)
- * decides for the element and its descendants; the desktop app is always `desktop`. One selector
- * per variant: a media-query branch doubled the built CSS (+90 kB raw). */
+ * decides for the element and its descendants; the desktop app is always `desktop`. A document
+ * nothing marked (`:root:not([data-layout-width])`, before a script runs) falls back to desktop:
+ * an element outside every marked subtree reads `md`. One selector per variant: a media-query
+ * branch doubled the built CSS (+90 kB raw). */
 @custom-variant md {
   &:where(
     [data-desktop-app],
     [data-desktop-app] *,
     [data-layout-width="desktop"],
-    [data-layout-width="desktop"] *
+    [data-layout-width="desktop"] *,
+    :not([data-layout-width], [data-layout-width] *)
   ) {
     @slot;
   }
@@ -1909,9 +1912,10 @@ html[data-electron-mac] .breadcrumb-folder {
       overscroll-behavior-x: none;
     }
   }
-  /* An embed in the mobile layout is the app's viewport: its drawers, sheets and dialogs
-   * (fixed, portaled into it) stay inside its box rather than the host's window. */
-  .omnigent-app[data-layout-width="mobile"] {
+  /* An embed laid out by its own box (`breakpoints: "root"`) in the mobile layout is the app's
+   * viewport: its drawers, sheets and dialogs (fixed, portaled into it) stay inside its box rather
+   * than the host's window. By default an embed follows the window and keeps the window's. */
+  .omnigent-app[data-layout-breakpoints="root"][data-layout-width="mobile"] {
     contain: layout;
   }
   html {
