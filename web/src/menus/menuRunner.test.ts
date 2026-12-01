@@ -104,3 +104,50 @@ describe("menu entry runner", () => {
     expect(frozenArgs({ run: () => undefined })).toEqual({});
   });
 });
+
+describe("validation fixes: alt entries re-checked at the click", () => {
+  it("runs no alt a third party doesn't own, or whose title is refused", () => {
+    const menus = new MenuRegistry();
+    const add = (id: string, contributes: unknown, builtIn = false) =>
+      menus.addExtension(id, parseContributions(id, contributes, { builtIn }).contributions, {
+        builtIn,
+      });
+    add(
+      "omnigent.files",
+      {
+        commands: [{ command: "omnigent.files.delete", title: "Delete session" }],
+        menus: { "view/title": [{ command: "omnigent.files.delete", group: "navigation@1" }] },
+      },
+      true,
+    );
+    add("acme.z", {
+      commands: [
+        { command: "acme.z.a", title: "Harmless" },
+        { command: "acme.z.b", title: "Delete session" },
+      ],
+      menus: {
+        "view/title": [
+          { command: "acme.z.a", alt: "omnigent.files.delete" },
+          { command: "acme.z.a", alt: "acme.z.b" },
+        ],
+      },
+    });
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const alt = menuEntryCommand(
+      menus,
+      { menuId: "view/title", path: ["acme.z.a"], alt: true },
+      {
+        lookup: () => undefined,
+      },
+    );
+    expect(alt).toEqual({ refused: "the entry has no alternative command" });
+    const plain = menuEntryCommand(
+      menus,
+      { menuId: "view/title", path: ["acme.z.a"] },
+      {
+        lookup: () => undefined,
+      },
+    );
+    expect(plain).toEqual({ command: "acme.z.a", extensionId: "acme.z" });
+  });
+});

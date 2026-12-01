@@ -30,6 +30,7 @@ import {
 } from "@/workbench/titleBar";
 import { useProductHidesPart } from "@/workbench/productLayout";
 import { whenHolds, workbenchContext } from "@/workbench/workbenchContext";
+import { menuEntryCommand } from "@/menus/menuRunner";
 import { DEFAULT_RAIL_VIEW_ICON, railViewIcon } from "./railViewIcons";
 import { SidebarServerPicker } from "./SidebarServerPicker";
 import { usePartVisible } from "./useWorkbenchParts";
@@ -37,11 +38,32 @@ import { usePartVisible } from "./useWorkbenchParts";
 const ITEM_BUTTON =
   "inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-(--radius-otto-button) px-2 text-ui text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring";
 
-/** Runs an extension's entry or item command, for that extension. */
-function runCommand(command: string, extensionId: string, args: readonly unknown[] = []): void {
+/**
+ * Runs an extension's entry or item command, for that extension. A menu entry (`target`) runs
+ * only while it is still drawn under its `when` and customizations, and its command enabled.
+ */
+function runCommand(
+  command: string,
+  extensionId: string,
+  args: readonly unknown[] = [],
+  target?: { menuId: string; id: string },
+): void {
   const runtime = currentExtensionHost();
+  if (!runtime) return;
+  if (target) {
+    const run = menuEntryCommand(
+      runtime.menus,
+      { menuId: target.menuId, path: [target.id] },
+      { lookup: runtime.contextKeys.lookup() },
+    );
+    if ("refused" in run) return;
+    void runtime.commands
+      .execute(run.command, [...args], () => {}, { extensionId: run.extensionId })
+      .catch((error: unknown) => console.error(`[titlebar] ${run.command} failed`, error));
+    return;
+  }
   // A command whose `enablement` doesn't hold runs from no button.
-  if (!runtime?.isCommandEnabled(command)) return;
+  if (!runtime.isCommandEnabled(command)) return;
   void runtime.commands
     .execute(command, [...args], () => {}, { extensionId })
     .catch((error: unknown) => console.error(`[titlebar] ${command} failed`, error));
@@ -284,7 +306,12 @@ function CommandButton({ entry }: { entry: TitleBarMenuEntry }) {
         type="button"
         aria-label={label}
         data-titlebar-command={entry.command}
-        onClick={() => runCommand(entry.command, entry.extensionId)}
+        onClick={() =>
+          runCommand(entry.command, entry.extensionId, [], {
+            menuId: titleBarMenuOf(entry.region),
+            id: entry.command,
+          })
+        }
         className={cn(ITEM_BUTTON, Icon && "w-8 px-0")}
       >
         {Icon ? (
@@ -345,7 +372,11 @@ export function useFoldedTitleBarItems(): readonly FoldedTitleBarItem[] {
         key: `command ${entry.extensionId} ${entry.command}`,
         label: entry.title,
         icon: entry.icon,
-        run: () => runCommand(entry.command, entry.extensionId),
+        run: () =>
+          runCommand(entry.command, entry.extensionId, [], {
+            menuId: titleBarMenuOf(entry.region),
+            id: entry.command,
+          }),
       });
     }
     for (const item of items.get(region) ?? []) {

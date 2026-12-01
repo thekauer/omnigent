@@ -47,6 +47,7 @@ import {
   NO_MENU_CUSTOMIZATIONS,
   readMenuCustomizations,
 } from "@/menus/menuCustomizations";
+import { brandNamesNow } from "@/lib/branding";
 import { MenuRegistry } from "@/menus/menuRegistry";
 import { WorkspaceService } from "./workspaceService";
 
@@ -60,6 +61,8 @@ export interface ExtensionRuntime {
   readonly keybindings: KeybindingService;
   /** Whether `command`'s `enablement` holds now: a menu, a row or a key runs it only then. */
   readonly isCommandEnabled: (command: string) => boolean;
+  /** The extension's sanitized display name, as its provenance shows it (none: its id). */
+  readonly displayNameOf: (extensionId: string) => string | undefined;
   readonly workspace: WorkspaceService;
   /** Resolves once the built-in extensions settled. */
   readonly builtInsStarted: Promise<void>;
@@ -95,7 +98,10 @@ export function createExtensionRuntime(options: ExtensionRuntimeOptions = {}): E
   const contextKeys = new ContextKeyService();
   // The window's commands and menu entries (menus plan MN1).
   const menus = new MenuRegistry();
-  contextKeys.setExtensionIds(() => menus.loadedExtensions());
+  // Declared extensions reserve their context key namespaces before they load (rule 9): a
+  // shorter id's extension can't write under a longer declared one's id.
+  const declaredIds = new Set<string>();
+  contextKeys.setExtensionIds(() => [...menus.loadedExtensions(), ...declaredIds]);
   const workspace = new WorkspaceService(bridge, options.configuration ?? configurationService);
   const themes = options.themes ?? themeService;
   const builtInCommands = registerBuiltInCommands(commands, {
@@ -185,6 +191,9 @@ export function createExtensionRuntime(options: ExtensionRuntimeOptions = {}): E
     executeCommand: (command, args, caller) => commands.execute(command, args, () => {}, caller),
     menus,
     keybindings,
+    brandNames: brandNamesNow,
+    // The app's shortcut labels only the host's registered built-in commands.
+    isBuiltInCommand: (command) => commands.isBuiltIn(command),
     showError: (message) => toastNotifications.error(message),
     workspace,
     // VS Code's `<view>.focus`: the workspace on screen shows the view's tab and focuses it.
@@ -238,6 +247,9 @@ export function createExtensionRuntime(options: ExtensionRuntimeOptions = {}): E
   const pullRequests = new PullRequestsService(bridge);
   const sessions = new SessionsService(chatStoreSessionSource());
   const host = new ExtensionHost({
+    onDeclared: (ids) => {
+      for (const id of ids) declaredIds.add(id);
+    },
     services: {
       headerItems: sessionHeaderItems,
       sessions,
@@ -272,6 +284,7 @@ export function createExtensionRuntime(options: ExtensionRuntimeOptions = {}): E
     menus,
     keybindings,
     isCommandEnabled: (command) => menus.isEnabled(command, contextKeys.lookup()),
+    displayNameOf: (extensionId) => views.displayNameOf(extensionId),
     workspace,
     builtInsStarted,
     dispose: async () => {

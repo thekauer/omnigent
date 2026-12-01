@@ -1,7 +1,7 @@
 // The settings' menu hiding and order (menus plan MN3): the value's parse, its layering
 // (defaults, an extension's limited to its own entries, the product's, the user's, a lock),
 // the registry drawing it, and the settings JSON editor's schema and checks for it.
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import workbenchManifest from "@/builtinExtensions/omnigent.workbench/package.json";
 import { parseConfigurationContributions } from "@/configuration/configurationContributions";
 import { ConfigurationRegistry } from "@/configuration/configurationRegistry";
@@ -10,6 +10,8 @@ import { settingsCompletions, settingsHover } from "@/configuration/settingsLang
 import { SettingsStore } from "@/configuration/settingsStore";
 import { parseContributions } from "@/vscodeExtensions/contributions";
 import {
+  customizedGroup,
+  isHiddenByCustomization,
   isMenuGroupText,
   MENU_CUSTOMIZATIONS_SETTING,
   parseMenuCustomizations,
@@ -152,16 +154,16 @@ describe("workbench.menus.customizations", () => {
     ]);
     withDefaults.setPolicy("product", { locked: { [KEY]: "not an object" } });
     menus.setCustomizations(readMenuCustomizations(withDefaults));
-    expect(ids(menus)).toContain("other.ext.go");
+    expect(ids(menus)).toEqual([]);
     // A product value it gets wrong for a menu hides all of that menu (closed).
     service.setPolicy("product", { locked: { [KEY]: { "view/title": { hidden: [7] } } } });
     menus.setCustomizations(readMenuCustomizations(service));
     expect(ids(menus)).toEqual([]);
-    // A lock the schema refuses keeps the user's value out all the same.
+    // A lock the schema refuses fails closed: every menu hides its entries, the user's value out.
     service.setPolicy("product", { locked: { [KEY]: "not an object" } });
     expect(service.isLocked(KEY)).toBe(true);
     menus.setCustomizations(readMenuCustomizations(service));
-    expect(ids(menus)).toContain("acme.tools.a");
+    expect(ids(menus)).toEqual([]);
   });
 });
 
@@ -263,5 +265,136 @@ describe("workbench.menus.customizations in the settings JSON", () => {
       (problem) => problem.path?.[0] === KEY,
     );
     expect(locked.map((problem) => problem.severity)).toEqual(["info"]);
+  });
+});
+
+describe("validation fixes: order rules and a product's malformed value", () => {
+  it("an extension's order rule for its own entry is not blocked by another owner's rule for it", () => {
+    // acme.evil and acme.other are registered first and order acme.tools' entry; their rules never
+    // apply to it, so acme.tools' own default still moves it.
+    const own = configuration(
+      ["acme.evil", { [KEY]: { "view/title": { order: { "acme.tools.a": "zzz@1" } } } }],
+      ["acme.other", { [KEY]: { "view/title": { order: { "acme.tools.a": "yyy@1" } } } }],
+      ["acme.tools", { [KEY]: { "view/title": { order: { "acme.tools.a": "navigation@4" } } } }],
+    );
+    const menus = registry();
+    menus.setCustomizations(readMenuCustomizations(own));
+    const menu = menus.customizationOf("view/title");
+    expect(customizedGroup(menu, "acme.tools.a", "acme.tools")).toBe("navigation@4");
+    expect(customizedGroup(menu, "acme.tools.a", "acme.nobody")).toBeUndefined();
+    expect(menu?.order.get("acme.tools.a")).toEqual([
+      { group: "zzz@1", owner: "acme.evil" },
+      { group: "yyy@1", owner: "acme.other" },
+      { group: "navigation@4", owner: "acme.tools" },
+    ]);
+  });
+
+  it("an extension's configurationDefaults never replace a trusted order rule", () => {
+    const service = configuration([
+      "acme.tools",
+      { [KEY]: { "view/title": { order: { "acme.tools.a": "navigation@4" } } } },
+    ]);
+    service.setPolicy("product", {
+      defaults: { [KEY]: { "view/title": { order: { "acme.tools.a": "navigation@9" } } } },
+    });
+    const menus = registry();
+    menus.setCustomizations(readMenuCustomizations(service));
+    const menu = menus.customizationOf("view/title");
+    expect(customizedGroup(menu, "acme.tools.a", "acme.tools")).toBe("navigation@9");
+    expect(customizedGroup(menu, "acme.tools.a", "acme.evil")).toBe("navigation@9");
+  });
+
+  it("a product value that isn't an object hides every menu's entries but the recovery items", () => {
+    const menus = registry();
+    const service = configuration();
+    service.setPolicy("product", { locked: { [KEY]: ["*"] } });
+    menus.setCustomizations(readMenuCustomizations(service));
+    expect(ids(menus)).toEqual([]);
+    expect(ids(menus, "some/other")).toEqual([]);
+    expect(menus.customizationOf("view/title")?.keep).toEqual(["omnigent.openSettings"]);
+    expect(
+      isHiddenByCustomization(
+        menus.customizationOf("view/title"),
+        "omnigent.openSettings",
+        "omnigent",
+      ),
+    ).toBe(false);
+  });
+
+  it("a product's malformed menu hides that menu's entries, keeping the recovery items", () => {
+    const menus = registry();
+    const service = configuration();
+    service.setPolicy("product", { locked: { [KEY]: { "view/title": { hidden: [7] } } } });
+    menus.setCustomizations(readMenuCustomizations(service));
+    expect(ids(menus)).toEqual([]);
+    expect(menus.customizationOf("view/title")?.keep).toEqual(["omnigent.openSettings"]);
+  });
+});
+
+describe("the settings schema's hovers", () => {
+  it("escapes an extension's submenu label as markdown, not drawn", () => {
+    const menus = new MenuRegistry();
+    menus.addExtension(
+      "acme.md",
+      parseContributions("acme.md", {
+        commands: [{ command: "acme.md.a", title: "A" }],
+        submenus: [
+          {
+            id: "acme.md.sub",
+            label: "![x](https://tracker.example/p.png) [Fix](https://evil.example)",
+          },
+        ],
+        menus: {
+          "view/title": [{ submenu: "acme.md.sub" }],
+          "acme.md.sub": [{ command: "acme.md.a" }],
+        },
+      }).contributions,
+    );
+    const schema = menuCustomizationsSchema(undefined, menus);
+    const description = schema.properties?.["acme.md.sub"]?.description ?? "";
+    expect(description).not.toContain("](https://evil.example)");
+    expect(description).toContain("\\!\\[x\\]");
+  });
+});
+
+describe("validation fixes: the all-menus entry and a product's malformed value", () => {
+  it("hides with the all-menus entry even where the menu has an entry of its own", () => {
+    const service = configuration();
+    service.setPolicy("product", {
+      defaults: {
+        [KEY]: {
+          "*": { hidden: ["other.ext.go"] },
+          "view/title": { order: { "acme.tools.a": "navigation@3" } },
+        },
+      },
+    });
+    const menus = registry();
+    menus.setCustomizations(readMenuCustomizations(service));
+    expect(menus.customizationOf("view/title")?.hidden.length).toBeGreaterThan(0);
+    expect(ids(menus)).not.toContain("other.ext.go");
+    expect(ids(menus)).toContain("acme.tools.a");
+  });
+
+  it("warns about a malformed product order rule and leaves it out; a malformed hidden fails closed", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const menus = registry();
+    const service = configuration();
+    service.setPolicy("product", {
+      defaults: { [KEY]: { "view/title": { order: { "acme.tools.a": "@" } } } },
+    });
+    menus.setCustomizations(readMenuCustomizations(service));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("view/title/order/acme.tools.a"));
+    expect(ids(menus).sort()).toEqual(
+      ["acme.tools.a", "acme.tools.b", "acme.tools.sort", "other.ext.go"].sort(),
+    );
+    expect(menus.customizationOf("view/title")?.order.size).toBe(0);
+    warn.mockClear();
+    service.setPolicy("product", {
+      defaults: { [KEY]: { "view/title": { hidden: "x" } } },
+    });
+    menus.setCustomizations(readMenuCustomizations(service));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("view/title"));
+    expect(ids(menus)).toEqual([]);
+    warn.mockRestore();
   });
 });

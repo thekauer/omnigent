@@ -24,14 +24,17 @@ export interface KeybindingSource {
   ) => string | undefined;
 }
 
-/** Key caps for a contributed chord (`ctrl+alt+y`): the app's modifier glyphs, then the key. */
+/**
+ * Key caps for a contributed chord (`ctrl+alt+y`): the app's modifier glyphs, then the key.
+ * `cmd` is Cmd on macOS and the Meta (Windows) key elsewhere, as the key events dispatch it.
+ */
 export function chordLabelKeys(chord: string, mac: boolean = isMacPlatform()): string[] {
   const glyphs = modifierGlyphs(mac);
   const parts = chord.split("+");
   const key = parts.at(-1) ?? "";
   const modifiers = new Set(parts.slice(0, -1));
   const keys: string[] = [];
-  if (modifiers.has("cmd")) keys.push(glyphs.mod);
+  if (modifiers.has("cmd")) keys.push(mac ? glyphs.mod : "Meta");
   if (modifiers.has("ctrl")) keys.push(glyphs.ctrl);
   if (modifiers.has("alt")) keys.push(glyphs.alt);
   if (modifiers.has("shift")) keys.push(glyphs.shift);
@@ -39,16 +42,21 @@ export function chordLabelKeys(chord: string, mac: boolean = isMacPlatform()): s
   return keys;
 }
 
-/** The key caps to show beside `command`, or none. */
+/**
+ * The key caps to show beside `command`, or none. The app's shortcut only stands for a command
+ * `isBuiltIn` says the host owns (an extension's command never takes one).
+ */
 export function lookupPrimaryKeybinding(
   command: string,
   lookup: (key: string) => unknown,
   keybindings: KeybindingSource | undefined,
   mac: boolean = isMacPlatform(),
+  isBuiltIn: (command: string) => boolean = () => false,
 ): string[] {
-  const shortcut = Object.hasOwn(BUILT_IN_COMMAND_SHORTCUTS, command)
-    ? BUILT_IN_COMMAND_SHORTCUTS[command]
-    : undefined;
+  const shortcut =
+    Object.hasOwn(BUILT_IN_COMMAND_SHORTCUTS, command) && isBuiltIn(command)
+      ? BUILT_IN_COMMAND_SHORTCUTS[command]
+      : undefined;
   if (shortcut !== undefined) {
     const keys = shortcutKeys(shortcut, { mac });
     if (keys.length > 0) return keys;

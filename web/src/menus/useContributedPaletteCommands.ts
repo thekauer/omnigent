@@ -2,10 +2,21 @@
 // current with the registry, the settings' hiding and the context keys while the palette is open.
 import { useMemo, useRef, useSyncExternalStore } from "react";
 import { DEFAULT_RAIL_VIEW_ICON, railViewIcon } from "@/shell/railViewIcons";
-import { AVAILABLE, type PaletteCommand, unavailableBecause } from "@/store/paletteCommands";
+import {
+  AVAILABLE,
+  type PaletteCommand,
+  unavailableBecause,
+  usePaletteCommandsStore,
+} from "@/store/paletteCommands";
 import { currentExtensionHost, type ExtensionRuntime } from "@/vscodeExtensions/extensionHost";
 import { toastNotifications } from "@/vscodeExtensions/progress";
-import { contributedPaletteCommands, runnablePaletteCommand } from "./paletteContributions";
+import { titleSkeleton } from "./plainText";
+import {
+  builtInPaletteLabels,
+  type ContributedPaletteOptions,
+  contributedPaletteCommands,
+  runnablePaletteCommand,
+} from "./paletteContributions";
 
 /** The palette group's heading and its rows' id prefix. */
 export const EXTENSION_COMMANDS_HEADING = "Extensions";
@@ -29,12 +40,33 @@ function subscribeTo(runtime: ExtensionRuntime | undefined) {
   };
 }
 
+/**
+ * The skeletons of the labels of the palette's built-in rows: the host's commands and the rows
+ * the features offer now. A third party's label reading like one of them is refused.
+ */
+function paletteOptionsOf(runtime: ExtensionRuntime): ContributedPaletteOptions {
+  const builtInLabels = builtInPaletteLabels(
+    runtime.menus,
+    runtime.contextKeys.lookup(),
+    (command) => runtime.commands.has(command),
+  );
+  for (const group of Object.values(usePaletteCommandsStore.getState().groups)) {
+    for (const command of group.commands) builtInLabels.add(titleSkeleton(command.label));
+  }
+  builtInLabels.delete("");
+  return { displayName: (extensionId) => runtime.displayNameOf(extensionId), builtInLabels };
+}
+
 /** Runs a row's command if the palette still lists it and it is enabled, for its owner. */
 export function runContributedPaletteCommand(command: string): void {
   const runtime = currentExtensionHost();
   if (!runtime) return;
-  const row = runnablePaletteCommand(runtime.menus, runtime.contextKeys.lookup(), command, (id) =>
-    runtime.commands.has(id),
+  const row = runnablePaletteCommand(
+    runtime.menus,
+    runtime.contextKeys.lookup(),
+    command,
+    (id) => runtime.commands.has(id),
+    paletteOptionsOf(runtime),
   );
   if (!row) return;
   runtime.commands
@@ -58,6 +90,7 @@ function paletteCommandsOf(runtime: ExtensionRuntime): PaletteCommand[] {
     runtime.contextKeys.lookup(),
     runtime.keybindings,
     (command) => runtime.commands.has(command),
+    paletteOptionsOf(runtime),
   );
   if (rows.length === 0) return NO_COMMANDS;
   return rows.map((row): PaletteCommand => ({
@@ -65,6 +98,7 @@ function paletteCommandsOf(runtime: ExtensionRuntime): PaletteCommand[] {
     label: row.label,
     icon: railViewIcon(row.icon) ?? DEFAULT_RAIL_VIEW_ICON,
     keywords: [row.command, row.extensionId],
+    ...(row.description === undefined ? {} : { description: row.description }),
     ...(row.keys.length > 0 ? { shortcutKeys: row.keys } : {}),
     availability: row.enabled ? AVAILABLE : NOT_ENABLED,
     // Run once the palette closed and gave focus back, so the command may move it.

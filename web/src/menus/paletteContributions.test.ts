@@ -4,8 +4,13 @@ import { describe, expect, it, vi } from "vitest";
 import { ContextKeyService } from "@/vscodeExtensions/contextKeys";
 import { parseContributions } from "@/vscodeExtensions/contributions";
 import { KeybindingService } from "@/vscodeExtensions/keybindings";
+import { titleSkeleton } from "./plainText";
 import { MenuRegistry } from "./menuRegistry";
-import { contributedPaletteCommands, runnablePaletteCommand } from "./paletteContributions";
+import {
+  builtInPaletteLabels,
+  contributedPaletteCommands,
+  runnablePaletteCommand,
+} from "./paletteContributions";
 
 function setup() {
   const menus = new MenuRegistry();
@@ -116,5 +121,94 @@ describe("extensions' commands in the Command Palette", () => {
     expect(
       runnablePaletteCommand(menus, contextKeys.lookup(), "acme.tools.hidden"),
     ).toBeUndefined();
+  });
+});
+
+describe("validation fixes: palette provenance and look-alike labels", () => {
+  it("shows the extension's name as the row's detail, and refuses a label reading like a built-in row's", () => {
+    const menus = new MenuRegistry();
+    menus.addExtension(
+      "acme.tools",
+      parseContributions("acme.tools", {
+        commands: [
+          { command: "acme.tools.run", title: "Run", category: "Acme" },
+          { command: "acme.tools.open", title: "Open Settings (JSON)", category: "Preferences" },
+        ],
+      }).contributions,
+    );
+    const rows = contributedPaletteCommands(
+      menus,
+      () => undefined,
+      undefined,
+      () => true,
+      {
+        displayName: () => "Acme Tools",
+        builtInLabels: new Set([titleSkeleton("Preferences: Open Settings (JSON)")]),
+      },
+    );
+    expect(rows.map((row) => row.command)).toEqual(["acme.tools.run"]);
+    expect(rows[0]).toMatchObject({ label: "Acme: Run", description: "Acme Tools" });
+    // Without a name, the row shows the id (the provenance of menus).
+    const bare = contributedPaletteCommands(
+      menus,
+      () => undefined,
+      undefined,
+      () => true,
+      {
+        displayName: () => undefined,
+      },
+    );
+    expect(bare[0].description).toBe("acme.tools");
+  });
+});
+
+describe("validation fixes: built-in labels from the palette's own rows", () => {
+  it("refuses only a label reading like a built-in row the palette lists, and logs each refusal once", () => {
+    const menus = new MenuRegistry();
+    menus.addExtension(
+      "omnigent.usage",
+      parseContributions("omnigent.usage", {
+        commands: [{ command: "omnigent.usage.open", title: "Usage" }],
+      }).contributions,
+      { builtIn: true },
+    );
+    menus.addExtension(
+      "acme.tools",
+      parseContributions("acme.tools", {
+        commands: [
+          { command: "acme.tools.usage", title: "Usage" },
+          { command: "acme.tools.size", title: "Size" },
+          { command: "acme.tools.mix", title: "Δelete" },
+        ],
+      }).contributions,
+    );
+    const lookup = () => undefined;
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    // The built-in's handler isn't registered: no row of its, so "Usage" is the third party's.
+    const unlisted = builtInPaletteLabels(menus, lookup, () => false);
+    const kept = contributedPaletteCommands(menus, lookup, undefined, () => true, {
+      builtInLabels: unlisted,
+    });
+    expect(kept.map((row) => row.command)).toEqual(["acme.tools.usage", "acme.tools.size"]);
+    // Listed (registered): the same label is refused, once, however often the rows are built.
+    const listed = builtInPaletteLabels(
+      menus,
+      lookup,
+      (command) => command === "omnigent.usage.open",
+    );
+    expect(listed.has(titleSkeleton("Usage"))).toBe(true);
+    for (let index = 0; index < 2; index += 1) {
+      const rows = contributedPaletteCommands(menus, lookup, undefined, () => true, {
+        builtInLabels: listed,
+      });
+      expect(rows.map((row) => row.command)).toEqual(["acme.tools.size"]);
+    }
+    expect(
+      warn.mock.calls.filter(([text]) => String(text).includes("acme.tools.usage")),
+    ).toHaveLength(1);
+    expect(
+      warn.mock.calls.filter(([text]) => String(text).includes("acme.tools.mix")),
+    ).toHaveLength(1);
+    warn.mockRestore();
   });
 });

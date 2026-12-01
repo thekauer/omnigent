@@ -18,6 +18,7 @@ The durable state to resume from. Update it in the same commit that lands each m
 | MN2 | Done | `menus/MenuView.tsx` (one body for both Radix primitives, separators between groups, toggles, disabled rows, key labels, provenance, `alt` while Alt is held from one window listener), the "..." overflow on `view/title` and `viewContainer/title` (the groups past `navigation`/`filter`), `menus/menuRunner.ts` (an entry resolved again at the click: gone, disabled or without its `alt` runs nothing; menu args as a frozen JSON copy), `menus/keybindingLabels.ts` (the app shortcut, else the first contributed binding whose `when` holds under the window's keys and that the key would dispatch to; `aria-keyshortcuts` in ARIA's names), a third party's inline buttons capped at 2 per toolbar and per title bar region (the layout validation's title bar test now expects 2, not 20), provenance from a sanitized display name (one reading as the host's shows the id). Hooks in `theme_hooks.md`. 0 px; `menus/*` identical apart from added `data-menu-item` hooks; `fixture/*` baselines updated for the new "..." menus. `alt` is checked at the click here; `enablement` everywhere in MN4. |
 | MN3 | Done | Settings JSON only (decisions 7 and 20 changed, user 2026-11-30), no UI: `workbench.menus.customizations` (`omnigent.workbench`, `defaultOverridable`) in `menus/menuCustomizations.ts`: per menu (registered menus and submenus) `hidden` ids or `*` patterns and `order` `group@order`; the schema default and every `configurationDefaults` merged (a third party's naming only its own entries), then the product's default (`product.settings`), then the user's value, a menu's `hidden` there replacing the earlier layers' for that menu; under a product lock of the key only the product's value (an unreadable lock: none of the user's or extensions'), a product value malformed for a menu hiding all of it. Applied in the registry (so view and container title bars, `titleBar/*` and navigation entries of extensions, and the runner), plus the title bar's built-in items (`builtInItem:<kind>`) and the side bar navigation's built-in rows (hidden only: they keep their order). `menus/menuCustomizationsSchema.ts`: completion of menu ids and each menu's ids, hovers, problems (unknown menu, an id or pattern naming nothing, malformed `group@order`, ordering a built-in navigation row). 0 px; `menus/*` and `fixture/*` dumps identical. |
 | MN4 | Done | `menus/paletteContributions.ts`, `menus/useContributedPaletteCommands.ts`: every command a third party declares and registered gets a row in both palettes under "Extensions" (`Category: Title`, its icon, its key), unless its owner's `commandPalette` entries don't hold (`"when": "false"`), the settings hide it (`workbench.menus.customizations` under `commandPalette`, completing every extension command) or it declares `"omnigent.requiresArgs": true`; greyed ("Not available now") while its `enablement` doesn't hold; re-read at accept and run after the palette closed, for the command's owner. Built-in commands keep the palette's own rows. `enablement` is now enforced at run time by menu entries, title bar buttons, navigation rows, view links and keybindings (a disabled command's key passes on); `commands.executeCommand` still runs it, as VS Code. 0 px (`light-omni/settings-json` 65 px inside its masks once, 0 px rerun); menus dumps identical. Validation 1 next. |
+| Validation 1 fixes | Done | The MN0-MN4 validation fixes (`web/src/menus/`, `vscodeExtensions/`, `shell/`): palette look-alike labels from the built-in rows the palette lists (both palettes, each refusal logged once); order rules kept per owner, so one extension's rule never blocks another's for an entry; the all-menus hide applies to every menu; malformed product order rules warned; confusables for Armenian, Lisu, Devanagari and Greek letters (single-script look-alikes); the host-drawn titles refused; toast titles capped; built-in shortcut labels only for registered built-in commands; tests for each. Decisions held back or flagged are in "Validation 1 rules" below. |
 | MN5 to MN14 | Not started | |
 
 Paths are relative to `web/src/` unless they start with `my-extensions/`, `docs/` or `omnigent/`.
@@ -373,6 +374,43 @@ drawn from the resolver only).
 | 11 | Welcome contents and toast messages: the existing settings markdown sanitizer (no images, HTML or reference definitions), command links only to registered commands; toast action titles as menu titles |
 | 12 | Product `hidden`, `hiddenCommands` and `lock` fail closed (above) |
 | 13 | Everything per mount: a menu opened in one embed never runs in another's context |
+
+### Validation 1 rules
+
+- Product lock: an unreadable lock fails closed (every menu hides its entries but the recovery
+  items, `RECOVERY_ENTRIES = ["omnigent.openSettings"]`, kept for the user to confirm). A lock
+  with no readable value fails closed too, as intended; a behavior change from the earlier MN3.
+- Product default: a malformed product value fails closed for the menu it names (every menu, for
+  a value that isn't an object), with a warning; a malformed product `order` rule is left out with
+  a warning, and no menu fails closed for it. A valid product default is overridden by the user's
+  value (layering by design: product defaults under the user's setting, so the user can always
+  hide or reorder; a product wanting a fixed value uses the lock).
+- Order rules: stored per owner (the trusted layers' rule, and each extension's own rule for its
+  entries). For an entry, a trusted rule wins, then its owner's rule; another extension's rule
+  for the entry never applies (it no longer blocks the owner's rule by registering first).
+- The all-menus entry (`"*"`) hides in every menu, with or without the menu's own entry.
+- Built-in host controls are refused as third-party titles in every menu: "Open in", "Files to
+  include / exclude", "Toggle Primary Side Bar", "Toggle Secondary Side Bar", "Search or run a
+  command", "Settings" (the account's Settings button; a third party's own "Settings" entry is
+  refused too, a known false positive to revisit).
+- `workbench.` and `omnigent.` command ids are reserved for built-in commands; the app's shortcut
+  labels show only for a registered built-in command (`BUILT_IN_COMMAND_SHORTCUTS`); a built-in
+  shortcut whose command isn't registered shows no label.
+- Alt: a third party's `alt` must name a command it owns, and its title passes the same refusal as
+  an entry's; a third party's non-alt entry naming a host command draws the host's title and runs
+  the host command (owner's title rule and `executeCommand` allow it; kept on purpose).
+- Command key labels: `cmd` is Meta off Mac (Ctrl+Alt+Y style labels follow the platform).
+- Palette provenance: a row shows the extension's display name as its detail, or its id when the
+  name reads as the product's. Its label is refused when it reads like a built-in row the palette
+  lists now, or mixes scripts. The look-alike refusal applies to both palettes. "Extensions" is
+  no longer a heading of the palette's "Recent" list; the provenance detail is the mitigation.
+- Script mixing: a title mixing two scripts a reader can't tell apart (Latin with Greek,
+  Cyrillic, Armenian, ...) is refused; Latin with CJK is allowed. Residual: two unlisted scripts
+  in one title count as "Other" and aren't refused; the confusables table is a hand-kept subset.
+- Context keys: a key under the id of any extension in the startup list is reserved to that
+  extension, loaded or not yet (a shorter id can't write under a longer declared id).
+- Toast text (`extension` notifications, progress titles, nav row errors) is capped at 500
+  characters.
 
 ## Migration of each surface
 

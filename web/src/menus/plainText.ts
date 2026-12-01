@@ -29,7 +29,8 @@ export function plainText(value: unknown, max: number): string | undefined {
 
 /**
  * Letters other scripts draw like Latin ones: a hand-kept subset of Unicode's confusables
- * (Cyrillic, Greek, IPA, small capitals, Cherokee), plus digits and signs read as letters.
+ * (Cyrillic, Greek, Armenian, Lisu, Devanagari, IPA, small capitals, Cherokee), plus digits and
+ * signs read as letters. A title of one script alone is mapped too (`titleSkeleton("օո")`).
  */
 const CONFUSABLES: Readonly<Record<string, string>> = Object.freeze({
   "\u0430": "a",
@@ -58,6 +59,7 @@ const CONFUSABLES: Readonly<Record<string, string>> = Object.freeze({
   "\u051d": "w",
   "\u03b1": "a",
   "\u03b2": "b",
+  "\u03b4": "d",
   "\u03b5": "e",
   "\u03b7": "n",
   "\u03b9": "i",
@@ -68,10 +70,16 @@ const CONFUSABLES: Readonly<Record<string, string>> = Object.freeze({
   "\u03c4": "t",
   "\u03c5": "u",
   "\u03c7": "x",
+  "\u0585": "o",
+  "\u0578": "n",
+  "\u057d": "u",
+  "\ua4d3": "d",
+  "\u0966": "o",
   "\u0261": "g",
   "\u0251": "a",
   "\u026a": "i",
   "\u0131": "i",
+  "\u0269": "i",
   "\u0237": "j",
   "\u1d00": "a",
   "\u0299": "b",
@@ -156,4 +164,65 @@ export function titleSkeleton(title: string): string {
     .replace(/i/g, "l")
     .replace(/rn/g, "m")
     .replace(/vv/g, "w");
+}
+
+/** The scripts a spoof's letters come from, checked against Latin (and CJK, which Latin may mix with). */
+const SCRIPT_NAMES = [
+  "Greek",
+  "Cyrillic",
+  "Armenian",
+  "Hebrew",
+  "Arabic",
+  "Devanagari",
+  "Bengali",
+  "Thai",
+  "Georgian",
+  "Ethiopic",
+  "Cherokee",
+  "Canadian_Aboriginal",
+  "Lisu",
+  "Vai",
+  "Bamum",
+  "Coptic",
+  "Glagolitic",
+  "Tifinagh",
+  "Syriac",
+  "Thaana",
+  "Nko",
+  "Tamil",
+  "Gujarati",
+  "Gurmukhi",
+  "Kannada",
+  "Malayalam",
+  "Telugu",
+  "Sinhala",
+  "Khmer",
+  "Lao",
+  "Myanmar",
+  "Mongolian",
+].map((name) => [name, new RegExp(`^\\p{Script=${name}}$`, "u")] as const);
+const CJK =
+  /^(?:\p{Script=Han}|\p{Script=Hiragana}|\p{Script=Katakana}|\p{Script=Hangul}|\p{Script=Bopomofo})$/u;
+
+/** The script group of a letter or digit (`undefined` for common and inherited characters). */
+function scriptGroupOf(character: string): string | undefined {
+  if (/^[\p{Script=Common}\p{Script=Inherited}]$/u.test(character)) return undefined;
+  if (!/^[\p{L}\p{N}]$/u.test(character)) return undefined;
+  if (/^\p{Script=Latin}$/u.test(character)) return "Latin";
+  if (CJK.test(character)) return "CJK";
+  return SCRIPT_NAMES.find(([, pattern]) => pattern.test(character))?.[0] ?? "Other";
+}
+
+/**
+ * Whether a title mixes scripts a reader can't tell apart (Latin with Greek, Cyrillic, Armenian,
+ * ...): a spoof's letters. Latin mixes with CJK, as Japanese and Korean titles do.
+ */
+export function mixesScripts(title: string): boolean {
+  const groups = new Set<string>();
+  for (const character of title.normalize("NFKC")) {
+    const group = scriptGroupOf(character);
+    if (group !== undefined) groups.add(group);
+  }
+  if (groups.has("CJK") && groups.has("Latin")) groups.delete("CJK");
+  return groups.size > 1;
 }

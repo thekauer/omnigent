@@ -40,6 +40,8 @@ export interface NavigationEntry {
   readonly extensionId: string;
   /** The sessions container's own: drawn as the host's row. */
   readonly builtIn: boolean;
+  /** The extension's name, shown as the row's tooltip (its provenance). */
+  readonly provenance?: string;
 }
 
 /** The ids of the built-in entries. */

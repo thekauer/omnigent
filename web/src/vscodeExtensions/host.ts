@@ -76,10 +76,12 @@ export const LOAD_TIMEOUT_MS = 20_000;
 /** The activation budget of a built-in extension, which core UI depends on. */
 export const BUILT_IN_ACTIVATION_TIMEOUT_MS = 60_000;
 /** The publisher of the built-in extensions; no other extension may use it. */
-export const RESERVED_PUBLISHER = "omnigent";
+export const RESERVED_PUBLISHERS: readonly string[] = ["omnigent", "workbench"];
 
 export interface ExtensionHostOptions {
   services: HostServices;
+  /** Told the ids of the extensions a `start` is given, before any of them activates. */
+  onDeclared?: (ids: readonly string[]) => void;
   importModule?: (url: string) => Promise<unknown>;
   /** Resolves once the page has finished starting; gates `onStartupFinished`. */
   whenStartupFinished?: () => Promise<void>;
@@ -121,10 +123,12 @@ export class ExtensionHost {
   /** Every id {@link start} took, so a later extension can't claim one. */
   private readonly startedIds = new Set<string>();
   private readonly extensionState: ExtensionStateStore;
+  private readonly onDeclared: ExtensionHostOptions["onDeclared"];
   private disposed = false;
 
   constructor(options: ExtensionHostOptions) {
     this.services = options.services;
+    this.onDeclared = options.onDeclared;
     this.importModule = options.importModule ?? ((url) => import(/* @vite-ignore */ url));
     this.whenStartupFinished = options.whenStartupFinished ?? defaultWhenStartupFinished;
     this.log = options.console ?? console;
@@ -183,8 +187,9 @@ export class ExtensionHost {
     let reason: string | undefined;
     const id = extension.id.toLowerCase();
     const loaded = (other: string) => other.toLowerCase() === id;
-    if (id === RESERVED_PUBLISHER || id.startsWith(`${RESERVED_PUBLISHER}.`)) {
-      reason = `the "${RESERVED_PUBLISHER}" publisher is reserved for built-in extensions`;
+    const publisher = RESERVED_PUBLISHERS.find((name) => id === name || id.startsWith(`${name}.`));
+    if (publisher !== undefined) {
+      reason = `the "${publisher}" publisher is reserved for built-in extensions`;
     } else if ([...this.startedIds].some(loaded) || [...this.contributed.keys()].some(loaded)) {
       reason = "an extension with this id is already loaded";
     }
@@ -198,6 +203,7 @@ export class ExtensionHost {
 
   /** Activates `*` extensions now and `onStartupFinished` ones once startup is done. */
   async start(extensions: readonly ExtensionDescription[]): Promise<void> {
+    this.onDeclared?.(extensions.map((extension) => extension.id));
     const eager: ExtensionDescription[] = [];
     const afterStartup: ExtensionDescription[] = [];
     for (const extension of extensions) {

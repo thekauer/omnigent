@@ -521,8 +521,9 @@ sandboxProvider, resumable }`.
       tooltip only when it is the owner's; at most 20 entries per extension per menu, 200
       per menu, 10 submenus per extension (ids under the extension's id) nested at most 3
       deep; a third party's entry whose title reads like a built-in entry's on the same
-      surface is refused. Unknown containers, menus and malformed entries are warnings; an
-      invalid `when` never holds.
+      surface is refused, as is one titled like a host-drawn control ("Open in", the title bar's
+      layout toggles and command center, the account's Settings). Unknown containers, menus and
+      malformed entries are warnings; an invalid `when` never holds.
     - Every command a third party declares has a Command Palette row (menus plan MN4), in
       both palettes, under "Extensions": `Category: Title`, its icon and its key. Its owner's
       `contributes.menus["commandPalette"]` entries gate it (`{ "command": ..., "when":
@@ -544,6 +545,11 @@ sandboxProvider, resumable }`.
       the user's value apply over them, a menu's `hidden` there replacing the defaults' for that
       menu; under a product lock of the key only the product's value applies. The side bar
       navigation's built-in rows can be hidden but keep their order, before other extensions'.
+      A third party's order rule for an entry is its own (the trusted layers' rule wins over it);
+      another extension's rule never applies to the entry. The all-menus key `"*"` hides in every
+      menu. A product's malformed value fails closed for its menu and a malformed order rule is
+      warned about and left out; the user's value overrides a product default, and a product lock
+      fixes the value (`docs/extending/menus_plan.md`, "Validation 1 rules").
 15. **`when` clauses and context keys** (`when.ts`, `contextKeys.ts`). `key`,
     `!`, `==`/`===`, `!=`/`!==`, `&&`, `||`, parentheses, `true`/`false`,
     quoted or bare values; precedence `!`, then comparisons, `&&`, `||`. Values

@@ -21,17 +21,18 @@ export function toPlainJson(value: unknown, what: string): unknown {
   return json === undefined ? undefined : (JSON.parse(json) as unknown);
 }
 
-/** Command ids only built-in owners may register, as VS Code keeps its own namespace. */
-export const RESERVED_COMMAND_PREFIX = "omnigent.";
+/** Command namespaces only built-in owners may register: the host's and VS Code's. */
+export const RESERVED_COMMAND_PREFIXES: readonly string[] = ["omnigent.", "workbench."];
 
 /**
  * Why `owner`, not built in, may not register `id`, if it may not: an
  * extension's commands start with its own id (`<publisher>.<name>.`), and the
- * `omnigent.` namespace is the host's.
+ * `omnigent.` and `workbench.` namespaces are the host's.
  */
 export function commandIdProblem(owner: string, id: string): string | undefined {
-  if (id.startsWith(RESERVED_COMMAND_PREFIX)) {
-    return `command '${id}': the '${RESERVED_COMMAND_PREFIX}' namespace is reserved for built-in commands`;
+  const reserved = RESERVED_COMMAND_PREFIXES.find((prefix) => id.startsWith(prefix));
+  if (reserved !== undefined) {
+    return `command '${id}': the '${reserved}' namespace is reserved for built-in commands`;
   }
   if (!id.startsWith(`${owner}.`)) {
     return `command '${id}' must start with the extension id ('${owner}.')`;

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
-import { runWithProgress, toastNotifications } from "./progress";
+import { capToastText, MAX_TOAST_TEXT, runWithProgress, toastNotifications } from "./progress";
 import { recordingNotifications } from "./testServices";
 
 vi.mock("sonner", () => ({
@@ -81,5 +81,27 @@ describe("toastNotifications", () => {
     toastNotifications.error("Broken.");
     expect(toast.success).toHaveBeenCalledWith("Done.");
     expect(toast.error).toHaveBeenCalledWith("Broken.", { duration: expect.any(Number) });
+  });
+});
+
+describe("extension toast text", () => {
+  it("caps the text at MAX_TOAST_TEXT characters, with an ellipsis when cut", () => {
+    expect(capToastText("short")).toBe("short");
+    const long = "x".repeat(MAX_TOAST_TEXT + 40);
+    expect(capToastText(long)).toBe(`${"x".repeat(MAX_TOAST_TEXT)}…`);
+    toastNotifications.error(long);
+    expect(toast.error).toHaveBeenCalledWith(`${"x".repeat(MAX_TOAST_TEXT)}…`, {
+      duration: expect.any(Number),
+    });
+  });
+});
+
+describe("extension toast titles", () => {
+  it("caps a progress title as it caps the message", () => {
+    const long = "t".repeat(MAX_TOAST_TEXT + 5);
+    const capped = `${"t".repeat(MAX_TOAST_TEXT)}…`;
+    toastNotifications.openProgress(long).close("failed");
+    expect(toast.loading).toHaveBeenCalledWith(capped);
+    expect(toast.error).toHaveBeenCalledWith(capped, expect.anything());
   });
 });

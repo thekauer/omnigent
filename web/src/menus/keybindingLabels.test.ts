@@ -71,7 +71,38 @@ describe("keybinding labels", () => {
 
   it("shows a built-in command's app shortcut", () => {
     expect(
-      lookupPrimaryKeybinding("workbench.action.showCommands", lookup(), undefined, true),
+      lookupPrimaryKeybinding(
+        "workbench.action.showCommands",
+        lookup(),
+        undefined,
+        true,
+        () => true,
+      ),
     ).toEqual(["⌘", "K"]);
+  });
+});
+
+describe("validation fixes: chord labels follow dispatch", () => {
+  it("labels cmd as Meta off macOS, as a key press dispatches it, and Ctrl as Ctrl", () => {
+    expect(chordLabelKeys("cmd+alt+y", false)).toEqual(["Meta", "Alt", "Y"]);
+    expect(chordLabelKeys("ctrl+cmd+y", false)).toEqual(["Meta", "Ctrl", "Y"]);
+    expect(chordLabelKeys("ctrl+alt+y", false)).toEqual(["Ctrl", "Alt", "Y"]);
+    expect(chordLabelKeys("cmd+alt+y", true)).toEqual(["⌘", "⌥", "Y"]);
+  });
+
+  it("shows the app's shortcut only for a command the host owns", () => {
+    const hostOwned = (command: string) => command === "workbench.action.showCommands";
+    expect(
+      lookupPrimaryKeybinding(
+        "workbench.action.showCommands",
+        lookup(),
+        undefined,
+        false,
+        hostOwned,
+      ),
+    ).toEqual(["Ctrl", "K"]);
+    expect(
+      lookupPrimaryKeybinding("workbench.action.showCommands", lookup(), undefined, false),
+    ).toEqual([]);
   });
 });

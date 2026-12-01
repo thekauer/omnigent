@@ -28,6 +28,7 @@ import { useActiveViewContainer } from "./useWorkbenchParts";
 import { useActivityBarLocation } from "@/workbench/activityBar";
 import { isHiddenByCustomization, MENU_CUSTOMIZATIONS_SETTING } from "@/menus/menuCustomizations";
 import { MenuIds } from "@/menus/menuItems";
+import { menuEntryCommand } from "@/menus/menuRunner";
 import { useConfigurationValue } from "@/configuration/useConfiguration";
 import { useSideBarLocation } from "@/workbench/sideBars";
 import {
@@ -40,6 +41,7 @@ import {
 import { WorkbenchContextKeys } from "@/workbench/workbenchContext";
 import { useContextKeyLookup } from "@/menus/useContextKeys";
 import { currentExtensionHost } from "@/vscodeExtensions/extensionHost";
+import { capToastText } from "@/vscodeExtensions/progress";
 import { DEFAULT_RAIL_VIEW_ICON, railViewIcon } from "./railViewIcons";
 
 import { ViewContainerTitleActions } from "./ViewContainerTitleActions";
@@ -1965,6 +1967,7 @@ function CommandNavigationRow({ entry }: { entry: NavigationEntry }) {
       type="button"
       variant="ghost"
       data-navigation-entry={entry.id}
+      title={entry.provenance ? `${entry.title} (${entry.provenance})` : undefined}
       className={cn(
         SIDEBAR_ROW,
         "w-full justify-start border-0 font-normal mobile-touch-target",
@@ -1972,12 +1975,22 @@ function CommandNavigationRow({ entry }: { entry: NavigationEntry }) {
       )}
       onClick={() => {
         const runtime = currentExtensionHost();
-        // A command whose `enablement` doesn't hold runs from no row.
-        if (!runtime?.isCommandEnabled(entry.id)) return;
+        if (!runtime) return;
+        // Runs only while its entry is still drawn and its command enabled (menu rules).
+        const run = menuEntryCommand(
+          runtime.menus,
+          { menuId: MenuIds.sidebarNavigation, path: [entry.id] },
+          { lookup: runtime.contextKeys.lookup() },
+        );
+        if ("refused" in run) return;
         runtime.commands
-          .execute(entry.id, [], () => {}, { extensionId: entry.extensionId })
+          .execute(run.command, [], () => {}, { extensionId: run.extensionId })
           .catch((error: unknown) => {
-            showToast(`${entry.title}: ${error instanceof Error ? error.message : String(error)}`);
+            showToast(
+              capToastText(
+                `${entry.title}: ${error instanceof Error ? error.message : String(error)}`,
+              ),
+            );
           });
       }}
     >

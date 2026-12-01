@@ -69,6 +69,35 @@ function describeExtension(
 }
 
 describe("ExtensionHost", () => {
+  it("reports every declared id to onDeclared, the skipped ones too", async () => {
+    const onDeclared = vi.fn();
+    const headerItems = new SessionHeaderItemRegistry();
+    const sessions = new SessionsService(fakeSource().source);
+    const host = new ExtensionHost({
+      services: hostServices({ headerItems, sessions }),
+      importModule: async () => ({ activate: vi.fn() }),
+      whenStartupFinished: () => Promise.resolve(),
+      console: { error: vi.fn(), warn: vi.fn(), info: vi.fn() },
+      onDeclared,
+    });
+    await host.start([describeExtension("workbench.action"), describeExtension("acme.tools")]);
+    expect(onDeclared).toHaveBeenCalledWith(["workbench.action", "acme.tools"]);
+  });
+
+  it("skips a non-built-in extension under the workbench publisher, with a warning", async () => {
+    const activate = vi.fn();
+    const { host, log } = setup({ "/ext/workbench.action.js": { activate } });
+    await host.start([describeExtension("workbench.action"), describeExtension("workbench")]);
+    expect(activate).not.toHaveBeenCalled();
+    expect(host.isActive("workbench.action")).toBe(false);
+    expect(log.warn).toHaveBeenCalledWith(
+      expect.stringContaining('workbench.action: the "workbench" publisher is reserved'),
+    );
+    expect(log.warn).toHaveBeenCalledWith(
+      expect.stringContaining('workbench: the "workbench" publisher is reserved'),
+    );
+  });
+
   it("skips a non-built-in extension under the omnigent publisher or a loaded id, with a warning", async () => {
     const activate = vi.fn();
     const { host, log } = setup({

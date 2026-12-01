@@ -141,7 +141,7 @@ describe("view/title menu entries", () => {
           "view/title",
           {
             hidden: [{ pattern: "acme.view.b" }],
-            order: new Map([["acme.view.c", { group: "navigation@-1" }]]),
+            order: new Map([["acme.view.c", [{ group: "navigation@-1" }]]]),
           },
         ],
       ]),
@@ -151,5 +151,34 @@ describe("view/title menu entries", () => {
       "acme.view.a",
       "acme.view.gated",
     ]);
+  });
+});
+
+describe("validation fixes: provenance names", () => {
+  it("shows no third party's name that reads as the product's, and the id instead", () => {
+    const registry = new RailViewRegistry();
+    const contextKeys = new ContextKeyService();
+    const keybindings = new KeybindingService({
+      contextKeys,
+      executeCommand: vi.fn(() => Promise.resolve(undefined)),
+      logError: vi.fn(),
+      target: new EventTarget() as unknown as Window,
+    });
+    const views = new ViewsService({
+      registry,
+      contextKeys,
+      executeCommand: vi.fn(() => Promise.resolve(undefined)),
+      keybindings,
+      showError: vi.fn(),
+      brandNames: () => ["Acme Cloud"],
+    });
+    const { contributions } = parseContributions("acme.tools", {});
+    views.addExtension("acme.tools", contributions, { displayName: "Acme Cloud Tools" });
+    views.extensionSettled("acme.tools");
+    expect(views.displayNameOf("acme.tools")).toBeUndefined();
+    const other = parseContributions("acme.other", {}).contributions;
+    views.addExtension("acme.other", other, { displayName: "Tools" });
+    views.extensionSettled("acme.other");
+    expect(views.displayNameOf("acme.other")).toBe("Tools");
   });
 });

@@ -88,6 +88,13 @@ function subscribeBrandOverride(listener: () => void): () => void {
   };
 }
 
+/** The names the product shows now (the default and the brand override's), for provenance checks. */
+export function brandNamesNow(): string[] {
+  return [DEFAULT_APP_NAME, brandOverride?.appName].filter(
+    (name): name is string => typeof name === "string" && name !== "",
+  );
+}
+
 /** The current brand override, live. */
 export function useBrandOverride(): BrandOverride | null {
   return useSyncExternalStore(

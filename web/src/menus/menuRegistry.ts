@@ -17,13 +17,14 @@ import {
   type TitleBarItemKind,
 } from "./menuItems";
 import {
+  ALL_MENUS,
   customizedGroup,
   isHiddenByCustomization,
   type MenuCustomization,
   type MenuCustomizations,
   NO_MENU_CUSTOMIZATIONS,
 } from "./menuCustomizations";
-import { titleSkeleton } from "./plainText";
+import { mixesScripts, titleSkeleton } from "./plainText";
 
 /** A command as `contributes.commands` declares it. */
 export interface MenuCommandContribution {
@@ -42,6 +43,23 @@ export interface MenuCommandContribution {
 
 /** Host command namespaces: only built-in extensions title them. */
 const HOST_COMMAND_PREFIXES = ["omnigent.", "workbench."];
+
+/**
+ * Titles of the controls the host draws itself (the views' "Open in" and filter toggle, the title
+ * bar's layout toggles and command center, the account's Settings button), refused to a third
+ * party's entries in every menu.
+ */
+const HOST_DRAWN_TITLES: readonly string[] = [
+  "Open in",
+  "Files to include / exclude",
+  "Toggle Primary Side Bar",
+  "Toggle Secondary Side Bar",
+  "Search or run a command",
+  "Settings",
+];
+
+/** The skeletons of the host-drawn titles. */
+const HOST_DRAWN_SKELETONS: readonly string[] = HOST_DRAWN_TITLES.map(titleSkeleton);
 
 function isHostCommand(command: string): boolean {
   return HOST_COMMAND_PREFIXES.some((prefix) => command.startsWith(prefix));
@@ -220,9 +238,22 @@ export class MenuRegistry {
     return !enablement || enablement.evaluate(lookup);
   }
 
-  /** The settings' hiding and order of `menuId`, if they name it. */
+  /**
+   * The settings' hiding and order of `menuId`, with the all-menus entry's hiding (a product
+   * lock that can't be read hides every menu through the `*` entry; see `menuCustomizations.ts`).
+   */
   customizationOf(menuId: string): MenuCustomization | undefined {
-    return this.customizations.get(menuId);
+    const menu = this.customizations.get(menuId);
+    const all = this.customizations.get(ALL_MENUS);
+    if (menu === undefined || all === undefined || menuId === ALL_MENUS) return menu ?? all;
+    // The all-menus entry applies to every menu, alongside the menu's own.
+    const order = new Map(menu.order);
+    for (const [id, rules] of all.order) order.set(id, [...(order.get(id) ?? []), ...rules]);
+    return {
+      hidden: [...menu.hidden, ...all.hidden],
+      order,
+      keep: [...(menu.keep ?? []), ...(all.keep ?? [])],
+    };
   }
 
   /** The ids of the submenus registered now. */
@@ -383,7 +414,50 @@ export class MenuRegistry {
    */
   resolve(menuId: string, context: MenuContext): readonly ResolvedMenuItem[] {
     const entries = this.entries.get(menuId) ?? [];
-    return this.resolveEntries(menuId, entries, context, 1, this.builtInTitles(entries));
+    const refused = new Set([...this.builtInTitles(entries), ...HOST_DRAWN_SKELETONS]);
+    return this.resolveEntries(menuId, entries, context, 1, refused);
+  }
+
+  /** Reports a third party's entry refused once (a refresh doesn't repeat the warning). */
+  private refuse(extensionId: string, id: string, reason: string): void {
+    const report = `${extensionId}\n${id}\n${reason}`;
+    if (this.reported.has(report)) return;
+    this.reported.add(report);
+    console.warn(`[omnigent-extensions] ${extensionId}: menu entry "${id}" ${reason}; ignoring it`);
+  }
+
+  /** Whether a third party's title reads like a host title here, or mixes scripts (rule 5). */
+  private looksLikeHost(title: string, builtInTitles: ReadonlySet<string>): boolean {
+    return builtInTitles.has(titleSkeleton(title)) || mixesScripts(title);
+  }
+
+  /**
+   * An entry's `alt` as the menu draws it: a third party's must name a command it owns, and its
+   * title must pass the same refusal as an entry's; otherwise there is no alternative command.
+   */
+  private resolveAlt(
+    entry: MenuEntry,
+    lookup: (key: string) => unknown,
+    builtInTitles: ReadonlySet<string>,
+    owners: readonly string[],
+  ): ResolvedMenuCommand | undefined {
+    const alt = entry.item.alt;
+    if (alt === undefined) return undefined;
+    if (entry.builtIn) return this.resolveCommand(alt, lookup);
+    if (!ownsCommand(entry.extensionId, alt, owners)) {
+      this.refuse(entry.extensionId, entry.item.command, `has an alt "${alt}" it doesn't own`);
+      return undefined;
+    }
+    const resolved = this.resolveCommand(alt, lookup);
+    if (this.looksLikeHost(resolved.title, builtInTitles)) {
+      this.refuse(
+        entry.extensionId,
+        entry.item.command,
+        `has an alt titled "${resolved.title}" that looks like a built-in entry`,
+      );
+      return undefined;
+    }
+    return resolved;
   }
 
   /**
@@ -423,7 +497,7 @@ export class MenuRegistry {
   ): ResolvedMenuItem[] {
     const { lookup, surfaceOwner, includeInactive = false } = context;
     // The settings' hiding (`workbench.menus.customizations`) before anything else.
-    const customization = this.customizations.get(menuId);
+    const customization = this.customizationOf(menuId);
     const entries = customization
       ? all.filter(
           (entry) =>
@@ -560,20 +634,15 @@ export class MenuRegistry {
           toggled: command.toggled,
           enabled: command.enabled,
           category: command.category,
-          alt: item.alt === undefined ? undefined : this.resolveCommand(item.alt, lookup),
+          alt: this.resolveAlt(entry, lookup, builtInTitles, owners),
           items: undefined,
         },
       ];
     });
     // A third party's title reading like a built-in entry's in this menu is refused (rule 5).
     const honest = resolved.filter((item) => {
-      if (item.builtIn || !builtInTitles.has(titleSkeleton(item.title))) return true;
-      const report = `${item.extensionId}\n${item.id}`;
-      if (this.reported.has(report)) return false;
-      this.reported.add(report);
-      console.warn(
-        `[omnigent-extensions] ${item.extensionId}: menu entry "${item.title}" (${item.id}) looks like a built-in entry; ignoring it`,
-      );
+      if (item.builtIn || !this.looksLikeHost(item.title, builtInTitles)) return true;
+      this.refuse(item.extensionId, item.id, `titled "${item.title}" looks like a built-in entry`);
       return false;
     });
     return honest.sort(compareMenuItems).map(({ sequence: _sequence, ...item }) => item);

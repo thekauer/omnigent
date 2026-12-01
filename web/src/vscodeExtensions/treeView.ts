@@ -57,6 +57,8 @@ const MAX_AGENT_NAME = 100;
 export interface TreeViewModelOptions {
   /** Runs a row's command; arguments are copied as JSON by the command registry. */
   executeCommand: (command: string, args: readonly unknown[]) => Promise<unknown>;
+  /** Whether a row's command may run now (its `enablement` holds); true by default. */
+  isEnabled?: (command: string) => boolean;
   logError: (message: string, error?: unknown) => void;
   /** The session the provider's data is for (the workspace on screen). */
   dataSessionId?: () => string | undefined;
@@ -483,6 +485,8 @@ export function createTreeViewModel<T>(
     runCommand: (handle) => {
       const command = commands.get(handle) ?? previousCommands.get(handle);
       if (!command || disposed) return;
+      // A command whose `enablement` doesn't hold runs from no row.
+      if (options.isEnabled && !options.isEnabled(command.command)) return;
       options.executeCommand(command.command, command.args).catch((error: unknown) => {
         options.logError(`command '${command.command}' failed`, error);
       });

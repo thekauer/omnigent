@@ -63,7 +63,13 @@ function fakeRuntime() {
   const ran = vi.fn();
   commands.register("acme.tools", "acme.tools.run", ran);
   commands.register("acme.tools", "acme.tools.gated", ran);
-  runtime.current = { menus, contextKeys, commands, keybindings };
+  runtime.current = {
+    menus,
+    contextKeys,
+    commands,
+    keybindings,
+    displayNameOf: () => "Acme Tools",
+  };
   const execute = vi.spyOn(commands, "execute");
   return { ran, execute };
 }

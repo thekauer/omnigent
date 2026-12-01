@@ -81,7 +81,7 @@ export function customizableMenus(registry: MenuRegistry): MenuInfo[] {
     const owner = registry.submenuOwner(id) ?? "";
     menus.push({
       id,
-      description: `The submenu "${submenu.label}".`,
+      description: `The submenu "${escapeMarkdown(submenu.label)}".`,
       ids: idsOf(
         id,
         submenu.items.map((item) => ({ extensionId: owner, item })),
@@ -92,6 +92,7 @@ export function customizableMenus(registry: MenuRegistry): MenuInfo[] {
   return menus;
 }
 
+/** An extension's text in a schema description: its markdown is escaped, not drawn. */
 const escapeMarkdown = (text: string) => text.replace(/[\\`*_{}[\]()#+\-.!|<>]/g, "\\$&");
 
 function idLabel(info: MenuIdInfo): string {

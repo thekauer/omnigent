@@ -156,3 +156,17 @@ describe("toPlainJson", () => {
     expect(toPlainJson({ a: [1, { b: null }] }, "x")).toEqual({ a: [1, { b: null }] });
   });
 });
+
+describe("reserved namespaces (menus plan rule 8)", () => {
+  it("refuses a third party's workbench. command, even under an extension named workbench.action", () => {
+    expect(commandIdProblem("workbench.action", "workbench.action.showCommands")).toMatch(
+      /'workbench\.' namespace is reserved/,
+    );
+    expect(commandIdProblem("acme.tools", "workbench.action.showCommands")).toMatch(/reserved/);
+    expect(commandIdProblem("acme.tools", "acme.tools.listHosts")).toBeUndefined();
+    const commands = new CommandRegistry();
+    expect(() =>
+      commands.register("workbench.action", "workbench.action.showCommands", () => 1),
+    ).toThrow(/reserved/);
+  });
+});

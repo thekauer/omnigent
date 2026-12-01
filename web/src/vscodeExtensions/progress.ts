@@ -16,28 +16,47 @@ export interface Notifications {
 
 const ERROR_DURATION_MS = 12_000;
 
+/** The most characters of an extension's toast text (menus plan rule 11, in full in MN12). */
+export const MAX_TOAST_TEXT = 500;
+
+/** Extension text capped to {@link MAX_TOAST_TEXT} characters, with an ellipsis when cut. */
+export function capToastText(text: string): string {
+  const characters = Array.from(text);
+  return characters.length <= MAX_TOAST_TEXT
+    ? text
+    : `${characters.slice(0, MAX_TOAST_TEXT).join("")}…`;
+}
+
 /** Notifications through the app's sonner toasts. */
 export const toastNotifications: Notifications = {
-  openProgress(title) {
+  openProgress(rawTitle) {
+    const title = capToastText(rawTitle);
     const id = toast.loading(title);
     let closed = false;
     return {
       report(message) {
-        if (!closed) toast.loading(title, { id, description: message });
+        if (!closed) {
+          toast.loading(title, { id, description: message && capToastText(message) });
+        }
       },
       close(error) {
         if (closed) return;
         closed = true;
         if (error === undefined) toast.dismiss(id);
-        else toast.error(title, { id, description: error, duration: ERROR_DURATION_MS });
+        else
+          toast.error(title, {
+            id,
+            description: capToastText(error),
+            duration: ERROR_DURATION_MS,
+          });
       },
     };
   },
   info(message) {
-    toast.success(message);
+    toast.success(capToastText(message));
   },
   error(message) {
-    toast.error(message, { duration: ERROR_DURATION_MS });
+    toast.error(capToastText(message), { duration: ERROR_DURATION_MS });
   },
 };
 

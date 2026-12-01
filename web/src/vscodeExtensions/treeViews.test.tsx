@@ -637,6 +637,35 @@ describe("extension view errors", () => {
 });
 
 describe("tree handles", () => {
+  it("runs no row whose command's enablement doesn't hold (menus plan rule 1)", async () => {
+    const ran = vi.fn();
+    const commands = new CommandRegistry();
+    commands.register("pub.ext", "pub.ext.open", ran);
+    const isEnabled = vi.fn(() => false);
+    const { model } = createTreeViewModel<string>(
+      {
+        getChildren: (element) => (element ? [] : ["row"]),
+        getTreeItem: (label) => ({
+          id: label,
+          label,
+          command: { command: "pub.ext.open", arguments: [label] },
+        }),
+      },
+      {
+        executeCommand: (command, args) => commands.execute(command, args, () => {}),
+        isEnabled,
+        logError: vi.fn(),
+      },
+    );
+    const [row] = await model.getChildren(undefined);
+    model.runCommand(row.handle);
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
+    expect(isEnabled).toHaveBeenCalledWith("pub.ext.open");
+    expect(ran).not.toHaveBeenCalled();
+  });
+
   it("drops handles of earlier root loads, keeping the one before for rows still on screen", async () => {
     let generation = 0;
     const ran = vi.fn();

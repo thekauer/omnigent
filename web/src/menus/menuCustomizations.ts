@@ -31,10 +31,23 @@ export interface MenuOrderRule {
 
 export interface MenuCustomization {
   readonly hidden: readonly MenuIdRule[];
-  readonly order: ReadonlyMap<string, MenuOrderRule>;
+  /** Per id: the trusted rule (no owner) and each extension's own rule for it, by owner. */
+  readonly order: ReadonlyMap<string, readonly MenuOrderRule[]>;
+  /** Entries hidden by a product's fail-closed rule that still draw: the host's recovery items. */
+  readonly keep?: readonly string[];
 }
 
+/** The menus' customizations, by menu id; the entry under {@link ALL_MENUS} covers every menu. */
 export type MenuCustomizations = ReadonlyMap<string, MenuCustomization>;
+
+/** The key of the customization that applies to every menu (no menu id has it). */
+export const ALL_MENUS = "*";
+
+/**
+ * The host's recovery items, which still draw when a product's value fails closed: the settings
+ * stay openable to read why the menus are hidden.
+ */
+export const RECOVERY_ENTRIES: readonly string[] = ["omnigent.openSettings"];
 
 export const NO_MENU_CUSTOMIZATIONS: MenuCustomizations = new Map();
 
@@ -181,42 +194,82 @@ interface Layer {
   readonly product?: boolean;
 }
 
-/** Layers parsed values, later over earlier. */
+/**
+ * Layers parsed values, later over earlier. A product value it can't read fails closed: the menus
+ * it names (every menu, for a value that isn't an object) hide all their entries but the host's
+ * recovery items.
+ */
 function layer(values: readonly Layer[]): MenuCustomizations {
-  const result = new Map<string, { hidden: MenuIdRule[]; order: Map<string, MenuOrderRule> }>();
+  const result = new Map<
+    string,
+    {
+      hidden: MenuIdRule[];
+      order: Map<string, MenuOrderRule[]>;
+      keep?: readonly string[];
+    }
+  >();
   for (const { value, owner, replaces = false, product = false } of values) {
     const limit = owner === undefined ? {} : { owner };
     const parsed = parseMenuCustomizations(value, { capped: !product });
-    // A product's hiding it got wrong never shows what it meant to hide: the menu hides all.
-    const broken = new Set(
-      product
-        ? parsed.problems
-            .filter((problem) => problem.severity === "error" && problem.path[1] !== "order")
-            .map((problem) => problem.path[0] ?? "")
-        : [],
-    );
-    if (broken.size > 0) {
+    const errors = product
+      ? parsed.problems.filter(
+          (problem) => problem.severity === "error" && problem.path[1] !== "order",
+        )
+      : [];
+    // A malformed order rule of the product's is left out (no menu fails closed for it): say so.
+    const droppedOrder = product
+      ? parsed.problems
+          .filter((problem) => problem.severity === "error" && problem.path[1] === "order")
+          .map((problem) => problem.path.join("/"))
+      : [];
+    if (droppedOrder.length > 0) {
       console.warn(
-        `[omnigent-menus] the product's ${MENU_CUSTOMIZATIONS_SETTING} is malformed for ${[...broken].join(", ") || "every menu"}; hiding all of its entries`,
+        `[omnigent-menus] the product's ${MENU_CUSTOMIZATIONS_SETTING} has malformed order rules, ignoring them: ${droppedOrder.join(", ")}`,
+      );
+    }
+    const wholeValue = errors.some((problem) => problem.path.length === 0);
+    const broken = new Set(
+      errors.map((problem) => problem.path[0] ?? "").filter((id) => id !== ""),
+    );
+    if (wholeValue || broken.size > 0) {
+      const named = wholeValue ? "every menu" : [...broken].join(", ");
+      console.warn(
+        `[omnigent-menus] the product's ${MENU_CUSTOMIZATIONS_SETTING} is malformed for ${named}; hiding its entries except ${RECOVERY_ENTRIES.join(", ")}`,
       );
     }
     for (const menuId of broken) {
-      if (menuId !== "") parsed.menus.set(menuId, { ...parsed.menus.get(menuId), hidden: ["*"] });
+      parsed.menus.set(menuId, { ...parsed.menus.get(menuId), hidden: ["*"] });
     }
+    if (wholeValue) parsed.menus.set(ALL_MENUS, { hidden: ["*"] });
     for (const [menuId, menu] of parsed.menus) {
-      const current = result.get(menuId) ?? { hidden: [], order: new Map() };
+      const current: {
+        hidden: MenuIdRule[];
+        order: Map<string, MenuOrderRule[]>;
+        keep?: readonly string[];
+      } = result.get(menuId) ?? { hidden: [], order: new Map() };
       if (menu.hidden) {
         const hidden = menu.hidden.map((pattern) => ({ pattern, ...limit }));
         current.hidden = replaces ? hidden : [...current.hidden, ...hidden];
       }
-      for (const [id, group] of menu.order ?? []) current.order.set(id, { group, ...limit });
+      for (const [id, group] of menu.order ?? []) {
+        // Rules are kept per owner (none for trusted): a layer replaces only its own rule for an id.
+        const others = (current.order.get(id) ?? []).filter((rule) => rule.owner !== owner);
+        current.order.set(id, [...others, { group, ...limit }]);
+      }
+      if (product && (menuId === ALL_MENUS || broken.has(menuId))) {
+        current.keep = RECOVERY_ENTRIES;
+      }
       result.set(menuId, current);
     }
   }
   return new Map(
     [...result].map(([menuId, menu]) => [
       menuId,
-      Object.freeze({ hidden: Object.freeze(menu.hidden), order: menu.order }),
+      Object.freeze({
+        hidden: Object.freeze(menu.hidden),
+        order: menu.order,
+        ...(menu.keep === undefined ? {} : { keep: menu.keep }),
+      }),
     ]),
   );
 }
@@ -241,12 +294,10 @@ export function readMenuCustomizations(
     inspection.policyDefaultValue === undefined
       ? []
       : [{ value: inspection.policyDefaultValue, replaces: true, product: true }];
-  // Under a lock only the product's value applies; one it can't read keeps the user's and
-  // the extensions' values out all the same (never fails open).
+  // Under a lock only the product's value applies; a lock it can't read fails closed, as a
+  // malformed value does (never fails open).
   if (service.isLocked(MENU_CUSTOMIZATIONS_SETTING)) {
-    return inspection.lockedValue === undefined
-      ? layer(product)
-      : layer([{ value: inspection.lockedValue, product: true }]);
+    return layer([{ value: inspection.lockedValue ?? null, product: true }]);
   }
   const user = inspection.memoryValue ?? inspection.userValue;
   return layer([
@@ -267,6 +318,7 @@ export function isHiddenByCustomization(
   id: string,
   extensionId: string,
 ): boolean {
+  if (menu?.keep?.includes(id)) return false;
   return (
     menu?.hidden.some(
       (rule) => applies(rule, extensionId) && matchesIdPattern(id, [rule.pattern]),
@@ -274,14 +326,19 @@ export function isHiddenByCustomization(
   );
 }
 
-/** The entry's `group@order` from the setting, if it moves the entry. */
+/**
+ * The entry's `group@order` from the setting, if it moves the entry: the trusted layers' rule
+ * over the entry's own extension's rule (another extension's rule for it never applies).
+ */
 export function customizedGroup(
   menu: MenuCustomization | undefined,
   id: string,
   extensionId: string,
 ): string | undefined {
-  const rule = menu?.order.get(id);
-  return rule && applies(rule, extensionId) ? rule.group : undefined;
+  const rules = menu?.order.get(id) ?? [];
+  const trusted = rules.find((rule) => rule.owner === undefined);
+  if (trusted) return trusted.group;
+  return rules.find((rule) => rule.owner === extensionId)?.group;
 }
 
 /** A text that changes exactly when what the customizations apply changes. */

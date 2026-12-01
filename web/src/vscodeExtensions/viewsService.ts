@@ -97,17 +97,22 @@ function inputValueOf(
 }
 
 /** Words a third party's shown name may not hold: they read as the host's. */
-const HOST_NAME_SKELETONS = ["omnigent", "built-in", "builtin"].map(titleSkeleton);
+const HOST_NAME_WORDS = ["omnigent", "built-in", "builtin"];
 
 /**
  * The name a third party's entries show (security rule 4): its display name as plain text,
- * unless it reads as the host's; none (its id then) otherwise.
+ * unless it reads as the host's or the product's brand name; none (its id then) otherwise.
  */
-function provenanceName(displayName: string, builtIn: boolean): string | undefined {
+function provenanceName(
+  displayName: string,
+  builtIn: boolean,
+  brandNames: readonly string[],
+): string | undefined {
   const name = plainTitle(displayName, MAX_MENU_TITLE_LENGTH);
   if (name === undefined || name === "") return undefined;
   const skeleton = titleSkeleton(name);
-  if (!builtIn && HOST_NAME_SKELETONS.some((word) => skeleton.includes(word))) return undefined;
+  const reserved = [...HOST_NAME_WORDS, ...brandNames].map(titleSkeleton).filter(Boolean);
+  if (!builtIn && reserved.some((word) => skeleton.includes(word))) return undefined;
   return name;
 }
 
@@ -147,6 +152,10 @@ export interface ViewsServiceOptions {
   menus?: MenuRegistry;
   /** The contributed keybindings, for the keys a menu entry shows. */
   keybindings?: KeybindingSource;
+  /** The product's names, which a third party's provenance may not read as (none by default). */
+  brandNames?: () => readonly string[];
+  /** Whether the host owns `command`, so the app's shortcut for it may show (none by default). */
+  isBuiltInCommand?: (command: string) => boolean;
   /** Where other extensions' `titleBar/*` entries go; the window's by default. */
   titleBar?: { set: (entries: readonly ContributedTitleBarEntry[]) => void };
   contextKeys: ContextKeyService;
@@ -585,7 +594,7 @@ export class ViewsService {
   ): () => void {
     const added: string[] = [];
     if (displayName !== undefined) {
-      const name = provenanceName(displayName, builtIn);
+      const name = provenanceName(displayName, builtIn, this.options.brandNames?.() ?? []);
       if (name !== undefined) this.displayNames.set(extensionId, name);
     }
     const focusCommands: Disposable[] = [];
@@ -790,7 +799,13 @@ export class ViewsService {
     const windowLookup = this.options.contextKeys.lookup();
     const keysOf = (command: string) => {
       // The window's keys, as a key press dispatches with: never the surface's overrides.
-      const keys = lookupPrimaryKeybinding(command, windowLookup, this.options.keybindings);
+      const keys = lookupPrimaryKeybinding(
+        command,
+        windowLookup,
+        this.options.keybindings,
+        undefined,
+        this.options.isBuiltInCommand,
+      );
       return keys.length === 0 ? {} : { keybinding: Object.freeze(keys) };
     };
     for (const item of items) {
@@ -883,7 +898,12 @@ export class ViewsService {
     return actions;
   }
 
-  /** A third party's name for its entries on another's surface (security rule 4). */
+  /** The sanitized display name a third party's entries show (none when it reads as the host's). */
+  displayNameOf(extensionId: string): string | undefined {
+    return this.displayNames.get(extensionId);
+  }
+
+  /** A third party's name for its entries on another's surface (security rule 4): its id, else. */
   private provenanceOf(extensionId: string): { provenance: string } {
     return { provenance: this.displayNames.get(extensionId) ?? extensionId };
   }
@@ -929,6 +949,7 @@ export class ViewsService {
           extensionId: item.extensionId,
           builtIn: false,
           active: item.active,
+          provenance: this.provenanceOf(item.extensionId).provenance,
         })),
     );
     // The title bar is a host toolbar with no "..." menu: a third party's buttons past its
@@ -1007,6 +1028,8 @@ export class ViewsService {
       // A tree item's command runs for the view's extension.
       executeCommand: (command, args) =>
         this.options.executeCommand(command, args, { extensionId }),
+      isEnabled: (command) =>
+        this.menuRegistry.isEnabled(command, this.options.contextKeys.lookup()),
       logError: (message, error) => logError(`tree view ${viewId}: ${message}`, error),
       ...(workspace ? { dataSessionId: () => workspace.activeSessionId } : {}),
     });

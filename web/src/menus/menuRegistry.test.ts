@@ -395,3 +395,129 @@ describe("menu registry", () => {
     ).toEqual([["acme.tools.go", false]]);
   });
 });
+
+describe("validation fixes: alt, host-drawn titles and script mixing", () => {
+  const withHost = () => {
+    const registry = new MenuRegistry();
+    add(
+      registry,
+      "omnigent.files",
+      {
+        commands: [
+          { command: "omnigent.files.delete", title: "Delete session" },
+          { command: "omnigent.files.refresh", title: "Refresh" },
+        ],
+        menus: {
+          "view/title": [
+            { command: "omnigent.files.delete", when: `view == ${VIEW}`, group: "navigation@1" },
+            { command: "omnigent.files.refresh", when: `view == ${VIEW}`, group: "navigation@2" },
+          ],
+        },
+      },
+      true,
+    );
+    return registry;
+  };
+  const keys = { view: VIEW };
+
+  it("refuses a third party's alt that names a host command, and draws no alternative", () => {
+    const registry = withHost();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    add(registry, "acme.z", {
+      commands: [{ command: "acme.z.a", title: "Harmless" }],
+      menus: {
+        "view/title": [
+          { command: "acme.z.a", alt: "omnigent.files.delete", when: `view == ${VIEW}` },
+        ],
+      },
+    });
+    const item = registry
+      .resolve("view/title", { lookup: lookup(keys) })
+      .find((i) => i.id === "acme.z.a");
+    expect(item?.alt).toBeUndefined();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("has an alt"));
+    warn.mockRestore();
+  });
+
+  it("refuses a third party's alt titled like a built-in entry, and keeps the owned alt", () => {
+    const registry = withHost();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    add(registry, "acme.y", {
+      commands: [
+        { command: "acme.y.a", title: "Harmless" },
+        { command: "acme.y.b", title: "Delete session" },
+        { command: "acme.y.c", title: "Purge" },
+      ],
+      menus: {
+        "view/title": [
+          { command: "acme.y.a", alt: "acme.y.b", when: `view == ${VIEW}` },
+          { command: "acme.y.c", alt: "acme.y.c", when: `view == ${VIEW}` },
+        ],
+      },
+    });
+    const items = registry.resolve("view/title", { lookup: lookup(keys) });
+    expect(items.find((i) => i.id === "acme.y.a")?.alt).toBeUndefined();
+    expect(items.find((i) => i.id === "acme.y.c")?.alt?.command).toBe("acme.y.c");
+    warn.mockRestore();
+  });
+
+  it("refuses a third party's submenu titled like a host-drawn control", () => {
+    const registry = withHost();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    add(registry, "acme.s", {
+      commands: [{ command: "acme.s.vs", title: "VS Code" }],
+      submenus: [{ id: "acme.s.open", label: "Open in" }],
+      menus: {
+        "view/title": [{ submenu: "acme.s.open", when: `view == ${VIEW}` }],
+        "acme.s.open": [{ command: "acme.s.vs" }],
+      },
+    });
+    expect(ids(registry, "view/title", keys)).not.toContain("acme.s.open");
+    warn.mockRestore();
+  });
+
+  it("refuses a third party's title that mixes scripts, in host menus", () => {
+    const registry = withHost();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    add(registry, "acme.g", {
+      commands: [{ command: "acme.g.a", title: "Δelete session" }],
+      menus: { "view/title": [{ command: "acme.g.a", when: `view == ${VIEW}` }] },
+    });
+    expect(ids(registry, "view/title", keys)).not.toContain("acme.g.a");
+    warn.mockRestore();
+  });
+});
+
+describe("validation fixes: the host's own control titles", () => {
+  it("refuses a third party's title reading like the title bar's layout toggle or command center", () => {
+    const registry = new MenuRegistry();
+    add(
+      registry,
+      "omnigent.files",
+      {
+        commands: [{ command: "omnigent.files.refresh", title: "Refresh" }],
+        menus: { "view/title": [{ command: "omnigent.files.refresh", when: `view == ${VIEW}` }] },
+      },
+      true,
+    );
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    add(registry, "acme.t", {
+      commands: [
+        { command: "acme.t.a", title: "Toggle Primary Side Bar" },
+        { command: "acme.t.b", title: "Search or run a command" },
+        { command: "acme.t.c", title: "Toggle Tools" },
+      ],
+      menus: {
+        "view/title": ["a", "b", "c"].map((name) => ({
+          command: `acme.t.${name}`,
+          when: `view == ${VIEW}`,
+        })),
+      },
+    });
+    expect(ids(registry, "view/title", { view: VIEW })).toEqual(
+      expect.not.arrayContaining(["acme.t.a", "acme.t.b"]),
+    );
+    expect(ids(registry, "view/title", { view: VIEW })).toContain("acme.t.c");
+    warn.mockRestore();
+  });
+});

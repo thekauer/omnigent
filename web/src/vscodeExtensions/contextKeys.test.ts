@@ -144,3 +144,14 @@ describe("context key ownership (menus plan rule 9)", () => {
     ]);
   });
 });
+
+describe("context keys under declared extension ids (menus plan rule 9)", () => {
+  it("refuses a shorter id's key under a longer id the registry lists before it loads", () => {
+    const keys = new ContextKeyService();
+    keys.setExtensionIds(() => ["acme.x", "acme.x.y"]);
+    expect(() => keys.setForExtension("acme.x", "acme.x.y.flag", true)).toThrow(
+      /under acme\.x\.y's id/,
+    );
+    expect(() => keys.setForExtension("acme.x.y", "acme.x.y.flag", true)).not.toThrow();
+  });
+});

@@ -1226,6 +1226,7 @@ describe("Sidebar session list", () => {
         extensionId: "acme.tools",
         builtIn: false,
         active: true,
+        provenance: "Acme Tools",
       },
     ]);
     try {
@@ -1233,6 +1234,8 @@ describe("Sidebar session list", () => {
       const rows = within(screen.getByTestId("sidebar-primary-nav")).getAllByRole("link");
       const entry = screen.getByRole("button", { name: "Acme tools" });
       expect(entry).toHaveAttribute("data-navigation-entry", "acme.tools.open");
+      // Its provenance, as a tooltip.
+      expect(entry).toHaveAttribute("title", "Acme tools (Acme Tools)");
       expect(
         rows.at(-1)!.compareDocumentPosition(entry) & Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy();
