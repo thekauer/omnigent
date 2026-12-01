@@ -156,8 +156,11 @@ extension and no product configuration, looks and behaves as upstream did at the
 (`8761ccdae8`): the same pixels, strings, behaviour and persisted state. Anything that changes
 looks or behaviour is behind an opt-in that a product (`product.settings.defaults`,
 `product.layout`, an `OmnigentApp` prop) or an extension (`contributes.configurationDefaults`)
-turns on. Each setting below is registered by a built-in extension, defaults to off and is
-`defaultOverridable`, so an extension's `configurationDefaults` can set it.
+turns on. The settings below are registered by built-in extensions and are
+`defaultOverridable`, so an extension's `configurationDefaults` can set them; the new ones
+default to off. `breakpoints` is a mount or product option, `workbench.activityBar.location`
+is the existing activity bar setting (default `"hidden"`), and `connectHostCommand` is the
+embedding host's configuration.
 
 | Opt-in | Default | What it turns on |
 | --- | --- | --- |
@@ -172,12 +175,21 @@ turns on. Each setting below is registered by a built-in extension, defaults to 
 | `connectHostCommand` (host config) | unset | Settings > Import's no-machines line and the new chat's connect instructions show the configured command instead of upstream's text. |
 
 Restored as upstream without an opt-in: the Appearance select's "Theme palette" label and
-width, the palette's group order (a source that remounts keeps its place), the Changes tab's
-dark card surface and list roles, the Agents header's height, the em-dash product strings
-(Files messages, the Asleep tooltip, the pull request row's label), Content search's
-Ctrl/Cmd+Shift+F outside a pending session and the mobile layout, no settings document for the
-workspace panel default or the Files sort, and an embed without a `workbenchId` starting from
-the origin's shared layout preferences.
+width, the Changes tab's dark card surface and list roles, the Agents header's height, the
+em-dash product strings (Files messages, the Asleep tooltip, the pull request row's label),
+Content search's Ctrl/Cmd+Shift+F outside a pending session and the mobile layout, and the
+persisted state: the layout state keeps the slots upstream had keys for (panel sizes, the
+conversation list's view, collapsed sections, expanded projects and families, the workspace
+panel default) in those keys, in upstream's format, and writes its own document only for the
+fork's own slots; the Files sort stays under its upstream key; nothing writes a settings
+document. An embed without a `workbenchId` shares those keys with the standalone app, as
+upstream did; one with an id keeps its own document.
+
+The palette's groups keep the place a source first registered in, so a source that remounts
+(the transcript's, once its session loads) doesn't move to the end. Upstream's order depended
+on that remount's timing: Session, Conversation, Composer when the palette opened before it,
+Conversation after Composer when after. The fork always lists Session, Conversation,
+Composer.
 
 The DevHub extension (`thekauer.dev`) turns on `omnigent.changes.showViewMode`,
 `omnigent.reconnect.inlineProgress`, `workbench.settings.showSettingsJsonEntry`,
@@ -186,7 +198,9 @@ The DevHub extension (`thekauer.dev`) turns on `omnigent.changes.showViewMode`,
 The browser harness holds this: `verify.sh --stock --stock-baseline <upstream checkout>`
 (my-extensions `dev/verify/stock.py`) captures the stock screens, Settings pages, the palette,
 the rail tabs, menus, keys and the embed on upstream and on the fork, and requires 0 px and
-identical accessibility snapshots.
+identical accessibility snapshots (a pixel counts when its grey-level difference is over 8, the
+measure the audit used; a capture's masks.json spots are left out), and the same local
+storage keys.
 
 ## Goals
 

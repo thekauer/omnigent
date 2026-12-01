@@ -3,7 +3,6 @@ import {
   normalizeWorkspacePanelDefault,
   readDefaultWorkspacePanelOpen,
   readWorkspacePanelDefault,
-  migrateLegacyDefault,
   WORKSPACE_PANEL_DEFAULT,
   writeDefaultWorkspacePanelOpen,
   writeWorkspacePanelDefault,
@@ -38,33 +37,22 @@ describe("workspacePanelPreferences — read/write", () => {
     expect(localStorage.getItem(SETTINGS_STORAGE_KEY)).toBeNull();
   });
 
-  it("keeps Appearance's choice in the layout state, writing no settings JSON", () => {
-    writeDefaultWorkspacePanelOpen(true);
-    writeWorkspacePanelDefault("collapsed");
-    expect(readWorkspacePanelDefault()).toBe("collapsed");
-    expect(layoutState.get(LAYOUT_SLOTS.auxiliaryBarLastVisibility)).toBeUndefined();
-
+  it("keeps Appearance's choice and the last toggle in upstream's key, writing no settings JSON", () => {
     writeWorkspacePanelDefault("open");
     expect(readWorkspacePanelDefault()).toBe("open");
-    expect(layoutState.get(LAYOUT_SLOTS.auxiliaryBarLastVisibility)).toBe("open");
+    expect(localStorage.getItem(STORAGE_KEY)).toBe("open");
     expect(localStorage.getItem(SETTINGS_STORAGE_KEY)).toBeNull();
-    // A toggle back to the intent leaves no layout state.
+    expect(localStorage.getItem("omnigent:layout-state")).toBeNull();
+    // Back to the default: the key goes, as upstream.
     writeDefaultWorkspacePanelOpen(false);
-    expect(layoutState.get(LAYOUT_SLOTS.auxiliaryBarLastVisibility)).toBeUndefined();
+    expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
+    expect(readWorkspacePanelDefault()).toBe("collapsed");
   });
 
-  it("carries the old key's open into the layout state once, writing no settings JSON", () => {
+  it("reads upstream's key as it was left", () => {
     localStorage.setItem(STORAGE_KEY, "open");
-    migrateLegacyDefault();
-    expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
-    expect(localStorage.getItem(SETTINGS_STORAGE_KEY)).toBeNull();
-    expect(readWorkspacePanelDefault()).toBe("open");
-    // The intent's own value carries nothing.
-    layoutState.set(LAYOUT_SLOTS.auxiliaryBarLastVisibility, undefined);
-    localStorage.setItem(STORAGE_KEY, "collapsed");
-    migrateLegacyDefault();
-    expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
-    expect(layoutState.get(LAYOUT_SLOTS.auxiliaryBarLastVisibility)).toBeUndefined();
+    expect(readDefaultWorkspacePanelOpen()).toBe(true);
+    expect(layoutState.get(LAYOUT_SLOTS.auxiliaryBarLastVisibility)).toBe("open");
   });
 
   it("follows a change of the intent over the last toggle", () => {
@@ -86,7 +74,8 @@ describe("workspacePanelPreferences — read/write", () => {
 
 describe("workspacePanelPreferences: per mount", () => {
   it("keeps the rail's last state in the mount's own layout state", () => {
-    const embed = new LayoutStateStore("omnigent:layout-state@embed:panel-test");
+    const embed = new LayoutStateStore();
+    embed.setScope("embed:/panel-test#own");
     writeDefaultWorkspacePanelOpen(true, embed);
     expect(readDefaultWorkspacePanelOpen(embed)).toBe(true);
     // The standalone app's state is not the embed's.

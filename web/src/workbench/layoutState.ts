@@ -2,8 +2,10 @@
 // in storage rather than settings (and Theia's `ShellLayoutRestorer` restores): the side bar's
 // open state, panel widths, the conversation list's view and collapsed sections. One versioned
 // document under `omnigent:layout-state`, by slot; each slot's owner checks what it reads. The
-// keys these lived under before are carried into it on the first read and removed once the
-// document is written.
+// slots upstream kept under keys of their own (panel sizes, the conversation list's view and
+// sections, the workspace panel's default) stay in those keys, as upstream stored them, so the
+// persisted state is upstream's; the document holds only the fork's own slots, and is written
+// only when one of them is.
 
 import { toast } from "sonner";
 
@@ -58,7 +60,11 @@ export const LEGACY_LAYOUT_STORAGE_KEYS: Readonly<Record<string, string>> = Obje
   "omnigent:collapsed-sidebar-sections": LAYOUT_SLOTS.collapsedSections,
   "omnigent:expanded-project-sections": LAYOUT_SLOTS.expandedProjects,
   "omnigent:collapsed-session-families": LAYOUT_SLOTS.collapsedFamilies,
+  "omnigent:default-workspace-panel": LAYOUT_SLOTS.auxiliaryBarLastVisibility,
 });
+
+/** Upstream keys that hold their value as a plain string, not JSON. */
+const RAW_LEGACY_KEYS: ReadonlySet<string> = new Set(["omnigent:default-workspace-panel"]);
 
 /** The largest document stored: a write past it is dropped (the in-memory state stays). */
 export const LAYOUT_STATE_MAX_CHARS = 1_048_576;
@@ -126,11 +132,8 @@ export class LayoutStateStore {
   private unsaved: LayoutStateValues | null = null;
   /** Kept in memory only: no storage key is read or written (see {@link keepInMemory}). */
   private memoryOnly = false;
-  /**
-   * An embed's document that starts from the origin's shared preferences (see
-   * {@link seedFromShared}) when it is first read and nothing is stored under it yet.
-   */
-  private seedShared = false;
+  /** An embed that keeps the origin's shared upstream keys (see {@link useSharedKeys}). */
+  private sharedKeys = false;
 
   constructor(
     storageKey: string = LAYOUT_STATE_STORAGE_KEY,
@@ -144,9 +147,9 @@ export class LayoutStateStore {
     return this.scope === "" ? this.baseKey : `${this.baseKey}@${this.scope}`;
   }
 
-  /** The old keys are the standalone app's: only its document carries them in. */
+  /** The upstream keys this store keeps its slots in: the standalone app's and a shared embed's. */
   private get legacy(): Readonly<Record<string, string>> {
-    return this.scope === "" ? this.baseLegacy : {};
+    return this.scope === "" || this.sharedKeys ? this.baseLegacy : {};
   }
 
   getScope(): string {
@@ -188,35 +191,21 @@ export class LayoutStateStore {
   }
 
   /**
-   * An embed's document starts, once, from the preferences upstream kept per origin and shared
-   * with the standalone app (the old keys: panel sizes, the conversation list's view, collapsed
-   * sections, expanded projects and families), read from those keys, or from the standalone
-   * app's document where it carried them in already. The old keys stay for the standalone app.
+   * An embed without its own id keeps the slots upstream kept per origin in upstream's keys,
+   * shared with the standalone app as upstream shared them (falling back to the standalone
+   * document's slot where an older build of the fork carried a key into it).
    */
-  seedFromShared(): void {
-    this.seedShared = true;
+  useSharedKeys(): void {
+    this.sharedKeys = true;
     this.cache = null;
   }
 
-  /** The shared preferences an embed's new document starts from (see {@link seedFromShared}). */
-  private sharedSeed(): LayoutStateValues | null {
-    if (!this.seedShared || this.scope === "" || this.memoryOnly) return null;
-    if (readStorage(this.storageKey) !== null) return null;
-    const standalone = readLayoutStateText(readStorage(this.baseKey));
-    const seed: Record<string, unknown> = {};
-    for (const [legacyKey, slot] of Object.entries(this.baseLegacy)) {
-      const legacy = parseJson(readStorage(legacyKey));
-      const value = legacy !== undefined ? legacy : standalone[slot];
-      if (value !== undefined) seed[slot] = value;
-    }
-    return Object.keys(seed).length > 0 ? Object.freeze(seed) : null;
-  }
-
   private storedTexts(): (string | null)[] {
-    return [this.storageKey, ...Object.keys(this.legacy)].map(readStorage);
+    const shared = this.scope !== "" && this.sharedKeys ? [this.baseKey] : [];
+    return [this.storageKey, ...Object.keys(this.legacy), ...shared].map(readStorage);
   }
 
-  /** Every slot, after carrying the legacy keys in (a slot the document has keeps its value). */
+  /** Every slot: the document's, then the upstream keys' (which win for their slots). */
   private values(): LayoutStateValues {
     if (typeof window === "undefined") return Object.freeze({});
     if (this.memoryOnly) return this.unsaved ?? Object.freeze({});
@@ -225,36 +214,68 @@ export class LayoutStateStore {
     if (this.cache && this.cache.stored.every((text, index) => text === stored[index])) {
       return this.cache.values;
     }
-    const [raw = null, ...legacyRaw] = stored;
-    let values = readLayoutStateText(raw);
-    const seed = this.sharedSeed();
-    if (seed) {
-      values = seed;
-      this.persist(values);
-    }
     const legacyKeys = Object.keys(this.legacy);
-    if (legacyRaw.some((text) => text !== null)) {
-      const merged: Record<string, unknown> = { ...values };
-      legacyKeys.forEach((legacyKey, index) => {
-        const slot = this.legacy[legacyKey]!;
-        const value = parseJson(legacyRaw[index] ?? null);
-        // Carrying a key in removes it, so one still there was written since: by a build from
-        // before the document (rolled back to), and it is newer than the document's slot.
-        if (value !== undefined) merged[slot] = value;
-      });
-      values = Object.freeze(merged);
-      if (this.persist(values)) {
-        for (const legacyKey of legacyKeys) {
-          try {
-            window.localStorage.removeItem(legacyKey);
-          } catch {
-            // Read again next time.
-          }
+    const [raw = null, ...rest] = stored;
+    const legacyRaw = rest.slice(0, legacyKeys.length);
+    const sharedRaw = rest[legacyKeys.length] ?? null;
+    const merged: Record<string, unknown> = { ...readLayoutStateText(raw) };
+    // A shared embed reads a slot an older build carried into the standalone document.
+    const standalone = this.scope !== "" && this.sharedKeys ? readLayoutStateText(sharedRaw) : {};
+    legacyKeys.forEach((legacyKey, index) => {
+      const slot = this.legacy[legacyKey]!;
+      const text = legacyRaw[index] ?? null;
+      const value = RAW_LEGACY_KEYS.has(legacyKey) ? (text ?? undefined) : parseJson(text);
+      if (value !== undefined) merged[slot] = value;
+      else if (!Object.hasOwn(merged, slot) && Object.hasOwn(standalone, slot)) {
+        merged[slot] = standalone[slot];
+      }
+    });
+    const values = Object.freeze(merged);
+    this.cache = { stored, values };
+    return values;
+  }
+
+  /**
+   * Writes `slots` of `values`: an upstream slot to its own key (removed when absent), the
+   * others to the document, which is written only when it holds a slot or already exists.
+   * False when storage refused a write.
+   */
+  private store(values: LayoutStateValues, slots: readonly string[]): boolean {
+    const legacySlots = new Map(Object.entries(this.legacy).map(([key, slot]) => [slot, key]));
+    let ok = true;
+    for (const slot of slots) {
+      const legacyKey = legacySlots.get(slot);
+      if (legacyKey === undefined) continue;
+      const value = values[slot];
+      try {
+        if (value === undefined) window.localStorage.removeItem(legacyKey);
+        else {
+          window.localStorage.setItem(
+            legacyKey,
+            RAW_LEGACY_KEYS.has(legacyKey) && typeof value === "string"
+              ? value
+              : JSON.stringify(value),
+          );
         }
+      } catch {
+        ok = false;
       }
     }
-    this.cache = { stored: this.storedTexts(), values };
-    return values;
+    const own = Object.fromEntries(
+      Object.entries(values).filter(([slot]) => !legacySlots.has(slot)),
+    );
+    const touchesOwn = slots.some((slot) => !legacySlots.has(slot));
+    if (touchesOwn && (Object.keys(own).length > 0 || readStorage(this.storageKey) !== null)) {
+      ok = this.persist(own) && ok;
+    } else if (
+      readStorage(this.storageKey) !== null &&
+      slots.some((slot) => legacySlots.has(slot))
+    ) {
+      // An upstream slot an older build kept in the document moves back to its own key.
+      const doc = readLayoutStateText(readStorage(this.storageKey));
+      if (slots.some((slot) => Object.hasOwn(doc, slot))) ok = this.persist(own) && ok;
+    }
+    return ok;
   }
 
   /**
@@ -334,7 +355,7 @@ export class LayoutStateStore {
 
   private write(next: Record<string, unknown>, slots: readonly string[]): void {
     const values = Object.freeze(next);
-    if (!this.memoryOnly && this.persist(values)) {
+    if (!this.memoryOnly && this.store(values, slots)) {
       this.unsaved = null;
       this.cache = { stored: this.storedTexts(), values };
     } else {

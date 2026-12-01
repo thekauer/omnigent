@@ -96,11 +96,16 @@ export function useRememberSidebarVisible(
   const firstOpen = useRef(open);
   const changed = useRef(false);
   if (open !== firstOpen.current) changed.current = true;
+  // Turned on after the first render: the restore waits until remembering can begin.
+  const pendingRestore = useRef(false);
   const persisted = useRef(persist);
   useEffect(() => {
-    const turnedOn = persist && !persisted.current;
+    if (persist && !persisted.current) pendingRestore.current = true;
+    if (!persist) pendingRestore.current = false;
     persisted.current = persist;
-    if (!turnedOn || changed.current || !remember) return;
+    if (!pendingRestore.current || !remember) return;
+    pendingRestore.current = false;
+    if (changed.current) return;
     const stored = readSidebarVisible(store);
     if (stored !== undefined && stored !== open) {
       firstOpen.current = stored;

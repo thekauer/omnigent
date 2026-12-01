@@ -309,9 +309,9 @@ describe("an embed's breakpoints (decision 14)", () => {
 });
 
 describe("the side bar's dragged width", () => {
-  it("is each mount's own", () => {
-    const first = createWorkbenchScope("/first");
-    const second = createWorkbenchScope("/second");
+  it("is each mount's own, for mounts with their own ids", () => {
+    const first = createWorkbenchScope("/first", "first");
+    const second = createWorkbenchScope("/second", "second");
     const wrapper =
       (scope: typeof first) =>
       ({ children }: { children: ReactNode }) => (

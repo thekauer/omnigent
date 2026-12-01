@@ -89,14 +89,14 @@ describe("panelSizePreferences", () => {
     expect(readPanelSharePreference("changesReviewTreeShare")).toBeNull();
   });
 
-  it("reads the widths from the layout state, carrying the old key into it once", () => {
+  it("reads and writes the widths under upstream's key, with no layout state document", () => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ sidebarWidthPx: 280 }));
     expect(readPanelSizePreference("sidebarWidthPx")).toBe(280);
-    expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
     writePanelSizePreference("inlinePanelWidthPx", 500);
-    expect(JSON.parse(localStorage.getItem(LAYOUT_STATE_STORAGE_KEY)!)).toEqual({
-      version: 1,
-      state: { "workbench.panelSizes": { sidebarWidthPx: 280, inlinePanelWidthPx: 500 } },
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!)).toEqual({
+      sidebarWidthPx: 280,
+      inlinePanelWidthPx: 500,
     });
+    expect(localStorage.getItem(LAYOUT_STATE_STORAGE_KEY)).toBeNull();
   });
 });

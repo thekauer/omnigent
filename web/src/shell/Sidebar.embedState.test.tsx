@@ -71,7 +71,7 @@ afterEach(cleanup);
 describe("an inactive embed's sidebar", () => {
   it("reads its own expanded projects and writes its own changes, never the window's", () => {
     // The standalone app is the window's active mount; the embed is not.
-    const embed = createWorkbenchScope("/sidebar-embed");
+    const embed = createWorkbenchScope("/sidebar-embed", "sidebar-embed");
     embed.state.set(LAYOUT_SLOTS.expandedProjects, ["Repro 2506"]);
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
@@ -102,7 +102,7 @@ describe("an inactive embed's sidebar", () => {
   });
 
   it("reads its own layout state's old navigation choices, not migrated yet", () => {
-    const embed = createWorkbenchScope("/sidebar-embed-nav");
+    const embed = createWorkbenchScope("/sidebar-embed-nav", "sidebar-embed-nav");
     embed.state.set(LAYOUT_SLOTS.hiddenNavigationEntries, { "omnigent.newSession": true });
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(

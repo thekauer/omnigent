@@ -39,7 +39,7 @@ describe("LayoutStateStore", () => {
     expect(embedLayoutScope(undefined)).toBe("embed:/");
   });
 
-  it("prefers an old key written after the migration (a rolled-back build) over the slot", () => {
+  it("prefers upstream's key over a copy an older build carried into the document", () => {
     localStorage.setItem(
       LAYOUT_STATE_STORAGE_KEY,
       JSON.stringify({
@@ -50,7 +50,7 @@ describe("LayoutStateStore", () => {
     localStorage.setItem("omnigent:sidebar-view", JSON.stringify({ grouping: "b" }));
     const store = new LayoutStateStore();
     expect(store.get(LAYOUT_SLOTS.conversationsView)).toEqual({ grouping: "b" });
-    expect(localStorage.getItem("omnigent:sidebar-view")).toBeNull();
+    expect(localStorage.getItem("omnigent:sidebar-view")).not.toBeNull();
   });
 
   it("warns once when the state can't be stored and lasts for the window only", () => {
@@ -75,17 +75,18 @@ describe("LayoutStateStore", () => {
     }
   });
 
-  it("carries every old key into its slot once, and removes the old keys", () => {
+  it("reads every upstream key as its slot, leaving the keys and writing no document", () => {
     const values: Record<string, unknown> = {
       "omnigent:panel-size-preferences": { sidebarWidthPx: 300 },
       "omnigent:sidebar-view": { grouping: "status" },
       "omnigent:collapsed-sidebar-sections": ["Shared"],
       "omnigent:expanded-project-sections": ["demo"],
       "omnigent:collapsed-session-families": ["conv_1"],
+      "omnigent:default-workspace-panel": "open",
     };
     expect(Object.keys(values).sort()).toEqual(Object.keys(LEGACY_LAYOUT_STORAGE_KEYS).sort());
     for (const [key, value] of Object.entries(values)) {
-      localStorage.setItem(key, JSON.stringify(value));
+      localStorage.setItem(key, typeof value === "string" ? value : JSON.stringify(value));
     }
     const store = new LayoutStateStore();
     expect(store.get(LAYOUT_SLOTS.panelSizes)).toEqual({ sidebarWidthPx: 300 });
@@ -93,30 +94,24 @@ describe("LayoutStateStore", () => {
     expect(store.get(LAYOUT_SLOTS.collapsedSections)).toEqual(["Shared"]);
     expect(store.get(LAYOUT_SLOTS.expandedProjects)).toEqual(["demo"]);
     expect(store.get(LAYOUT_SLOTS.collapsedFamilies)).toEqual(["conv_1"]);
-    for (const key of Object.keys(values)) expect(localStorage.getItem(key)).toBeNull();
-    expect(stored()).toMatchObject({ version: 1 });
+    expect(store.get(LAYOUT_SLOTS.auxiliaryBarLastVisibility)).toBe("open");
+    for (const key of Object.keys(values)) expect(localStorage.getItem(key)).not.toBeNull();
+    expect(stored()).toBeNull();
   });
 
-  it("keeps the old keys while the document can't be written, and the window its values", () => {
+  it("keeps the window's values while storage refuses writes", () => {
     localStorage.setItem("omnigent:sidebar-view", JSON.stringify({ ordering: "created" }));
     const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new DOMException("Quota exceeded", "QuotaExceededError");
     });
     const store = new LayoutStateStore();
     expect(store.get(LAYOUT_SLOTS.conversationsView)).toEqual({ ordering: "created" });
-    expect(localStorage.getItem("omnigent:sidebar-view")).not.toBeNull();
     store.set(LAYOUT_SLOTS.sidebar, { visible: false });
     expect(store.get(LAYOUT_SLOTS.sidebar)).toEqual({ visible: false });
     setItem.mockRestore();
     store.set(LAYOUT_SLOTS.collapsedSections, []);
-    expect(stored()).toEqual({
-      version: 1,
-      state: {
-        "omnigent.conversations.list.view": { ordering: "created" },
-        "workbench.parts.sidebar": { visible: false },
-        "omnigent.conversations.list.collapsedSections": [],
-      },
-    });
+    expect(localStorage.getItem("omnigent:collapsed-sidebar-sections")).toBe("[]");
+    expect(localStorage.getItem("omnigent:sidebar-view")).toBe('{"ordering":"created"}');
   });
 
   it("sets and removes a slot, and tells its listeners which", () => {
@@ -207,23 +202,40 @@ describe("LayoutStateStore in memory", () => {
   });
 });
 
-describe("an embed's document without its own id", () => {
-  it("starts once from the preferences upstream shared per origin, leaving the old keys", () => {
-    localStorage.setItem("omnigent:collapsed-sidebar-sections", JSON.stringify(["Archived"]));
+describe("upstream's keys", () => {
+  it("keep their slots, as upstream stored them, with no document for them", () => {
+    const store = new LayoutStateStore();
+    store.set(LAYOUT_SLOTS.collapsedSections, ["Archived"]);
+    expect(localStorage.getItem("omnigent:collapsed-sidebar-sections")).toBe('["Archived"]');
+    expect(localStorage.getItem(LAYOUT_STATE_STORAGE_KEY)).toBeNull();
+    // A slot of the fork's own goes to the document.
+    store.set(LAYOUT_SLOTS.activeViewContainer, "omnigent.inbox");
+    expect(stored()).toEqual({
+      version: 1,
+      state: { [LAYOUT_SLOTS.activeViewContainer]: "omnigent.inbox" },
+    });
+  });
+
+  it("move a slot an older build carried into the document back to its key on a write", () => {
     localStorage.setItem(
       LAYOUT_STATE_STORAGE_KEY,
       JSON.stringify({ version: 1, state: { [LAYOUT_SLOTS.expandedProjects]: ["web"] } }),
     );
+    const store = new LayoutStateStore();
+    expect(store.get(LAYOUT_SLOTS.expandedProjects)).toEqual(["web"]);
+    store.set(LAYOUT_SLOTS.expandedProjects, ["web", "api"]);
+    expect(localStorage.getItem("omnigent:expanded-project-sections")).toBe('["web","api"]');
+    expect(stored()).toEqual({ version: 1, state: {} });
+  });
+
+  it("are shared with an embed that has no id of its own, as upstream shared them", () => {
+    localStorage.setItem("omnigent:collapsed-sidebar-sections", JSON.stringify(["Archived"]));
     const embed = new LayoutStateStore();
     embed.setScope("embed:/ml/omnigent");
-    embed.seedFromShared();
+    embed.useSharedKeys();
     expect(embed.get(LAYOUT_SLOTS.collapsedSections)).toEqual(["Archived"]);
-    expect(embed.get(LAYOUT_SLOTS.expandedProjects)).toEqual(["web"]);
-    // The standalone app still carries its old key in.
-    expect(localStorage.getItem("omnigent:collapsed-sidebar-sections")).not.toBeNull();
-    // Once: its own document wins from then on.
     embed.set(LAYOUT_SLOTS.collapsedSections, []);
-    localStorage.setItem("omnigent:collapsed-sidebar-sections", JSON.stringify(["Other"]));
-    expect(embed.get(LAYOUT_SLOTS.collapsedSections)).toEqual([]);
+    expect(localStorage.getItem("omnigent:collapsed-sidebar-sections")).toBe("[]");
+    expect(localStorage.getItem(`${LAYOUT_STATE_STORAGE_KEY}@embed:/ml/omnigent`)).toBeNull();
   });
 });

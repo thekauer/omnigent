@@ -32,7 +32,7 @@ describe("sidebarViewPreferences", () => {
     },
   );
 
-  it("restores saved Status grouping from the key it was kept in before the layout state", () => {
+  it("restores saved Status grouping from upstream's key, which it stays in", () => {
     localStorage.setItem(
       "omnigent:sidebar-view",
       JSON.stringify({ grouping: "status", ordering: "created", show: ["branch"] }),
@@ -42,8 +42,8 @@ describe("sidebarViewPreferences", () => {
       ordering: "created",
       show: ["branch"],
     });
-    expect(localStorage.getItem("omnigent:sidebar-view")).toBeNull();
-    expect(localStorage.getItem(LAYOUT_STATE_STORAGE_KEY)).toContain('"grouping":"status"');
+    expect(localStorage.getItem("omnigent:sidebar-view")).not.toBeNull();
+    expect(localStorage.getItem(LAYOUT_STATE_STORAGE_KEY)).toBeNull();
   });
 
   it("falls back per field on unknown or corrupt values", () => {

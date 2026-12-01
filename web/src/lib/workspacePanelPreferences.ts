@@ -1,6 +1,6 @@
 // App-global preference for whether a brand-new chat's right Workspace rail (Files / Agents /
 // Shells) starts open or collapsed: the state the rail was last left in or Appearance chose
-// (layout state), so a collapse carries into the next chat instead of springing back open, over
+// (the layout state's slot, kept in upstream's `omnigent:default-workspace-panel` key), so a collapse carries into the next chat instead of springing back open, over
 // the settings JSON's `workbench.secondarySideBar.defaultVisibility` (a product's, an
 // extension's or the user's own edit).
 //
@@ -14,9 +14,6 @@ import {
   readSecondarySideBarDefaultVisibility,
   SECONDARY_SIDE_BAR_DEFAULT_VISIBILITY_SETTING,
 } from "@/workbench/sideBars";
-
-/** Where the default was kept before the settings JSON and the layout state. */
-const STORAGE_KEY = "omnigent:default-workspace-panel";
 
 export const workspacePanelDefaults = ["open", "collapsed"] as const;
 export type WorkspacePanelDefault = (typeof workspacePanelDefaults)[number];
@@ -42,30 +39,6 @@ export function normalizeWorkspacePanelDefault(
 ): WorkspacePanelDefault {
   return isWorkspacePanelDefault(value) ? value : WORKSPACE_PANEL_DEFAULT;
 }
-
-/**
- * The old key held what Appearance chose and what the toggle last wrote: it carries into the
- * layout state's last-left state (the same meaning) when it differs from the intent, then the
- * key goes. The settings JSON is not written. Run once, at load.
- */
-export function migrateLegacyDefault(store: LayoutStateStore = layoutState): void {
-  if (typeof window === "undefined") return;
-  try {
-    const legacy = window.localStorage.getItem(STORAGE_KEY);
-    if (legacy === null) return;
-    if (isWorkspacePanelDefault(legacy) && lastLeftState(store) === null) {
-      store.set(
-        LAYOUT_SLOTS.auxiliaryBarLastVisibility,
-        legacy === intendedDefault() ? undefined : legacy,
-      );
-    }
-    window.localStorage.removeItem(STORAGE_KEY);
-  } catch {
-    // Storage refused: the old key stays for the next load.
-  }
-}
-
-migrateLegacyDefault();
 
 // The intent changing (Appearance, the settings JSON, a product) replaces the last toggle's state.
 configurationService.onDidChangeConfiguration((event) => {
