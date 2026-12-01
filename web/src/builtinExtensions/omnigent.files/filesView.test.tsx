@@ -1,9 +1,11 @@
 // The Files tab as users see it: the built-in extension running in the real
 // extension host, drawn by the host's tree view. Ported from the classic
 // FilesPanel and FolderTree tests.
+import { configurationService } from "@/configuration/configurationService";
+import { TREE_ARROW_KEY_NAVIGATION_SETTING } from "@/shell/extensionViews/ExtensionRailView";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type * as UseSessionModule from "@/hooks/useSession";
 import type * as WorkspaceChangedFilesModule from "@/hooks/useWorkspaceChangedFiles";
 
@@ -608,6 +610,10 @@ describe("Files tab tree", () => {
   });
 
   it("selects the row the first arrow key focuses, as VS Code does", async () => {
+    configurationService.update(TREE_ARROW_KEY_NAVIGATION_SETTING, true, "memory");
+    onTestFinished(() =>
+      configurationService.update(TREE_ARROW_KEY_NAVIGATION_SETTING, undefined, "memory"),
+    );
     await start({ listings: { "": [dir("src"), file("README.md")], src: [file("a.ts")] } });
     render(view());
     const src = await folder("src");
@@ -625,7 +631,22 @@ describe("Files tab tree", () => {
     expect(src.closest("[data-tree-item]")).toHaveAttribute("aria-selected", "true");
   });
 
+  it("leaves the arrow keys alone by default: each row is a Tab stop, as upstream", async () => {
+    await start({ listings: { "": [dir("src"), file("README.md")], src: [file("a.ts")] } });
+    render(view());
+    const src = await folder("src");
+    src.focus();
+    fireEvent.keyDown(src, { key: "ArrowDown" });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(src).toHaveFocus();
+    expect(screen.getByRole("button", { name: "README.md" })).not.toHaveAttribute("tabindex", "-1");
+  });
+
   it("moves between rows with the arrow keys and opens and closes folders", async () => {
+    configurationService.update(TREE_ARROW_KEY_NAVIGATION_SETTING, true, "memory");
+    onTestFinished(() =>
+      configurationService.update(TREE_ARROW_KEY_NAVIGATION_SETTING, undefined, "memory"),
+    );
     await start({ listings: { "": [dir("src"), file("README.md")], src: [file("a.ts")] } });
     render(view());
     const src = await folder("src");

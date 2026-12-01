@@ -178,6 +178,13 @@
           "scope": "window",
           "defaultOverridable": true,
           "description": "In the phone layout on a touch screen, keeps a horizontal edge swipe from triggering the browser's back or forward navigation, so the swipe belongs to the side bar drawers. Standalone app only; an embed's host page keeps its own."
+        },
+        "omnigent.tree.arrowKeyNavigation": {
+          "type": "boolean",
+          "default": false,
+          "scope": "window",
+          "defaultOverridable": true,
+          "description": "Moves focus between the rows of the Files and Changes trees (and other extension trees) with the arrow keys, Home and End; Right and Left open, close or go to the parent folder. Off (the default), each row is a Tab stop and the arrow keys scroll."
         }
       }
     },

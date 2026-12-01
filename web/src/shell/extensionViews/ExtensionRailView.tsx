@@ -29,6 +29,7 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+import { useConfigurationValue } from "@/configuration/useConfiguration";
 import { RunnerAsleepHint } from "../RunnerAsleepHint";
 import { useScrollRestore } from "../useScrollRestore";
 import { ChangedFileRow, FileGroupHeader } from "../ChangedFileRow";
@@ -86,6 +87,8 @@ const ViewGraph = lazy(() =>
 const NO_PROVIDER_MESSAGE = "There is no data provider registered that can provide view data.";
 // Deeper trees still load, as their nodes are expanded.
 const MAX_TREE_DEPTH = 32;
+/** Arrow keys move focus between a tree's rows (VS Code's list navigation); off by default. */
+export const TREE_ARROW_KEY_NAVIGATION_SETTING = "omnigent.tree.arrowKeyNavigation";
 // The Changes list spaces its rows by 2px; the Files tree does not.
 const LIST_ROW_GAP_PX = 2;
 // The Agents list spaces its rows by 1px.
@@ -1180,8 +1183,12 @@ function ViewTree({
       setFocusTick((value) => value + 1);
     }
   }, [rows, children, ready, revealTick, virtualizer, select]);
-  // Arrow keys, Home and End move between rows; Right and Left open, close or go to the parent.
+  // With `omnigent.tree.arrowKeyNavigation` (off by default: each row is a Tab stop and the arrow
+  // keys scroll, as upstream), arrow keys, Home and End move between rows; Right and Left open,
+  // close or go to the parent.
+  const arrowKeyNavigation = useConfigurationValue(TREE_ARROW_KEY_NAVIGATION_SETTING) === true;
   const onKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
+    if (!arrowKeyNavigation) return;
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     const target = event.target as HTMLElement;
     if (target.closest("input, textarea")) return;
