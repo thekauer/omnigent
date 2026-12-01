@@ -121,6 +121,17 @@ export function ImportSessionsPanel() {
   }
 
   if (onlineHosts.length === 0) {
+    const connectHostCommand = normalizeConnectHostCommand(getOmnigentConnectHostCommand());
+    // Without a host-configured command, upstream's line.
+    if (connectHostCommand === undefined) {
+      return (
+        <p className="text-sm text-muted-foreground" data-testid="import-no-hosts">
+          None of your machines are online. Start one with{" "}
+          <code className="rounded bg-muted px-1 py-0.5 font-mono">omnigent host</code> from your
+          terminal, then return here.
+        </p>
+      );
+    }
     return (
       <div className="flex flex-col gap-2" data-testid="import-no-hosts">
         <p className="text-sm text-muted-foreground">
@@ -130,7 +141,7 @@ export function ImportSessionsPanel() {
         <CliCommandBlock
           command={buildImportConnectHostCommand({
             serverUrl: getCliServerUrl(),
-            connectHostCommand: getOmnigentConnectHostCommand(),
+            connectHostCommand,
           })}
           testIdPrefix="import-connect-host"
         />

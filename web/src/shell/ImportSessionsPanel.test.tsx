@@ -120,11 +120,24 @@ describe("ImportSessionsPanel", () => {
     expect(screen.queryByTestId("import-submit")).toBeNull();
   });
 
+  it.each([undefined, "acme-cli host; rm -rf ~"])(
+    "says upstream's line without a usable connect command (%j)",
+    (command) => {
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      setOmnigentHostConfig(command === undefined ? {} : { connectHostCommand: command });
+      onTestFinished(() => setOmnigentHostConfig({}));
+      useHostsMock.mockReturnValue({ data: [] } as unknown as ReturnType<typeof useHosts>);
+      renderPanel();
+      expect(screen.getByTestId("import-no-hosts")).toHaveTextContent(
+        "None of your machines are online. Start one with omnigent host from your terminal, then return here.",
+      );
+      expect(screen.queryByTestId("import-connect-host-command")).toBeNull();
+    },
+  );
+
   it.each([
-    [undefined, `omnigent host --server '${window.location.origin}'`],
     ["acme-cli host", `acme-cli host --server '${window.location.origin}'`],
     ["  acme-cli host\t", `acme-cli host --server '${window.location.origin}'`],
-    ["acme-cli host; rm -rf ~", `omnigent host --server '${window.location.origin}'`],
   ])("shows the command that brings a machine online (connect command %j)", (command, shown) => {
     setOmnigentHostConfig(command === undefined ? {} : { connectHostCommand: command });
     onTestFinished(() => setOmnigentHostConfig({}));

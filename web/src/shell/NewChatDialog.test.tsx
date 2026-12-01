@@ -6420,7 +6420,7 @@ describe("NewChatLandingScreen", () => {
 
     expect(screen.getByTestId("connect-host-dialog")).toBeTruthy();
     expect(screen.getByTestId("connect-host-command")).toHaveTextContent(
-      `omnigent host --server '${window.location.origin}/api?profile=dev&glob=*'`,
+      `omni host --server '${window.location.origin}/api?profile=dev&glob=*'`,
     );
 
     const lakeboxTab = screen.getByRole("tab", { name: "Databricks Lakebox" });
@@ -6446,7 +6446,7 @@ describe("NewChatLandingScreen", () => {
   });
 
   it.each(["  ", "acme-cli login && acme-cli host"])(
-    "keeps omnigent host when the host's connect command is %j",
+    "keeps upstream's omni host when the host's connect command is %j",
     (command) => {
       vi.spyOn(console, "warn").mockImplementation(() => {});
       setOmnigentHostConfig({ connectHostCommand: command });
@@ -6455,7 +6455,7 @@ describe("NewChatLandingScreen", () => {
       fireEvent.click(screen.getByTestId("new-chat-landing-connect-host"));
 
       expect(screen.getByTestId("connect-host-command")).toHaveTextContent(
-        `omnigent host --server '${window.location.origin}'`,
+        `omni host --server '${window.location.origin}'`,
       );
     },
   );
