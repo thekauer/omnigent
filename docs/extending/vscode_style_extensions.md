@@ -772,7 +772,8 @@ limitHit, message }`; a cancelled token aborts the request and rejects
       theme's colours and option choices) are checked by
       `theme/themeFile.ts` and `theme/validate.ts`; `theme/themeService.ts`
       applies them (`list()`, `select()`, `getActive()`, `setOption()`, and the
-      built-in `omnigent.selectColorTheme` command). A theme entry may also give
+      built-in `omnigent.selectColorTheme` command, which commits a theme without a preview;
+      `workbench.action.selectTheme` opens the picker instead). A theme entry may also give
       a `description` and, on a family's member, a `familyLabel`. The theme
       picker (⌘K, Select theme) and Settings > Appearance > Color theme show one
       list, `themeService.entries()`: the built-in themes, then each extension's
@@ -1348,6 +1349,7 @@ Plain ESM with `// @ts-check`; no build step.
 | `contributes.keybindings`                                            | same, a subset                                                | One chord; letters, digits, F-keys                  |
 | `contributes.themes`, `contributes.colors`                           | same, plus `family` and `brand`; colours as `--x-*` variables  | Tokens, not workbench colours; VS Code ids aliased  |
 | `window.activeColorTheme`, `onDidChangeActiveColorTheme`, `ColorThemeKind` | same, plus `id`, `label`, `options` and `variants`         | Committed theme only; not fired for previews        |
+| `workbench.action.selectTheme` ("Preferences: Color Theme")          | same                                                          | Opens the host's theme picker (live preview, Escape reverts) in the active app; no palette row or key of its own; refused under the product's `hidePicker` (context key `omnigent.themePicker.hidden`), ignored while open |
 | `ThemeColor`, `StatusBarItem.color`                                  | `ThemeColor`, `SessionHeaderItem.color`                       | Registry tokens and the extension's own colours     |
 | (none; webviews read `--vscode-*`)                                   | `window.getThemeToken(id)`                                    | A computed value as a string                        |
 | (none; product icon and font themes are separate in VS Code)         | `contributes.fonts`                                           | `.woff2` only, namespaced families                  |

@@ -10,6 +10,7 @@ import { openFindFromCommand, useCanOpenFindFromCommand } from "@/lib/findRoutin
 import { AVAILABLE, HIDDEN, type PaletteCommand } from "@/store/paletteCommands";
 import { openThemePicker, SELECT_THEME_COMMAND } from "@/store/themePicker";
 import { useThemePickerHidden } from "@/theme/themeService";
+import { useWorkbenchScope } from "@/workbench/workbenchScope";
 
 import { useSettingsCommands } from "./settingsCommands";
 import { useThemeSettingsCommands } from "./themeSettingsCommands";
@@ -29,6 +30,8 @@ export function useQuickPickAppCommands({
   const settingsCommands = useSettingsCommands();
   const themeSettingsCommands = useThemeSettingsCommands();
   const themePickerHidden = useThemePickerHidden();
+  // The picker opens in the mount this palette is open in.
+  const mount = useWorkbenchScope().id;
   return useMemo<PaletteCommand[]>(
     () => [
       ...(onGoToSession
@@ -74,11 +77,11 @@ export function useQuickPickAppCommands({
         movesFocus: true,
         // A product may hide the picker (its theme policy).
         availability: themePickerHidden ? HIDDEN : AVAILABLE,
-        run: openThemePicker,
+        run: () => openThemePicker(mount),
       },
       ...settingsCommands,
       ...themeSettingsCommands,
     ],
-    [canOpenFind, onGoToSession, settingsCommands, themeSettingsCommands, themePickerHidden],
+    [canOpenFind, onGoToSession, settingsCommands, themeSettingsCommands, themePickerHidden, mount],
   );
 }

@@ -46,6 +46,8 @@ function extensionRow(command: PaletteCommand): FeaturePaletteRow {
     id: `${EXTENSION_ROW_PREFIX}${id}`,
     heading: EXTENSION_COMMANDS_HEADING,
     label: command.label,
+    // The extension's name, so the row says whose command it is (menus plan MN4).
+    ...(command.description === undefined ? {} : { description: command.description }),
     icon: command.icon,
     keywords: command.keywords,
     ...(command.shortcutKeys ? { shortcut: command.shortcutKeys } : {}),

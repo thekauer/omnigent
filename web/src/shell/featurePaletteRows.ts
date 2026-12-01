@@ -21,6 +21,8 @@ export interface FeaturePaletteRow {
   /** The offering feature's heading, which groups its rows. */
   heading: string;
   label: string;
+  /** A short line with the label: an extension command's provenance (its extension's name). */
+  description?: string;
   icon: LucideIcon;
   keywords: readonly string[];
   /** Key caps for the chord that runs it outside the palette. */

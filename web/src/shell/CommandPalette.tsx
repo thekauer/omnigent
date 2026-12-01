@@ -384,6 +384,11 @@ export function CommandPalette({
                   >
                     <row.icon />
                     <span className="flex-1 truncate text-left">{row.label}</span>
+                    {row.description && (
+                      <span className="max-w-[40%] truncate text-xs text-muted-foreground">
+                        {row.description}
+                      </span>
+                    )}
                     {row.disabledReason && (
                       <span className="truncate text-xs text-muted-foreground">
                         {row.disabledReason}

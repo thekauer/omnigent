@@ -6,6 +6,7 @@ import { Disposable } from "./base";
 import type { CommandCaller, CommandHandler, CommandRegistry } from "./commands";
 import type { ContextKeyService } from "./contextKeys";
 import type { ThemeService } from "@/theme/themeService";
+import { openThemePicker, useThemePickerStore } from "@/store/themePicker";
 
 export const BUILT_IN_COMMAND_OWNER = "omnigent";
 export const SET_CONTEXT_COMMAND = "setContext";
@@ -36,6 +37,13 @@ export const PULL_REQUESTS_POST_COMMENT_COMMAND = "omnigent.pullRequests.postCom
  * theming M7; until then extensions, the palette and the theming harness use this.
  */
 export const SELECT_COLOR_THEME_COMMAND = "omnigent.selectColorTheme";
+/**
+ * VS Code's "Preferences: Color Theme": opens the host's theme picker (live preview, Escape
+ * reverts, Enter keeps) in the active mount. Registered without a title, so it has no palette
+ * row of its own; a product that hides the picker refuses it, and a call while it is open
+ * does nothing.
+ */
+export const SELECT_THEME_PICKER_COMMAND = "workbench.action.selectTheme";
 
 const MERGE_METHODS = new Set(["merge", "squash", "rebase"]);
 const MAX_LIST = 100;
@@ -114,7 +122,7 @@ export function registerBuiltInCommands(
   services: {
     contextKeys: ContextKeyService;
     workspace: WorkspaceBridge;
-    themes?: Pick<ThemeService, "select" | "getActive">;
+    themes?: Pick<ThemeService, "select" | "getActive" | "getProductPolicy">;
   },
 ): Disposable {
   const register = (id: string, handler: CommandHandler) =>
@@ -145,6 +153,15 @@ export function registerBuiltInCommands(
       }
       services.themes.select(id ?? null);
       return services.themes.getActive();
+    }),
+    register(SELECT_THEME_PICKER_COMMAND, () => {
+      if (!services.themes) throw new Error(`${SELECT_THEME_PICKER_COMMAND}: no theme service`);
+      if (services.themes.getProductPolicy?.()?.hidePicker === true) {
+        throw new Error(`${SELECT_THEME_PICKER_COMMAND}: this product hides the theme picker`);
+      }
+      // A second call while it is open (in any mount) is ignored, so it can't be re-opened in a loop.
+      if (useThemePickerStore.getState().open) return;
+      openThemePicker();
     }),
     register(OPEN_FILE_COMMAND, (path, position) => {
       if (typeof path !== "string" || path === "" || path.length > MAX_PATH) {

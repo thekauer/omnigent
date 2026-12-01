@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render } from "@testing-library/react";
+import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ServerInfo } from "@/lib/capabilities";
@@ -101,4 +101,16 @@ describe("AppShellOverlays palette flag", () => {
       expect([...loaded].sort()).toEqual(["QuickPickCommandPalette", "ThemePicker"]);
     },
   );
+
+  it("loads the theme picker without the flag only once something asks for it", async () => {
+    const { useThemePickerStore, openThemePicker } = await import("@/store/themePicker");
+    useThemePickerStore.setState({ open: false, mountId: null, replaced: false, requested: false });
+    const { findByTestId, queryByTestId } = await renderOverlays({ quick_pick_palette: false });
+    expect(queryByTestId("theme-picker")).toBeNull();
+    expect([...loaded]).toEqual([]);
+    act(() => openThemePicker());
+    expect(await findByTestId("theme-picker")).toBeTruthy();
+    expect(queryByTestId("cmdk-palette")).toBeTruthy();
+    expect([...loaded]).toEqual(["ThemePicker"]);
+  });
 });

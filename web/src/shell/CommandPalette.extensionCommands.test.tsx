@@ -1,5 +1,5 @@
 // Extensions' commands in both ⌘K palettes (menus plan MN4): listed under "Extensions" as
-// `Category: Title` with their key, greyed while their enablement doesn't hold, run on accept.
+// `Category: Title` with their key and their extension's name, greyed while their enablement doesn't hold, run on accept.
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -102,6 +102,8 @@ describe.each([
     renderPalette(Palette);
     const run = await screen.findByRole("option", { name: /Acme: Run/ });
     expect(run).toHaveTextContent("Ctrl");
+    // Each row names its extension, in both palettes (MN4's provenance).
+    expect(run).toHaveTextContent("Acme Tools");
     const gated = screen.getByRole("option", { name: /Gated/ });
     expect(
       gated.getAttribute("aria-disabled") === "true" || gated.hasAttribute("data-disabled"),

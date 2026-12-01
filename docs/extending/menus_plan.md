@@ -347,6 +347,7 @@ drawn from the resolver only).
   hidden automatically.
 - Rows from built-in commands keep today's palette registrations; the palette reads both stores.
   Per mount as today (`mountedSourceKey`).
+- Both palettes show a row's provenance (its extension's name) beside its label.
 
 ### Embed and per mount
 

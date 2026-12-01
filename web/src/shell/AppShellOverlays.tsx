@@ -7,13 +7,15 @@ import { isFeatureEnabled, type ServerInfo } from "@/lib/capabilities";
 import { isElectronShell } from "@/lib/nativeBridge";
 import { updateOverlayToastOffset } from "@/lib/updateOverlayInset";
 import { useSettingsJsonEditorOpen } from "@/store/settingsJsonEditor";
+import { useThemePickerRequested } from "@/store/themePicker";
 import { CommandPalette } from "./CommandPalette";
 import { RecentSessionsSwitcher } from "./RecentSessionsSwitcher";
 import { useWorkbenchScope } from "@/workbench/workbenchScope";
 
 // The QuickPick palette and its theme picker load only with quick_pick_palette, so the
 // default bundle keeps the flagged code, and what it imports, out of the first load. The
-// palette mounts closed when the flag resolves, to start loading before use.
+// palette mounts closed when the flag resolves, to start loading before use. Without the
+// flag, the picker loads only once something asks for it (`workbench.action.selectTheme`).
 const QuickPickCommandPalette = lazy(() =>
   import("./QuickPickCommandPalette").then((module) => ({
     default: module.QuickPickCommandPalette,
@@ -74,6 +76,7 @@ export function AppShellOverlays({
   const Palette = quickPick ? QuickPickCommandPalette : CommandPalette;
   const workbench = useWorkbenchScope();
   const settingsJsonOpen = useSettingsJsonEditorOpen(workbench.id);
+  const themePickerRequested = useThemePickerRequested();
   return (
     <>
       {/* Keyboard-shortcuts reference. Self-contained (owns its open state +
@@ -103,8 +106,9 @@ export function AppShellOverlays({
           onGoToSession={goToSession}
         />
       </Suspense>
-      {/* "Select theme…" from ⌘K; previews each theme as the user moves through them. */}
-      {quickPick && (
+      {/* "Select theme…" from ⌘K, or `workbench.action.selectTheme`; previews each theme as
+          the user moves through them. */}
+      {(quickPick || themePickerRequested) && (
         <Suspense fallback={null}>
           <ThemePicker />
         </Suspense>

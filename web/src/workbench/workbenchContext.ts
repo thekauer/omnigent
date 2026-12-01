@@ -15,6 +15,8 @@ export const WorkbenchContextKeys = Object.freeze({
   sessionHasTasks: "omnigent.session.hasTasks",
   /** The server runs automations (scheduled tasks). */
   automationsEnabled: "omnigent.automations.enabled",
+  /** The product hides the theme picker (its theme policy's `hidePicker`). */
+  themePickerHidden: "omnigent.themePicker.hidden",
   /** `omnigent.serverFeature.<name>`: a server feature flag is on. */
   serverFeaturePrefix: "omnigent.serverFeature.",
 });

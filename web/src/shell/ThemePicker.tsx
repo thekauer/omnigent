@@ -15,8 +15,9 @@ import { customThemeSwatches, readCustomTheme } from "@/lib/customTheme";
 import { useHostTheme } from "@/lib/embedded";
 import { setThemeModePreview } from "@/store/themeModePreview";
 import { useThemeChoice, useThemeEntries } from "@/store/themePalette";
-import { closeThemePicker, useThemePickerStore } from "@/store/themePicker";
+import { closeThemePicker, useThemePickerOpen, useThemePickerStore } from "@/store/themePicker";
 import { themeService } from "@/theme/themeService";
+import { useWorkbenchScope } from "@/workbench/workbenchScope";
 
 import {
   appearancePageItems,
@@ -28,7 +29,8 @@ import {
 } from "./themePickerItems";
 
 export function ThemePicker() {
-  const open = useThemePickerStore((state) => state.open);
+  // Open only in the mount that asked, so another app on the page keeps its picker closed.
+  const open = useThemePickerOpen(useWorkbenchScope().id);
   const replaced = useThemePickerStore((state) => state.replaced);
   const choice = useThemeChoice();
   const entries = useThemeEntries();

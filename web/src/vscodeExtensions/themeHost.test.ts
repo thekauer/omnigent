@@ -63,7 +63,7 @@ describe("theme contributions in the extension host", () => {
 
   it("runs omnigent.selectColorTheme against the theme service", async () => {
     const commands = new CommandRegistry();
-    const themes = { select: vi.fn(), getActive: vi.fn(() => null) };
+    const themes = { select: vi.fn(), getActive: vi.fn(() => null), getProductPolicy: () => null };
     registerBuiltInCommands(commands, {
       contextKeys: new ContextKeyService(),
       workspace: new WorkspaceBridge(),

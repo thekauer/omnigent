@@ -11,6 +11,7 @@ import { readThemePalette } from "@/lib/themePalette";
 import { commitThemePalette } from "@/store/themePalette";
 import { FIXTURE_EXTENSION_ID, fixtureThemeExtension } from "@/test/themeFixtures";
 import { themeService } from "@/theme/themeService";
+import { createWorkbenchScope, WorkbenchScopeProvider } from "@/workbench/workbenchScope";
 import { useThemeModePreviewStore } from "@/store/themeModePreview";
 import {
   closeThemePicker,
@@ -96,7 +97,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
-  useThemePickerStore.setState({ open: false, replaced: false });
+  useThemePickerStore.setState({ open: false, mountId: null, replaced: false, requested: false });
   useThemeModePreviewStore.setState({ mode: null });
   document.documentElement.classList.remove("dark", "light");
 });
@@ -300,7 +301,7 @@ describe("ThemePicker", () => {
 
   it("goes at once when another dialog takes its place, reverting the preview, and reopens as usual", async () => {
     await previewDark();
-    act(() => replaceThemePicker());
+    act(() => replaceThemePicker("window"));
     // No exit animation to wait for: nothing of the picker is left to take keys.
     expect(screen.queryByRole("dialog")).toBeNull();
     await waitFor(() => expect(isDarkShown()).toBe(false));
@@ -310,12 +311,44 @@ describe("ThemePicker", () => {
   });
 
   it("leaves a closed picker alone when another dialog opens", () => {
-    act(() => replaceThemePicker());
-    expect(useThemePickerStore.getState()).toEqual({ open: false, replaced: false });
+    act(() => replaceThemePicker("window"));
+    expect(useThemePickerStore.getState()).toMatchObject({ open: false, replaced: false });
     renderPicker();
     act(() => closeThemePicker());
     // An ordinary close keeps the picker mounted for its exit, not replaced.
     expect(useThemePickerStore.getState().replaced).toBe(false);
+  });
+
+  it("opens only in the mount that asked, so a second app on the page keeps its own closed", () => {
+    const embed = createWorkbenchScope("/theme-picker-embed");
+    render(
+      <ThemeProvider>
+        <TooltipProvider>
+          <ThemePicker />
+          <WorkbenchScopeProvider scope={embed}>
+            <div data-testid="embed">
+              <ThemePicker />
+            </div>
+          </WorkbenchScopeProvider>
+        </TooltipProvider>
+      </ThemeProvider>,
+    );
+    act(() => openThemePicker(embed.id));
+    expect(screen.getAllByRole("combobox", { name: "Select theme" })).toHaveLength(1);
+    expect(useThemePickerStore.getState()).toMatchObject({ open: true, mountId: embed.id });
+    // A palette opening in the other mount leaves this one's picker open.
+    act(() => replaceThemePicker("window"));
+    expect(useThemePickerStore.getState()).toMatchObject({ open: true, replaced: false });
+    act(() => replaceThemePicker(embed.id));
+    expect(useThemePickerStore.getState()).toMatchObject({ open: false, replaced: true });
+
+    // A mount not on this page: neither opens.
+    act(() => openThemePicker("workbench-elsewhere"));
+    expect(screen.queryByRole("combobox", { name: "Select theme" })).toBeNull();
+    act(() => closeThemePicker());
+    act(() => openThemePicker("window"));
+    expect(screen.getAllByRole("combobox", { name: "Select theme" })).toHaveLength(1);
+    expect(useThemePickerStore.getState().mountId).toBe("window");
   });
 
   describe("appearance preview", () => {

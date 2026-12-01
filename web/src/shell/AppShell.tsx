@@ -193,7 +193,8 @@ import { AppShellWorkspacePanels } from "./AppShellWorkspacePanels";
 import { PermissionsModal } from "@/components/PermissionsModal";
 import { AppShellOverlays } from "./AppShellOverlays";
 import { AppShellRootProviders } from "./AppShellRootProviders";
-import { replaceThemePicker } from "@/store/themePicker";
+import { replaceThemePicker, useThemePickerOpen } from "@/store/themePicker";
+import { useThemePickerHidden } from "@/theme/themeService";
 import { commandViewForPath, useCommandSession } from "./commandContext";
 import { CloseShellDialog } from "./CloseShellDialog";
 import { CloseWindowDialog } from "./CloseWindowDialog";
@@ -1342,6 +1343,7 @@ function AppShellImpl() {
     (isFeatureEnabled(serverInfo, "workflows") &&
       serverInfo !== "loading" &&
       serverInfo.session_journal === true);
+  const themePickerHidden = useThemePickerHidden();
   // The workbench's context keys for the session on screen: the built-in views' `when`
   // clauses (their manifests) gate the rail's tabs, and extensions' clauses read them too.
   const workbenchKeys = useMemo(
@@ -1351,8 +1353,9 @@ function AppShellImpl() {
       [WorkbenchContextKeys.sessionHasTasks]: sessionHasTasks,
       [WorkbenchContextKeys.automationsEnabled]:
         serverInfo !== "loading" && serverInfo.automations_enabled !== false,
+      [WorkbenchContextKeys.themePickerHidden]: themePickerHidden,
     }),
-    [serverInfo, showFilesPanel, sessionHasTasks],
+    [serverInfo, showFilesPanel, sessionHasTasks, themePickerHidden],
   );
   useWorkbenchContextKeys(workbenchKeys);
   // Per-tab availability for the right workspace rail — the single source
@@ -2436,8 +2439,13 @@ function AppShellImpl() {
   const [sessionSearch, setSessionSearch] = useState(false);
   // The palette replaces the theme picker rather than stacking on it, which ends its preview.
   useEffect(() => {
-    if (commandPaletteOpen) replaceThemePicker();
-  }, [commandPaletteOpen]);
+    if (commandPaletteOpen) replaceThemePicker(workbenchScope.id);
+  }, [commandPaletteOpen, workbenchScope.id]);
+  // And the picker, opened by a command while the palette is open, replaces the palette.
+  const themePickerOpen = useThemePickerOpen(workbenchScope.id);
+  useEffect(() => {
+    if (themePickerOpen) setCommandPaletteOpen(false);
+  }, [themePickerOpen]);
   // Stable handlers so the memoized Sidebar doesn't re-render on AppShell's
   // frequent re-renders (chatStore status churn during a bind). Inline
   // callbacks would give it fresh props each time and defeat the memo.
