@@ -75,8 +75,10 @@ describe("Agents tab view-mode toggle", () => {
     fixture = await startAgents({ fetchMock });
     renderAgents(fixture);
     expect(await screen.findByTestId("subagent-main-row")).toBeInTheDocument();
-    expect(listButton()).toHaveAttribute("aria-pressed", "true");
-    expect(graphButton()).toHaveAttribute("aria-pressed", "false");
+    // Drawn as the classic tab's toggles: the pressed one secondary, no aria-pressed.
+    expect(listButton()).toHaveAttribute("data-variant", "secondary");
+    expect(graphButton()).toHaveAttribute("data-variant", "ghost");
+    expect(listButton()).not.toHaveAttribute("aria-pressed");
     expect(screen.queryByTestId("graph-canvas")).toBeNull();
   });
 
@@ -102,7 +104,7 @@ describe("Agents tab view-mode toggle", () => {
     expect(screen.getByTestId("graph-node-conv_root")).toBeInTheDocument();
     expect(screen.queryByTestId("subagent-main-row")).toBeNull();
     expect(screen.queryByTestId("subagent-row")).toBeNull();
-    expect(graphButton()).toHaveAttribute("aria-pressed", "true");
+    expect(graphButton()).toHaveAttribute("data-variant", "secondary");
     expect(listButton()).toBeInTheDocument();
     fireEvent.click(listButton());
     expect(await screen.findByTestId("subagent-main-row")).toBeInTheDocument();

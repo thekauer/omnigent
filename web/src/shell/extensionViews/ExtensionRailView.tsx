@@ -95,6 +95,11 @@ const LIST_ROW_GAP_PX = 2;
 const SESSION_ROW_GAP_PX = 1;
 // A folder's rows slide in or out for this long, as the classic Files tree's did.
 const TREE_MOTION_MS = 180;
+
+/** A row's height as laid out, not rounded to whole px. */
+function unroundedRowHeight(element: Element): number {
+  return element.getBoundingClientRect().height;
+}
 // A revealed row flashes for as long as the shared flash animation plays.
 const REVEAL_FLASH_MS = 800;
 /** How long a reveal waits for its row, as `TreeView.reveal` waits for the tree to be drawn. */
@@ -461,7 +466,8 @@ function ViewMessageLine({
   const error = view.messageSeverity === "error";
   return (
     <p
-      role={error ? "alert" : "status"}
+      // A search view's notes are plain paragraphs, as the classic Content search's were.
+      role={error ? "alert" : spacious ? undefined : "status"}
       className={cn(
         "break-words",
         spacious ? "p-2" : "px-2 py-1",
@@ -561,7 +567,14 @@ function useRunningAction(action: { run: () => Promise<void> }) {
   return { running, run };
 }
 
-function ActionButton({ action: given }: { action: RailViewTitleAction }) {
+function ActionButton({
+  action: given,
+  pressedState = true,
+}: {
+  action: RailViewTitleAction;
+  /** Whether a toggle says it is pressed (`aria-pressed`); a classic tab's toggles didn't. */
+  pressedState?: boolean;
+}) {
   // VS Code's `alt`: while Alt is held the button shows and runs the alternative command.
   const altHeld = useAltKey();
   const action = shownEntry(given, altHeld);
@@ -581,7 +594,7 @@ function ActionButton({ action: given }: { action: RailViewTitleAction }) {
             variant={action.toggled ? "secondary" : "ghost"}
             size="icon-xs"
             aria-label={action.title}
-            aria-pressed={action.toggled}
+            aria-pressed={pressedState ? action.toggled : undefined}
             aria-keyshortcuts={keyShortcuts}
             data-view-action={action.id}
             data-menu-item={action.id}
@@ -702,10 +715,13 @@ function SubmenuButton({ action }: { action: RailViewTitleAction }) {
 export function ActionList({
   actions,
   renderHostAction,
+  pressedState = true,
 }: {
   actions: readonly RailViewTitleAction[];
   /** Draws an entry of a host-drawn kind (`kind`), such as the filter's fields toggle. */
   renderHostAction?: (action: RailViewTitleAction) => ReactNode;
+  /** False for a built-in tab's title, whose classic toggles had no pressed state. */
+  pressedState?: boolean;
 }) {
   return (
     <TooltipProvider>
@@ -715,7 +731,7 @@ export function ActionList({
         ) : action.items ? (
           <SubmenuButton key={action.id} action={action} />
         ) : (
-          <ActionButton key={action.id} action={action} />
+          <ActionButton key={action.id} action={action} pressedState={pressedState} />
         ),
       )}
     </TooltipProvider>
@@ -836,7 +852,10 @@ function ViewTitle({
             <CopyPathButton path={view.location.path} label="Copy folder path" />
           </TooltipProvider>
         )}
-        <ActionList actions={navigation.filter((action) => action !== openIn)} />
+        <ActionList
+          actions={navigation.filter((action) => action !== openIn)}
+          pressedState={view.builtInTab === undefined}
+        />
         <OverflowMenu menuId="view/title" entries={overflowEntries(view.actions)} />
         {onClose && (
           <button
@@ -1006,6 +1025,9 @@ function ViewTree({
     overscan: 12,
     gap: sessionLayout ? SESSION_ROW_GAP_PX : matchLayout ? 0 : listLayout ? LIST_ROW_GAP_PX : 0,
     getItemKey: (index) => rows[index]?.node.handle ?? index,
+    // Session rows are fractional px tall: unrounded, they sit where the classic Agents list's
+    // flowed rows did (the default measure rounds each row, drifting a px per few rows).
+    ...(sessionLayout ? { measureElement: unroundedRowHeight } : {}),
   });
   const setOpen = useCallback(
     (handles: readonly string[], open: boolean) => {
@@ -1407,6 +1429,9 @@ export function ExtensionRailView({
   return (
     <div
       data-testid={`extension-view-${view.id}`}
+      // A search view is a named region, as the classic Content search's section was.
+      role={view.searchInput ? "region" : undefined}
+      aria-label={view.searchInput ? view.name : undefined}
       className="@container/filespanel flex min-h-0 flex-1 flex-col overflow-hidden bg-card"
     >
       {view.searchInput ? (

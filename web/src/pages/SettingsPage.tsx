@@ -1082,7 +1082,13 @@ function ColorThemeControl() {
           )}
 
           {palette !== null && !pickerHidden && (
-            <div className="border-b border-border/70 px-4">
+            // The border separates the settings JSON row, where it is offered.
+            <div
+              className={cn(
+                "px-4",
+                !customizationsHidden && showSettingsJsonEntry && "border-b border-border/70",
+              )}
+            >
               <SettingsOwner entry={COLOR_THEME_ENTRY} part="accent">
                 <ThemeColorPicker
                   label="Accent"
