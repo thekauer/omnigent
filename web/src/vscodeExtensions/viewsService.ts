@@ -950,22 +950,27 @@ export class ViewsService {
           builtIn: false,
           active: item.active,
           provenance: this.provenanceOf(item.extensionId).provenance,
+          // Its own `@order` (a manifest's or the settings') orders it; none keeps the registry's.
+          order: (item.group ?? "").includes("@") ? item.order : undefined,
         })),
     );
     // The title bar is a host toolbar with no "..." menu: a third party's buttons past its
     // inline cap in a region aren't drawn (security rule 6).
     const titleBarItems = Object.entries(TITLE_BAR_MENUS).flatMap(([menuId, region]) => {
       const drawn = new Map<string, number>();
-      return this.menuRegistry
-        .resolve(menuId, { lookup, includeInactive: true })
-        .filter((item) => !item.builtIn && item.command !== "")
-        .filter((item) => {
-          if (!item.active) return true;
-          const count = (drawn.get(item.extensionId) ?? 0) + 1;
-          drawn.set(item.extensionId, count);
-          return count <= MAX_THIRD_PARTY_INLINE_ITEMS;
-        })
-        .map((item) => ({ extensionId: item.extensionId, item, region }));
+      return (
+        this.menuRegistry
+          .resolve(menuId, { lookup, includeInactive: true })
+          // A built-in command (the recovery items) draws here like a third party's, under its `when`.
+          .filter((item) => item.command !== "")
+          .filter((item) => {
+            if (!item.active) return true;
+            const count = (drawn.get(item.extensionId) ?? 0) + 1;
+            drawn.set(item.extensionId, count);
+            return count <= MAX_THIRD_PARTY_INLINE_ITEMS;
+          })
+          .map((item) => ({ extensionId: item.extensionId, item, region }))
+      );
     });
     (this.options.titleBar ?? contributedTitleBarEntries).set(
       capPerExtension(titleBarItems, MAX_TITLE_BAR_ITEMS_PER_EXTENSION).map(

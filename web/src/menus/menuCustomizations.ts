@@ -274,9 +274,13 @@ function layer(values: readonly Layer[]): MenuCustomizations {
   );
 }
 
-/** What applies now, from `service` (see the file's comment for the layering). */
+/**
+ * What applies now, from `service` (see the file's comment for the layering). `user: false` leaves
+ * the user's own value out (what the schema, the extensions and the product set alone).
+ */
 export function readMenuCustomizations(
   service: ConfigurationService = configurationService,
+  { user: includeUser = true }: { user?: boolean } = {},
 ): MenuCustomizations {
   const inspection = service.inspect(MENU_CUSTOMIZATIONS_SETTING);
   const registry = service.registry;
@@ -303,8 +307,29 @@ export function readMenuCustomizations(
   return layer([
     ...defaults,
     ...product,
-    ...(user === undefined ? [] : [{ value: user, replaces: true }]),
+    ...(!includeUser || user === undefined ? [] : [{ value: user, replaces: true }]),
   ]);
+}
+
+/**
+ * `menuId`'s customization with the all-menus entry's rules merged in (the registry's view of a
+ * menu): its hidden patterns, order rules and recovery entries, as the menu draws them.
+ */
+export function customizationOfMenu(
+  customizations: MenuCustomizations,
+  menuId: string,
+): MenuCustomization | undefined {
+  const menu = customizations.get(menuId);
+  const all = customizations.get(ALL_MENUS);
+  if (menu === undefined || all === undefined || menuId === ALL_MENUS) return menu ?? all;
+  // The all-menus entry applies to every menu, alongside the menu's own.
+  const order = new Map(menu.order);
+  for (const [id, rules] of all.order) order.set(id, [...(order.get(id) ?? []), ...rules]);
+  return {
+    hidden: [...menu.hidden, ...all.hidden],
+    order,
+    keep: [...(menu.keep ?? []), ...(all.keep ?? [])],
+  };
 }
 
 /** Whether a rule may name an entry of `extensionId`. */
@@ -341,9 +366,30 @@ export function customizedGroup(
   return rules.find((rule) => rule.owner === extensionId)?.group;
 }
 
+/**
+ * Whether the entry `id` of `extensionId` is hidden in `menuId`, by its own rules or the all-menus
+ * entry's (the registry's rule for every menu).
+ */
+export function isHiddenInMenu(
+  customizations: MenuCustomizations,
+  menuId: string,
+  id: string,
+  extensionId: string,
+): boolean {
+  return (
+    isHiddenByCustomization(customizations.get(menuId), id, extensionId) ||
+    isHiddenByCustomization(customizations.get(ALL_MENUS), id, extensionId)
+  );
+}
+
 /** A text that changes exactly when what the customizations apply changes. */
 export function menuCustomizationsKey(customizations: MenuCustomizations): string {
   return JSON.stringify(
-    [...customizations].map(([menuId, menu]) => [menuId, menu.hidden, [...menu.order]]),
+    [...customizations].map(([menuId, menu]) => [
+      menuId,
+      menu.hidden,
+      [...menu.order],
+      menu.keep ?? null,
+    ]),
   );
 }

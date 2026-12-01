@@ -15,8 +15,6 @@ interface MenuIdInfo {
   readonly id: string;
   readonly title: string;
   readonly extensionId: string;
-  /** False for the side bar navigation's built-in rows: they keep their place. */
-  readonly orderable: boolean;
 }
 
 interface MenuInfo {
@@ -37,7 +35,6 @@ export function customizableMenus(registry: MenuRegistry): MenuInfo[] {
   const titleOf = (id: string, submenu: boolean) =>
     (submenu ? registry.submenu(id)?.label : registry.commandInfo(id)?.title) ?? id;
   const idsOf = (
-    menuId: string,
     entries: readonly {
       readonly extensionId: string;
       readonly builtIn?: boolean;
@@ -45,14 +42,13 @@ export function customizableMenus(registry: MenuRegistry): MenuInfo[] {
     }[],
   ): MenuIdInfo[] => {
     const seen = new Map<string, MenuIdInfo>();
-    for (const { extensionId, builtIn = false, item } of entries) {
+    for (const { extensionId, item } of entries) {
       const id = keyOfEntry(item);
       if (seen.has(id)) continue;
       seen.set(id, {
         id,
         title: titleOf(id, item.submenu !== undefined),
         extensionId,
-        orderable: !(builtIn && menuId === MenuIds.sidebarNavigation),
       });
     }
     return [...seen.values()];
@@ -69,7 +65,6 @@ export function customizableMenus(registry: MenuRegistry): MenuInfo[] {
     id: descriptor.id,
     description: descriptor.description ?? `The ${descriptor.id} menu.`,
     ids: idsOf(
-      descriptor.id,
       descriptor.id === MenuIds.commandPalette
         ? paletteCommands
         : registry.entriesOf(descriptor.id),
@@ -82,10 +77,7 @@ export function customizableMenus(registry: MenuRegistry): MenuInfo[] {
     menus.push({
       id,
       description: `The submenu "${escapeMarkdown(submenu.label)}".`,
-      ids: idsOf(
-        id,
-        submenu.items.map((item) => ({ extensionId: owner, item })),
-      ),
+      ids: idsOf(submenu.items.map((item) => ({ extensionId: owner, item }))),
     });
   }
   menusByRegistry.set(registry, { version: registry.getVersion(), menus });
@@ -113,7 +105,7 @@ export function menuCustomizationsSchema(
   for (const menu of menus) {
     const offered = menu.ids.slice(0, MAX_SCHEMA_IDS_PER_MENU);
     const order: Record<string, SettingsSchemaNode> = {};
-    for (const info of offered.filter((entry) => entry.orderable)) {
+    for (const info of offered) {
       order[info.id] = {
         type: "string",
         description: `${idLabel(info)}: its place, as \`group@order\`.`,
@@ -178,13 +170,10 @@ export function menuCustomizationsDiagnostics(
       }
     });
     for (const id of menu.order?.keys() ?? []) {
-      const entry = info.ids.find((candidate) => candidate.id === id);
-      if (!entry || !entry.orderable) {
+      if (!info.ids.some((candidate) => candidate.id === id)) {
         problems.push({
           path: [menuId, "order", id],
-          message: entry
-            ? `${JSON.stringify(id)} is a built-in row of ${menuId}: it keeps its place.`
-            : `${JSON.stringify(id)} is no entry of ${menuId}.`,
+          message: `${JSON.stringify(id)} is no entry of ${menuId}.`,
           severity: "warning",
         });
       }

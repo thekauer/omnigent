@@ -222,6 +222,9 @@ import type { LayoutStateStore } from "@/workbench/layoutState";
 import { installLayoutIntentMigration } from "@/workbench/layoutSettings";
 import { TitleBar } from "./TitleBar";
 import { setShellNavigator } from "@/workbench/navigationCommands";
+import { contributedNavigation, navigationRefsNow } from "@/workbench/sidebarNavigation";
+import { ownMountRequest, useMountRequests } from "@/workbench/mountRequests";
+import { currentExtensionHost } from "@/vscodeExtensions/extensionHost";
 import {
   otherSide,
   useNarrowerThan,
@@ -388,7 +391,16 @@ function AppShellImpl() {
   const workbenchScope = useWorkbenchScope();
   // The layout choices this mount's layout state kept before the settings JSON move there.
   const layoutStateStore = workbenchScope.state;
-  useEffect(() => installLayoutIntentMigration(layoutStateStore), [layoutStateStore]);
+  useEffect(
+    () =>
+      installLayoutIntentMigration(layoutStateStore, undefined, {
+        entries: navigationRefsNow,
+        subscribe: contributedNavigation.subscribe,
+        policy: workbenchScope.productLayout,
+        extensionsStarted: currentExtensionHost()?.builtInsStarted,
+      }),
+    [layoutStateStore, workbenchScope.productLayout],
+  );
   const shellDrafts = useContext(ShellCommandDraftContext);
   // Cmd/Ctrl+Enter accepts the pending harness approval prompt. Bound once
   // here so it works on every chat route, regardless of where focus sits.
@@ -2481,6 +2493,20 @@ function AppShellImpl() {
     },
     isActiveMount,
   );
+  // The recovery items' host commands (Settings, the Command Palette) run for this mount only.
+  const mountRequest = useMountRequests((state) => state.request);
+  const handledRequest = useRef(useMountRequests.getState().request?.sequence ?? 0);
+  useEffect(() => {
+    const own = ownMountRequest(mountRequest, workbenchScope.id, handledRequest.current);
+    if (!own) return;
+    handledRequest.current = own.sequence;
+    if (own.action === "openSettings") {
+      shellNavigate("/settings");
+    } else {
+      setSessionSearch(false);
+      setCommandPaletteOpen(true);
+    }
+  }, [mountRequest, workbenchScope.id, shellNavigate]);
   useNewSessionHotkey();
   useSettingsHotkey();
   useHistoryNavigation();

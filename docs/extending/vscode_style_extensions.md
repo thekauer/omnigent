@@ -544,7 +544,8 @@ sandboxProvider, resumable }`.
       only its own entries (a built-in's any); a product's default (`product.settings`) and then
       the user's value apply over them, a menu's `hidden` there replacing the defaults' for that
       menu; under a product lock of the key only the product's value applies. The side bar
-      navigation's built-in rows can be hidden but keep their order, before other extensions'.
+      navigation's built-in rows can be hidden and ordered; with no customization they keep their
+      manifest order, before other extensions'.
       A third party's order rule for an entry is its own (the trusted layers' rule wins over it);
       another extension's rule never applies to the entry. The all-menus key `"*"` hides in every
       menu. A product's malformed value fails closed for its menu and a malformed order rule is
@@ -1322,7 +1323,7 @@ Plain ESM with `// @ts-check`; no build step.
 | `workbench.sideBar.location` (`left`, `right`), `workbench.secondarySideBar.defaultVisibility` | same (layout plan L5) | The secondary side bar takes the other side |
 | (none)                                                               | `omnigent.secondarySideBar.autoHideBelow`, layout tokens `ui-sidebar-width`, `-min-width`, `-max-width`, `ui-auxiliarybar-*`, `ui-activitybar-width` | Widths are theme tokens, not settings (decision 5) |
 | `workbench.action.toggleMaximizedAuxiliaryBar`                       | same (layout plan L5)                                         | The rail's Full screen; no default `viewContainer/title` entry |
-| (none)                                                               | `contributes.menus["sidebar/navigation"]`                     | The side bar's navigation rows: commands with `when`; `workbench.view.hidden` hides them |
+| (none)                                                               | `contributes.menus["sidebar/navigation"]`                     | The side bar's navigation rows: commands with `when`; `workbench.menus.customizations` (`sidebar/navigation`) hides and orders them |
 | Moving views: "Move View...", drag and drop, Hide; `workbench.action.resetViewLocations` | settings JSON keys `workbench.views.locations`, `workbench.view.hidden`; `workbench.action.resetViewLocations` | No Move View picker, drag and drop or Hide menus (decided 2026-11-30: layout is customized through the settings JSON); a generated container gives a view a side bar entry of its own; product `lockViewLocations` |
 | `window.createTreeView(id, { treeDataProvider })`                    | same                                                          | Host-drawn rows; no DnD or multi-select             |
 | `TreeDataProvider`, `TreeItem`, `TreeItemCollapsibleState`           | same, plain data                                              | Plus `decoration` and `gitStatus` on items          |
@@ -1448,15 +1449,18 @@ Deviations and why:
   run as commands, New session and Canvas do what their rows do while the side bar is mounted
   (the list back on My sessions, the canvas the address names), and open their pages otherwise;
   other extensions' entries follow them as command rows (a built-in entry's id is refused).
-  The user hides an entry by its command id in the settings JSON's `workbench.view.hidden`, as
-  a view (one model for both), and shows one the defaults hide with `!id`; an entry it doesn't
-  name takes `workbench.view.defaultHidden`. The menus' `workbench.menus.customizations`
-  (`sidebar/navigation`'s `hidden`) hides entries too: an entry either hides stays hidden, and
-  `!id` shows an entry over `workbench.view.defaultHidden` only. Right-clicking the navigation
-  opens the browser's own menu.
-- `workbench.view.defaultHidden` (layout plan L11, decision 11) is a list of view ids, navigation
-  entry command ids or `*` patterns that start hidden: `omnigent.files.view` hides the Files tab,
-  `omnigent.newSession` the New session row. The built-in `omnigent.workbench` extension
+  Navigation entries are hidden and ordered only through `workbench.menus.customizations`
+  under `sidebar/navigation` (navigation: menus key only, 2026-12-01): `hidden` lists command
+  ids or `*` patterns (the built-in rows too), `order` gives an entry a `group@order` (its `@order`
+  places it; built-in rows keep their manifest order, and with no customization the order is the
+  one drawn before). `workbench.view.hidden` is for views only. A navigation id still in
+  `workbench.view.hidden` (or the old layout slot) hides until the migration moves it into the
+  menus key in one edit; if that edit is refused, the id stays hidden and the old value stays.
+  Right-clicking the navigation opens the browser's own menu.
+- `workbench.view.defaultHidden` (layout plan L11, decision 11) is a list of view ids or `*`
+  patterns that start hidden: `omnigent.files.view` hides the Files tab. (Navigation rows are
+  hidden through `workbench.menus.customizations`, so DevHub's New session hide is that key's
+  product default.) The built-in `omnigent.workbench` extension
   registers it with `mergeDefaultOverrides`: every extension's `configurationDefaults` value
   applies, merged (not the last one, VS Code's rule for other settings), but another extension's
   patterns match only its own views and navigation entries, so a `*` from one extension can't
@@ -1464,9 +1468,8 @@ Deviations and why:
   them all, and the user's settings JSON replaces that; under the product's `lockViewLocations`
   only the product's value (or a built-in's) applies, as the user can't show a view again there.
   The settings JSON hover names the extensions that set the default and the product's default.
-  The user's own choice wins: `workbench.view.hidden` lists view ids and navigation entry
-  command ids to hide, and `!id` to show one the defaults (or its `visibility`) hide; for an id
-  listed twice the last entry wins. It is the user's to edit (completions offer the registered
+  The user's own choice wins: `workbench.view.hidden` lists view ids to hide, and `!id` to show
+  one the defaults (or its `visibility`) hide; for an id listed twice the last entry wins. It is the user's to edit (completions offer the registered
   ids, `!id` for the default-hidden ones), and View: Reset Layout leaves it. A product's
   `hiddenViews` still removes what it names, whatever the user chose. Under the product's
   `lockViewLocations` the defaults still apply to views and navigation entries alike, and

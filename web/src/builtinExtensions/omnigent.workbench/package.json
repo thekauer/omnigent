@@ -99,7 +99,7 @@
           "default": {},
           "scope": "window",
           "defaultOverridable": true,
-          "description": "Hides and orders menu and toolbar entries, by menu id: `{ \"view/title\": { \"hidden\": [\"acme.tools.run\", \"acme.tools.*\"], \"order\": { \"acme.tools.refresh\": \"navigation@1\" } } }`. `hidden` lists command or submenu ids or `*` patterns; `order` gives an entry a new `group@order`. A menu's `hidden` here replaces the defaults' for that menu (`[]` shows them again). Every extension's `configurationDefaults` value applies, but another extension's ids name only its own entries; under a product lock of this setting only the product's value applies."
+          "description": "Hides and orders menu and toolbar entries, by menu id: `{ \"view/title\": { \"hidden\": [\"acme.tools.run\", \"acme.tools.*\"], \"order\": { \"acme.tools.refresh\": \"navigation@1\" } } }`. `hidden` lists command or submenu ids or `*` patterns; `order` gives an entry a new `group@order`. A menu's `hidden` here replaces the defaults' for that menu (`[]` shows them again). The side bar's navigation (`sidebar/navigation`) is hidden and ordered here too, its built-in rows included (`omnigent.newSession`, `omnigent.openUsage`). Every extension's `configurationDefaults` value applies, but another extension's ids name only its own entries; under a product lock of this setting only the product's value applies."
         },
         "workbench.view.defaultHidden": {
           "type": "array",
@@ -110,7 +110,7 @@
           "scope": "window",
           "defaultOverridable": true,
           "mergeDefaultOverrides": true,
-          "description": "The views and navigation entries that start hidden: view ids (`omnigent.files.view`), navigation entry command ids (`omnigent.newSession`) or `*` patterns. Every extension's `configurationDefaults` value applies, but another extension's patterns match only its own views and entries; the product (`product.settings`) and this setting name any. `workbench.view.hidden` shows one again (`!id`) or hides more. A product's `hiddenViews` still removes what it names; under its `lockViewLocations` only the product's value applies."
+          "description": "The views that start hidden: view ids (`omnigent.files.view`) or `*` patterns. Every extension's `configurationDefaults` value applies, but another extension's patterns match only its own views; the product (`product.settings`) and this setting name any. `workbench.view.hidden` shows one again (`!id`) or hides more. A product's `hiddenViews` still removes what it names; under its `lockViewLocations` only the product's value applies. Navigation entries are hidden through `workbench.menus.customizations`."
         },
         "workbench.view.hidden": {
           "type": "array",
@@ -119,7 +119,7 @@
           },
           "default": [],
           "scope": "window",
-          "description": "The views and side bar navigation entries you hide, by id: view ids (`omnigent.files.view`) and navigation entry command ids (`omnigent.newSession`). `!id` shows one that `workbench.view.defaultHidden` or its `visibility` hides; for an id listed more than once the last entry wins. A product's `hiddenViews` and `hiddenContainers` remove what they name whatever this says, and under its `lockViewLocations` this doesn't apply. A side bar container always shows at least one view. View: Reset Layout leaves this as it is."
+          "description": "The views you hide, by id (`omnigent.files.view`). `!id` shows one that `workbench.view.defaultHidden` or its `visibility` hides; for an id listed more than once the last entry wins. Side bar navigation entries are hidden and ordered in `workbench.menus.customizations` (`sidebar/navigation`), not here. A product's `hiddenViews` and `hiddenContainers` remove what they name whatever this says, and under its `lockViewLocations` this doesn't apply. A side bar container always shows at least one view. View: Reset Layout leaves this as it is."
         },
         "workbench.views.locations": {
           "type": "object",
@@ -155,6 +155,11 @@
     },
     "commands": [
       {
+        "command": "omnigent.openSettings",
+        "title": "Open Settings",
+        "icon": "settings"
+      },
+      {
         "command": "workbench.action.toggleActivityBarVisibility",
         "title": "Toggle Activity Bar Visibility"
       },
@@ -175,6 +180,10 @@
       {
         "command": "workbench.action.resetLayout",
         "title": "View: Reset Layout"
+      },
+      {
+        "command": "workbench.action.showCommands",
+        "title": "Show All Commands"
       }
     ],
     "menus": {
@@ -191,11 +200,26 @@
       ],
       "titleBar/right": [
         {
+          "command": "omnigent.openSettings",
+          "when": "omnigent.menus.recovery",
+          "group": "navigation"
+        },
+        {
           "builtInItem": "layoutControls",
           "when": "config.workbench.layoutControl.enabled"
         },
         {
           "builtInItem": "account"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "omnigent.openSettings",
+          "when": "false"
+        },
+        {
+          "command": "workbench.action.showCommands",
+          "when": "false"
         }
       ]
     }

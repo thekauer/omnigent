@@ -300,19 +300,29 @@ export class ConfigurationService {
    * document (false: the browser refused it, and the values are not kept).
    */
   updateUserValues(entries: readonly (readonly [string, unknown])[]): boolean {
-    if (entries.length === 0) return true;
-    for (const [key, value] of entries) {
-      const problem = this.writeProblem(key, value, "user");
+    return this.updateUserPaths(entries.map(([key, value]) => [[key], value]));
+  }
+
+  /**
+   * Like {@link updateUserValues}, but each write sets the value at a path under a key (`[key,
+   * ...path]`), so the text's other members, and its comments, stay as they are. A write's new
+   * whole value is checked against the key's schema.
+   */
+  updateUserPaths(writes: readonly (readonly [readonly string[], unknown])[]): boolean {
+    if (writes.length === 0) return true;
+    for (const [[key, ...path], value] of writes) {
+      const whole = withValueAt(this.inspect(key).userValue, path, value);
+      const problem = this.writeProblem(key, whole, "user");
       if (problem) throw new SettingsWriteError(problem);
     }
     const memory = new Map<string, unknown>();
-    for (const [key] of entries) {
+    for (const [[key]] of writes) {
       if (this.memory.has(key)) memory.set(key, this.memory.get(key));
       this.memory.delete(key);
     }
     try {
       return this.store.edit(
-        entries.map(([key, value]) => [[key], value === undefined ? undefined : copyOf(value)]),
+        writes.map(([path, value]) => [path, value === undefined ? undefined : copyOf(value)]),
         this,
       );
     } catch (error) {
@@ -542,3 +552,17 @@ export class ConfigurationService {
 
 /** The app's configuration: the registry the extension host fills, over the settings document. */
 export const configurationService = new ConfigurationService();
+
+/** `root` with `value` set at `path` (a copy; undefined removes it), creating objects on the way. */
+function withValueAt(root: unknown, path: readonly string[], value: unknown): unknown {
+  if (path.length === 0) return value;
+  const [head, ...rest] = path as [string, ...string[]];
+  const base =
+    typeof root === "object" && root !== null && !Array.isArray(root)
+      ? (root as Record<string, unknown>)
+      : {};
+  const next: Record<string, unknown> = { ...base };
+  if (value === undefined && rest.length === 0) Reflect.deleteProperty(next, head);
+  else next[head] = withValueAt(base[head], rest, value);
+  return next;
+}

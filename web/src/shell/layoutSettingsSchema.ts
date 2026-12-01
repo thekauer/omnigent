@@ -1,7 +1,7 @@
 // The settings JSON editor's completions for the layout keys (layout plan, JSON-only follow-up):
-// the ids of the views, navigation entries and containers registered now, offered for
-// `workbench.view.hidden`, `workbench.views.locations` and the activity bar's order and hidden
-// items, each with what it names. Suggestions only: an id of an extension not loaded yet is
+// the ids of the views and containers registered now, offered for `workbench.view.hidden`,
+// `workbench.views.locations` and the activity bar's order and hidden items, each with what it
+// names. Navigation entries are not views: their hiding and order are `workbench.menus.customizations`. Suggestions only: an id of an extension not loaded yet is
 // still a valid value.
 
 import { allBuiltInContainerViews } from "@/builtinExtensions/builtInContainers";
@@ -19,7 +19,6 @@ import {
   VIEW_HIDDEN_SETTING,
   VIEW_LOCATIONS_SETTING,
 } from "@/workbench/layoutSettings";
-import { builtInNavigationEntries, contributedNavigation } from "@/workbench/sidebarNavigation";
 import { type ViewContainerRegistry, viewContainers } from "@/workbench/viewContainers";
 import { generatedContainerId } from "@/workbench/viewLocations";
 import { type RailViewContribution, type RailViewRegistry, railViews } from "./railViews";
@@ -48,7 +47,7 @@ function containerTitle(containerId: string | undefined, sources: Sources): stri
     ?.title;
 }
 
-/** The views and navigation entries `workbench.view.hidden` may name, with `!id` for defaults. */
+/** The views `workbench.view.hidden` may name, with `!id` for the defaults. */
 export function hiddenViewSuggestions(
   sources: Sources,
   service: ConfigurationService,
@@ -68,13 +67,6 @@ export function hiddenViewSuggestions(
       view.id,
       `the view ${escapeMarkdown(view.name)}${where ? ` (${escapeMarkdown(where)})` : ""}`,
       view.extensionId,
-    );
-  }
-  for (const entry of [...builtInNavigationEntries(), ...contributedNavigation.getSnapshot()]) {
-    add(
-      entry.id,
-      `the navigation entry ${escapeMarkdown(entry.title)}`,
-      entry.builtIn ? undefined : entry.extensionId,
     );
   }
   return dedupe([...suggestions, ...shown]);
@@ -147,11 +139,7 @@ export function registerLayoutSettingsSchema(
 ): Disposable {
   const sources: Sources = { views, containers };
   const subscribe = (listener: () => void) => {
-    const unsubscribers = [
-      views.subscribe(listener),
-      containers.subscribe(listener),
-      contributedNavigation.subscribe(listener),
-    ];
+    const unsubscribers = [views.subscribe(listener), containers.subscribe(listener)];
     return () => {
       for (const unsubscribe of unsubscribers) unsubscribe();
     };

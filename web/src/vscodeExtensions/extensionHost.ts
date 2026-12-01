@@ -13,6 +13,7 @@ import { layoutState } from "@/workbench/layoutState";
 import { builtInExtensions } from "@/builtinExtensions";
 import { registerLayoutCommands } from "@/workbench/layoutCommands";
 import { registerNavigationCommands } from "@/workbench/navigationCommands";
+import { MENU_RECOVERY_CONTEXT_KEY, registerRecoveryCommands } from "@/workbench/recoveryCommands";
 import { type LayoutService, layoutService } from "@/workbench/layoutService";
 import { registerLayoutSettingsSchema } from "@/shell/layoutSettingsSchema";
 import { type WorkbenchContext, workbenchContext } from "@/workbench/workbenchContext";
@@ -116,6 +117,8 @@ export function createExtensionRuntime(options: ExtensionRuntimeOptions = {}): E
     ...(options.containers ? { containers: options.containers } : {}),
   });
   const navigationCommands = registerNavigationCommands(commands);
+  // The recovery items' commands (Settings, the Command Palette), per mount.
+  const recoveryCommands = registerRecoveryCommands(commands);
   // The settings JSON's completions for the layout keys: the views and containers there are.
   const layoutSettingsSchema = registerLayoutSettingsSchema(
     options.configuration ?? configurationService,
@@ -163,6 +166,11 @@ export function createExtensionRuntime(options: ExtensionRuntimeOptions = {}): E
     if (text === menuCustomizationsText) return;
     menuCustomizationsText = text;
     menus.setCustomizations(next);
+    // A product's value that fails closed shows the recovery items (`omnigent.menus.recovery`).
+    contextKeys.setHost(
+      MENU_RECOVERY_CONTEXT_KEY,
+      [...next.values()].some((menu) => menu.keep !== undefined),
+    );
   };
   let menuCustomizationsText = menuCustomizationsKey(NO_MENU_CUSTOMIZATIONS);
   syncMenuCustomizations();
@@ -293,6 +301,7 @@ export function createExtensionRuntime(options: ExtensionRuntimeOptions = {}): E
       builtInCommands.dispose();
       layoutCommands.dispose();
       navigationCommands.dispose();
+      recoveryCommands.dispose();
       layoutSettingsSchema.dispose();
       settingsSubscription.dispose();
       shellContextSubscription.dispose();

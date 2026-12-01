@@ -17,7 +17,7 @@ import {
   type TitleBarItemKind,
 } from "./menuItems";
 import {
-  ALL_MENUS,
+  customizationOfMenu,
   customizedGroup,
   isHiddenByCustomization,
   type MenuCustomization,
@@ -243,17 +243,7 @@ export class MenuRegistry {
    * lock that can't be read hides every menu through the `*` entry; see `menuCustomizations.ts`).
    */
   customizationOf(menuId: string): MenuCustomization | undefined {
-    const menu = this.customizations.get(menuId);
-    const all = this.customizations.get(ALL_MENUS);
-    if (menu === undefined || all === undefined || menuId === ALL_MENUS) return menu ?? all;
-    // The all-menus entry applies to every menu, alongside the menu's own.
-    const order = new Map(menu.order);
-    for (const [id, rules] of all.order) order.set(id, [...(order.get(id) ?? []), ...rules]);
-    return {
-      hidden: [...menu.hidden, ...all.hidden],
-      order,
-      keep: [...(menu.keep ?? []), ...(all.keep ?? [])],
-    };
+    return customizationOfMenu(this.customizations, menuId);
   }
 
   /** The ids of the submenus registered now. */

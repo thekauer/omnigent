@@ -26,7 +26,12 @@ import { ActivityBar } from "./ActivityBar";
 import { useInboxCount } from "./sideBarListViews";
 import { useActiveViewContainer } from "./useWorkbenchParts";
 import { useActivityBarLocation } from "@/workbench/activityBar";
-import { isHiddenByCustomization, MENU_CUSTOMIZATIONS_SETTING } from "@/menus/menuCustomizations";
+import {
+  customizationOfMenu,
+  isHiddenByCustomization,
+  MENU_CUSTOMIZATIONS_SETTING,
+  readMenuCustomizations,
+} from "@/menus/menuCustomizations";
 import { MenuIds } from "@/menus/menuItems";
 import { menuEntryCommand } from "@/menus/menuRunner";
 import { useConfigurationValue } from "@/configuration/useConfiguration";
@@ -35,8 +40,9 @@ import {
   builtInNavigationEntries,
   type NavigationEntry,
   NavigationEntries,
+  orderNavigationEntries,
   useContributedNavigation,
-  useNavigationEntryHidden,
+  useNavigationPendingHidden,
 } from "@/workbench/sidebarNavigation";
 import { WorkbenchContextKeys } from "@/workbench/workbenchContext";
 import { useContextKeyLookup } from "@/menus/useContextKeys";
@@ -1721,12 +1727,15 @@ function SidebarNavigationView({ view }: BuiltInViewProps) {
     isUsagePage,
   } = useSidebarViewProps().navigation;
   // The built-in entries' `when` clauses read the side bar's own flags, as it draws them.
-  const entries = useNavigationEntries({
+  const navigationKeys = {
     [WorkbenchContextKeys.automationsEnabled]: automationsEnabled,
     [`${WorkbenchContextKeys.serverFeaturePrefix}workflows`]: workflowsPageEnabled,
     [`${WorkbenchContextKeys.serverFeaturePrefix}canvas`]: canvasEnabled,
     [`${WorkbenchContextKeys.serverFeaturePrefix}usage_page`]: usagePageEnabled,
-  });
+  };
+  const entries = useNavigationEntries(navigationKeys);
+  // The keys the rows are drawn with: a click re-checks its entry with the same ones.
+  const navigationLookup = useContextKeyLookup(navigationKeys);
   // The host's rows of the built-in entries; another extension's entry runs its command.
   const rows: Record<string, ReactNode> = {
     [NavigationEntries.newSession]: (
@@ -1917,7 +1926,11 @@ function SidebarNavigationView({ view }: BuiltInViewProps) {
               className="mx-2 my-1 h-px shrink-0 bg-border"
             />
           )}
-          {entry.builtIn ? (rows[entry.id] ?? null) : <CommandNavigationRow entry={entry} />}
+          {entry.builtIn ? (
+            (rows[entry.id] ?? null)
+          ) : (
+            <CommandNavigationRow entry={entry} lookup={navigationLookup} />
+          )}
         </Fragment>
       ))}
     </div>
@@ -1927,14 +1940,15 @@ function SidebarNavigationView({ view }: BuiltInViewProps) {
 /** The navigation entries drawn now: the built-ins whose `when` holds, then others', unhidden. */
 function useNavigationEntries(keys: Readonly<Record<string, boolean>>): readonly NavigationEntry[] {
   const contributed = useContributedNavigation();
-  const hidden = useNavigationEntryHidden();
+  // A hide the settings JSON's `workbench.view.hidden` still holds, until its id moves (menus key).
+  const pending = useNavigationPendingHidden();
   const { productLayout: policy } = useWorkbenchScope();
   useProductLayout(policy);
   const lookup = useContextKeyLookup(keys);
-  // Re-rendered as the settings' hiding changes.
+  // Re-rendered as the settings' hiding and order change.
   useConfigurationValue(MENU_CUSTOMIZATIONS_SETTING);
   return allNavigationEntries(lookup, contributed, policy).filter(
-    (entry) => !hidden(entry.id, entry.extensionId),
+    (entry) => pending[entry.id] !== true,
   );
 }
 
@@ -1948,19 +1962,28 @@ function allNavigationEntries(
   policy: ProductLayoutPolicy,
 ): readonly NavigationEntry[] {
   const holds = (entry: NavigationEntry) => !entry.when || entry.when.evaluate(lookup);
-  // An entry the product removed (`layout.hiddenViews`) is neither drawn nor offered; a
-  // built-in one the settings hide (`workbench.menus.customizations`) isn't drawn either.
-  const customization = currentExtensionHost()?.menus.customizationOf(MenuIds.sidebarNavigation);
+  // An entry the product removed (`layout.hiddenViews`) is neither drawn nor offered; an entry the
+  // settings hide (`workbench.menus.customizations`, `sidebar/navigation`) isn't drawn either,
+  // and the settings' order places the rest.
+  const customization = customizationOfMenu(readMenuCustomizations(), MenuIds.sidebarNavigation);
   const builtIns = builtInNavigationEntries().filter(
     (entry) => !isHiddenByCustomization(customization, entry.id, entry.extensionId),
   );
-  return [...builtIns.filter(holds), ...contributed.filter(holds)].filter(
+  const drawn = [...builtIns.filter(holds), ...contributed.filter(holds)].filter(
     (entry) => !isViewHiddenByProduct(entry.id, policy),
   );
+  return orderNavigationEntries(drawn, customization);
 }
 
 /** Another extension's navigation entry: a row that runs its command. */
-function CommandNavigationRow({ entry }: { entry: NavigationEntry }) {
+function CommandNavigationRow({
+  entry,
+  lookup,
+}: {
+  entry: NavigationEntry;
+  /** The context keys the row was drawn with (its `when` and enablement read them). */
+  lookup: (key: string) => unknown;
+}) {
   const Icon = railViewIcon(entry.icon) ?? DEFAULT_RAIL_VIEW_ICON;
   return (
     <Button
@@ -1980,7 +2003,7 @@ function CommandNavigationRow({ entry }: { entry: NavigationEntry }) {
         const run = menuEntryCommand(
           runtime.menus,
           { menuId: MenuIds.sidebarNavigation, path: [entry.id] },
-          { lookup: runtime.contextKeys.lookup() },
+          { lookup },
         );
         if ("refused" in run) return;
         runtime.commands

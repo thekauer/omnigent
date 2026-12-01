@@ -434,6 +434,8 @@ interface MountedProduct {
 const mounted = new Map<number, MountedProduct>();
 let mounts = 0;
 let appliedKey = "";
+/** Whether the server has answered its `/v1/info` (or its probe failed): its lock is known. */
+let serverAnswered = false;
 
 interface Sinks {
   configuration: ConfigurationService;
@@ -462,8 +464,10 @@ function applyMerged(): void {
   const shared = [configured.get("build"), ...serverConfigs.values()];
   // Each layout is its own policy: the standalone app's, then each mount's over the shared sources.
   sinks.standaloneLayout.set(mergeProductConfigs(shared).layout);
+  sinks.standaloneLayout.setSettled(serverAnswered);
   for (const mount of mounted.values()) {
     mount.layout.set(mergeProductConfigs([mount.config, ...shared]).layout);
+    mount.layout.setSettled(serverAnswered);
   }
   const settings = mergeProductConfigs([...embeds, ...shared]).settings;
   // `lockViewLocations` locks the user's view keys too ("Set by product"): the settings are
@@ -663,6 +667,8 @@ export function applyServerProductConfig(
   info: ServerInfo,
   owner: ServerProductConfigOwner = defaultServerOwner,
 ): void {
+  // The answer (or the failed probe's last-known policy) is the product's settled config.
+  serverAnswered = true;
   if (info === FALLBACK_SERVER_INFO || info === SERVER_INFO_OFFLINE_FALLBACK) {
     applyLastServerProductConfig();
     return;
@@ -701,5 +707,6 @@ export function resetProductConfigsForTests(): void {
   serverConfigs.clear();
   mounted.clear();
   appliedKey = "";
+  serverAnswered = false;
   warnedUnidentifiedOrigins.clear();
 }

@@ -2,32 +2,24 @@
 // view draws the entries of the `sidebar/navigation` menu, each a command with a title and an
 // icon, gated by its `when`. The built-in entries (New session, Automations, Workflows, Inbox,
 // Canvas, the extension pages, Usage) are the sessions container's own menu, drawn as the host's
-// rows; other extensions add command entries after them. The user hides entries by command id
-// (`omnigent.newSession`) in the settings JSON's `workbench.view.hidden`, as views; products
-// remove them (`layout.hiddenViews`).
+// rows; other extensions add command entries after them. Entries are hidden and ordered only
+// through `workbench.menus.customizations` under `sidebar/navigation` (menus plan, "User hiding
+// and order"); `workbench.view.hidden` is for views. Products remove entries (`layout.hiddenViews`).
 
 import { useCallback, useSyncExternalStore } from "react";
 import conversationsManifest from "@/builtinExtensions/omnigent.conversations/package.json";
 import { parseContributions } from "@/vscodeExtensions/contributions";
 import type { WhenClause } from "@/vscodeExtensions/when";
-import {
-  type DefaultHiddenViews,
-  matchesDefaultHidden,
-  useDefaultHiddenViews,
-} from "./defaultHiddenViews";
+import { parseMenuGroup } from "@/menus/menuItems";
+import { type MenuCustomization, customizedGroup } from "@/menus/menuCustomizations";
+import { useConfigurationValue } from "@/configuration/useConfiguration";
 import {
   type ConfigurationService,
   configurationService,
 } from "@/configuration/configurationService";
-import { useConfigurationValue } from "@/configuration/useConfiguration";
 import { type LayoutStateStore, layoutState } from "./layoutState";
-import { readUserViewChoices, VIEW_HIDDEN_SETTING } from "./layoutSettings";
-import {
-  isViewHiddenByProduct,
-  type ProductLayoutPolicy,
-  productLayout,
-  useProductLayout,
-} from "./productLayout";
+import { readUserViewChoices, type ViewChoices, VIEW_HIDDEN_SETTING } from "./layoutSettings";
+import { type ProductLayoutPolicy, productLayout } from "./productLayout";
 import { useWorkbenchScope } from "./workbenchScope";
 
 export interface NavigationEntry {
@@ -42,6 +34,8 @@ export interface NavigationEntry {
   readonly builtIn: boolean;
   /** The extension's name, shown as the row's tooltip (its provenance). */
   readonly provenance?: string;
+  /** A built-in's place in its manifest (`navigation@N`), the default order. */
+  readonly order?: number;
 }
 
 /** The ids of the built-in entries. */
@@ -75,6 +69,7 @@ export function builtInNavigationEntries(): readonly NavigationEntry[] {
           when: item.when,
           extensionId: "omnigent.conversations",
           builtIn: true,
+          order: parseMenuGroup(item.group).order,
         });
       }),
     );
@@ -124,57 +119,64 @@ export function useContributedNavigation(): readonly ContributedNavigationEntry[
 }
 
 /**
- * What the user chose for each navigation entry, by command id: `true` hidden, `false` shown,
- * from `workbench.view.hidden` (views' choices share it). An entry not there takes the defaults
- * (`workbench.view.defaultHidden`). Under the product's `lockViewLocations` none apply.
+ * The `@order` a customization gives an entry (`sidebar/navigation`'s `group@order`), or the
+ * entry's own place (a built-in's manifest order). Contributed entries without one keep their
+ * registration order after the rest: with no customization the order is the one drawn before.
  */
-export type NavigationEntryChoices = Readonly<Record<string, boolean>>;
-
-const NO_CHOICES: NavigationEntryChoices = Object.freeze({});
-
-export function readNavigationEntryChoices(
-  store: LayoutStateStore,
-  policy: ProductLayoutPolicy = productLayout,
-  service: ConfigurationService = configurationService,
-): NavigationEntryChoices {
-  return readUserViewChoices(store, policy, service);
-}
-
-/** The entries the user hid (not the ones the defaults hide). */
-export function readHiddenNavigationEntries(
-  store: LayoutStateStore = layoutState,
-  policy: ProductLayoutPolicy = productLayout,
-  service: ConfigurationService = configurationService,
-): readonly string[] {
-  const choices = readNavigationEntryChoices(store, policy, service);
-  return Object.freeze(Object.keys(choices).filter((id) => choices[id] === true));
+export function navigationOrderOf(
+  entry: NavigationEntry,
+  customization: MenuCustomization | undefined,
+): number {
+  const group = customizedGroup(customization, entry.id, entry.extensionId);
+  if (group !== undefined && group.includes("@")) return parseMenuGroup(group).order;
+  return entry.order ?? Number.POSITIVE_INFINITY;
 }
 
 /**
- * Whether the entry `id` is hidden: the product removes it (`hiddenViews`, a `*` pattern too)
- * whatever the user chose; else the user's choice, else the defaults.
+ * The entries in their drawn order: by `navigationOrderOf`, ties and unordered entries in the
+ * order they came (built-ins first, then the others). Unchanged when nothing orders them.
  */
-export function isNavigationEntryHidden(
-  id: string,
-  choices: NavigationEntryChoices,
-  defaults: DefaultHiddenViews,
-  policy: ProductLayoutPolicy = productLayout,
-  extensionId?: string,
-): boolean {
-  if (isViewHiddenByProduct(id, policy)) return true;
-  return Object.hasOwn(choices, id)
-    ? choices[id] === true
-    : matchesDefaultHidden(id, extensionId, defaults);
+export function orderNavigationEntries<T extends NavigationEntry>(
+  entries: readonly T[],
+  customization: MenuCustomization | undefined,
+): readonly T[] {
+  if (!customization || customization.order.size === 0) return entries;
+  return entries
+    .map((entry, index) => ({ entry, index, order: navigationOrderOf(entry, customization) }))
+    .sort((left, right) => {
+      if (left.order === right.order) return left.index - right.index;
+      return left.order < right.order ? -1 : 1;
+    })
+    .map(({ entry }) => entry);
 }
 
-/** The last choices read per store: each mount's snapshot stays stable on its own. */
-const choicesCaches = new WeakMap<
-  LayoutStateStore,
-  { text: string; choices: NavigationEntryChoices }
->();
+/** The menu the side bar's entries are customized under. */
+export const NAVIGATION_MENU_ID = "sidebar/navigation";
 
-function useNavigationEntryChoices(given?: LayoutStateStore): NavigationEntryChoices {
-  // The mount's own layout state and product policy unless one is given.
+/** The navigation entries known now (built-in, then contributed), as the migration reads them. */
+export function navigationRefsNow(): readonly NavigationEntry[] {
+  return [...builtInNavigationEntries(), ...contributedNavigation.getSnapshot()];
+}
+
+/**
+ * The entries a `workbench.view.hidden` choice still hides until the migration moves them into
+ * `workbench.menus.customizations` (`migrateLayoutIntent`): a navigation entry's id there is
+ * hidden as before, never shown by it (the choice is read only until the write lands). None
+ * while the product locks view locations.
+ */
+export function pendingNavigationHidden(
+  store: LayoutStateStore = layoutState,
+  policy: ProductLayoutPolicy = productLayout,
+  service: ConfigurationService = configurationService,
+): ViewChoices {
+  return readUserViewChoices(store, policy, service);
+}
+
+const NO_PENDING: ViewChoices = Object.freeze({});
+const pendingCaches = new WeakMap<LayoutStateStore, { text: string; choices: ViewChoices }>();
+
+/** The not-yet-migrated hides of the mount's navigation, re-read on a change. */
+export function useNavigationPendingHidden(given?: LayoutStateStore): ViewChoices {
   const scope = useWorkbenchScope();
   // Re-rendered when the settings JSON's hidden entries change.
   useConfigurationValue(VIEW_HIDDEN_SETTING);
@@ -192,29 +194,13 @@ function useNavigationEntryChoices(given?: LayoutStateStore): NavigationEntryCho
   return useSyncExternalStore(
     subscribe,
     () => {
-      const choices = readNavigationEntryChoices(store, policy);
+      const choices = pendingNavigationHidden(store, policy);
       const text = JSON.stringify(choices);
-      const cached = choicesCaches.get(store);
+      const cached = pendingCaches.get(store);
       if (cached?.text === text) return cached.choices;
-      choicesCaches.set(store, { text, choices });
+      pendingCaches.set(store, { text, choices });
       return choices;
     },
-    () => NO_CHOICES,
-  );
-}
-
-/** Whether an entry is hidden now, by the user's choice or the defaults; re-read on a change. */
-export function useNavigationEntryHidden(
-  given?: LayoutStateStore,
-): (id: string, extensionId?: string) => boolean {
-  const { productLayout: policy } = useWorkbenchScope();
-  // Re-rendered on a change of the product's policy, which the check reads when called.
-  useProductLayout(policy);
-  const choices = useNavigationEntryChoices(given);
-  const defaults = useDefaultHiddenViews();
-  return useCallback(
-    (id: string, extensionId?: string) =>
-      isNavigationEntryHidden(id, choices, defaults, policy, extensionId),
-    [choices, defaults, policy],
+    () => NO_PENDING,
   );
 }

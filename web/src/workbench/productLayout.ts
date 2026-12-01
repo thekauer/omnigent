@@ -26,6 +26,7 @@ const EMPTY: ProductLayoutConfig = Object.freeze({});
 
 export class ProductLayoutPolicy {
   private config: ProductLayoutConfig = EMPTY;
+  private isSettled = false;
   private readonly listeners = new Set<() => void>();
 
   /** The policy this one stands for: itself (the window's proxy stands for the active mount's). */
@@ -48,6 +49,27 @@ export class ProductLayoutPolicy {
     const next = config ? Object.freeze({ ...config }) : EMPTY;
     if (JSON.stringify(next) === JSON.stringify(this.config)) return;
     this.config = next;
+    this.notify();
+  }
+
+  /**
+   * Whether the product's config has settled for this mount: the server's answer (or its failed
+   * probe) is in, so a lock it sets is known. Until then nothing that a lock could undo moves.
+   */
+  settled(): boolean {
+    const target = this.resolve();
+    return target === this ? this.isSettled : target.settled();
+  }
+
+  /** Marks the config settled (or not); listeners hear a change. */
+  setSettled(value: boolean): void {
+    const target = this.resolve();
+    if (target !== this) {
+      target.setSettled(value);
+      return;
+    }
+    if (value === this.isSettled) return;
+    this.isSettled = value;
     this.notify();
   }
 

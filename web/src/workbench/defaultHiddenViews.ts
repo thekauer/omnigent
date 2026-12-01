@@ -1,6 +1,6 @@
-// The views and navigation entries that start hidden (layout plan L11, decision 11): the
-// `workbench.view.defaultHidden` setting, a list of view ids, navigation entry command ids or
-// `*` patterns. Every extension's `configurationDefaults` value applies (merged), but a third
+// The views that start hidden (layout plan L11, decision 11): the `workbench.view.defaultHidden`
+// setting, a list of view ids or `*` patterns. (Navigation entries are hidden through
+// `workbench.menus.customizations`, `sidebar/navigation`.) Every extension's `configurationDefaults` value applies (merged), but a third
 // party's patterns match only its own views and entries; built-ins, the product
 // (`product.settings`) and the user may name any. The user's own choice (`workbench.view.hidden`,
 // `!id` to show) wins over it, and a product's `hiddenViews` removes regardless.

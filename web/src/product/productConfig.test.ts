@@ -257,6 +257,33 @@ describe("the product's sources", () => {
   });
 });
 
+describe("the product config's settled signal", () => {
+  it("is set by the server's answer or its failed probe, for each mount's policy", () => {
+    const standalone = new ProductLayoutPolicy();
+    const mount = new ProductLayoutPolicy();
+    restore = setProductConfigSinks({
+      configuration: configuration(),
+      standaloneLayout: standalone,
+    });
+    const embed = createEmbedProductConfigSource(mount);
+    embed.set({ layout: { lockViewLocations: false } });
+    // Before the server answers, the mount's config is not settled.
+    expect(mount.settled()).toBe(false);
+    expect(standalone.settled()).toBe(false);
+    applyServerProductConfig({ product: {} } as unknown as ServerInfo);
+    expect(mount.settled()).toBe(true);
+    expect(standalone.settled()).toBe(true);
+    embed.release();
+  });
+
+  it("settles on a failed probe too, keeping the last-known policy", () => {
+    const layout = new ProductLayoutPolicy();
+    restore = setProductConfigSinks({ configuration: configuration(), standaloneLayout: layout });
+    applyServerProductConfig(FALLBACK_SERVER_INFO);
+    expect(layout.settled()).toBe(true);
+  });
+});
+
 describe("each mount's product layout", () => {
   it("is built from the mount's own product over the build's and the server's", () => {
     const service = configuration();

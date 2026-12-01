@@ -19,6 +19,7 @@ The durable state to resume from. Update it in the same commit that lands each m
 | MN3 | Done | Settings JSON only (decisions 7 and 20 changed, user 2026-11-30), no UI: `workbench.menus.customizations` (`omnigent.workbench`, `defaultOverridable`) in `menus/menuCustomizations.ts`: per menu (registered menus and submenus) `hidden` ids or `*` patterns and `order` `group@order`; the schema default and every `configurationDefaults` merged (a third party's naming only its own entries), then the product's default (`product.settings`), then the user's value, a menu's `hidden` there replacing the earlier layers' for that menu; under a product lock of the key only the product's value (an unreadable lock: none of the user's or extensions'), a product value malformed for a menu hiding all of it. Applied in the registry (so view and container title bars, `titleBar/*` and navigation entries of extensions, and the runner), plus the title bar's built-in items (`builtInItem:<kind>`) and the side bar navigation's built-in rows (hidden only: they keep their order). `menus/menuCustomizationsSchema.ts`: completion of menu ids and each menu's ids, hovers, problems (unknown menu, an id or pattern naming nothing, malformed `group@order`, ordering a built-in navigation row). 0 px; `menus/*` and `fixture/*` dumps identical. |
 | MN4 | Done | `menus/paletteContributions.ts`, `menus/useContributedPaletteCommands.ts`: every command a third party declares and registered gets a row in both palettes under "Extensions" (`Category: Title`, its icon, its key), unless its owner's `commandPalette` entries don't hold (`"when": "false"`), the settings hide it (`workbench.menus.customizations` under `commandPalette`, completing every extension command) or it declares `"omnigent.requiresArgs": true`; greyed ("Not available now") while its `enablement` doesn't hold; re-read at accept and run after the palette closed, for the command's owner. Built-in commands keep the palette's own rows. `enablement` is now enforced at run time by menu entries, title bar buttons, navigation rows, view links and keybindings (a disabled command's key passes on); `commands.executeCommand` still runs it, as VS Code. 0 px (`light-omni/settings-json` 65 px inside its masks once, 0 px rerun); menus dumps identical. Validation 1 next. |
 | Validation 1 fixes | Done | The MN0-MN4 validation fixes (`web/src/menus/`, `vscodeExtensions/`, `shell/`): palette look-alike labels from the built-in rows the palette lists (both palettes, each refusal logged once); order rules kept per owner, so one extension's rule never blocks another's for an entry; the all-menus hide applies to every menu; malformed product order rules warned; confusables for Armenian, Lisu, Devanagari and Greek letters (single-script look-alikes); the host-drawn titles refused; toast titles capped; built-in shortcut labels only for registered built-in commands; tests for each. Decisions held back or flagged are in "Validation 1 rules" below. |
+| Step A | Done | Navigation in the menus key only: `workbench.view.hidden` is for views, and its navigation ids move into `sidebar/navigation.hidden` once the product config has settled (the server's answer or its failed probe) and the built-in extensions have started, in one comment-keeping path write (`ConfigurationService.updateUserPaths`), carrying every default hide over (`workbench/layoutSettings.ts`). Built-in navigation rows take `order` too (no customization: the manifest order, as before). Recovery items: `omnigent.openSettings` (Settings) and `workbench.action.showCommands` (the Command Palette) are real built-in commands per mount (`workbench/recoveryCommands.ts`, `workbench/mountRequests.ts`); `omnigent.openSettings` draws in `titleBar/right` only while a product's menu value fails closed (`omnigent.menus.recovery`; absent in stock; a new item for the user to confirm). Order precedence: the user's value over the product's default over `configurationDefaults`; a trusted rule over an extension's own; another extension's never applies. The side bar's contributed row re-checks its entry with the keys it was drawn with. No shortcut label is restored (stock looks unchanged). Tests: migration gating, carried defaults, comments, title bar recovery through the real manifest, navigation click gate, order pairs. |
 | MN5 to MN14 | Not started | |
 
 Paths are relative to `web/src/` unless they start with `my-extensions/`, `docs/` or `omnigent/`.
@@ -80,7 +81,7 @@ contribution path. "Contributable" is today's answer.
 | Project row right-click and "..." | `Sidebar.tsx:2521-2538`, `ProjectFolderMenu` `:8099-8137`, body `:7655-7733`; row actions `:7613-7650` | JSX | New session, Rename, Project settings, Move (sub), Delete: `actions.*` | projectId, name | No |
 | Projects section header | `ProjectHeaderActions` `Sidebar.tsx:5034-5143` | JSX | Sort by (radio), Expand all, Collapse all, Select sessions; New project (dialog) | none | No |
 | Session filter menu | `SessionFilterMenu` `Sidebar.tsx:4879-5030` | JSX | Filters and sort | none | No |
-| Side bar navigation | `Sidebar.tsx:1745-1800, 1917-2028` | Registry (`sidebar/navigation`) | Built-in rows and contributed command rows; the settings JSON's `workbench.view.hidden` hides entries (its right-click menu was removed 2026-11-30) | `when` keys | Yes (commands only, no args) |
+| Side bar navigation | `Sidebar.tsx:1745-1800, 1917-2028` | Registry (`sidebar/navigation`) | Built-in rows and contributed command rows; the settings JSON's `workbench.menus.customizations` `sidebar/navigation` hides and orders them (Step A; `workbench.view.hidden` is for views) | `when` keys | Yes (commands only, no args) |
 | Sessions "+" | `Sidebar.tsx:3915-3945` | JSX link | New session | none | No |
 | Chat header session menu | `shell/HeaderConversationMenu.tsx:115`, items ~358-536, trigger `:562`; ⌘K mirror `shell/openSessionCommands.ts:89-218` | JSX plus a command switch (`runOpenSessionCommand` `:296-330`) | Add nested agent, Pin, Share, Fork, Export, Agent info, Rename, Mark unread, Create automation, Move to project (sub), Archive, Delete; archived sessions flip Archive | conversation, cwd, project, canShare, canFork | No |
 | Chat header other | `shell/ChatHeader.tsx:364`; header items `:718` (`SessionHeaderItems.tsx:17-41`); fork kebab `:739-764`; phone menu `:768-857` with folded views `:416-547`; Share ~870-895; `HeaderProjectTag.tsx:50-83`; `ViewModeToggle.tsx` | JSX | Fork, Share, Agent info, view mode, the phone menu's views | session | Text chips only (`createSessionHeaderItem`, no command) |
@@ -281,6 +282,21 @@ Settings JSON only, no new UI affordances (user, 2026-11-30; decisions 7 and 20)
 |---|---|---|
 | Hiding and order | Settings JSON: `workbench.menus.customizations` (built-in `omnigent.workbench`, `defaultOverridable`) | `{ "<menuId>": { "hidden"?: ["<command or submenu id>" or "*" pattern], "order"?: { "<id>": "group@order" } } }` |
 
+- Navigation (Step A, user decision 2026-12-01): the side bar's entries (`sidebar/navigation`,
+  built-in rows and contributed ones) are hidden and ordered only through this key. The settings
+  JSON's `workbench.view.hidden` is for views. A navigation id there moves into the key in one
+  edit with the old layout slot's entries; until that edit lands the id stays hidden (never
+  shown), and the old value stays. A built-in row takes `order` like any entry, and with no
+  customization the order is the manifest's, as before. DevHub's New session hide is the
+  product's default for this key (`dev/product.json`), `workbench.view.defaultHidden` keeps the
+  views only. The user's `hidden` for a menu replaces the product's and the defaults': the
+  migration writes the product's and the defaults' hidden entries into the user's list where
+  they would otherwise be shown, so a migration never shows an entry that was hidden.
+- Order precedence (Step A): the user's `order` over the product's default, which is over the
+  `configurationDefaults`; among the defaults a trusted (built-in) rule over an extension's own
+  rule; another extension's rule for an entry never applies. The migration waits for the product
+  config to settle and the built-in extensions to start, and a lock that arrives later leaves the
+  ids where they are (still hiding, or not applying under `lockViewLocations`).
 - The key is schema-backed in the existing settings JSON language service: completion of the
   registered menu ids and, per menu, its command and submenu ids, and validation (unknown menu
   ids, malformed `group@order`, a pattern that matches nothing are reported as problems).
@@ -379,7 +395,11 @@ drawn from the resolver only).
 ### Validation 1 rules
 
 - Product lock: an unreadable lock fails closed (every menu hides its entries but the recovery
-  items, `RECOVERY_ENTRIES = ["omnigent.openSettings"]`, kept for the user to confirm). A lock
+  items, `RECOVERY_ENTRIES = ["omnigent.openSettings"]`). Step A: the recovery item is a real
+  built-in command (`omnigent.openSettings` opens Settings in the mount that runs it,
+  `workbench.action.showCommands` the Command Palette; both hidden from the palette) drawn in
+  `titleBar/right` only while the context key `omnigent.menus.recovery` holds (a product value
+  fails closed), so a stock Omnigent draws nothing new. A lock
   with no readable value fails closed too, as intended; a behavior change from the earlier MN3.
 - Product default: a malformed product value fails closed for the menu it names (every menu, for
   a value that isn't an object), with a warning; a malformed product `order` rule is left out with

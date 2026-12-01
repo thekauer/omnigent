@@ -16,13 +16,8 @@ import {
   NO_DEFAULT_HIDDEN,
   readDefaultHiddenViews,
 } from "./defaultHiddenViews";
-import { LAYOUT_SLOTS, LayoutStateStore, RESETTABLE_LAYOUT_SLOTS } from "./layoutState";
+import { LayoutStateStore, RESETTABLE_LAYOUT_SLOTS } from "./layoutState";
 import { VIEW_HIDDEN_SETTING } from "./layoutSettings";
-import {
-  isNavigationEntryHidden,
-  readHiddenNavigationEntries,
-  readNavigationEntryChoices,
-} from "./sidebarNavigation";
 import { ProductLayoutPolicy } from "./productLayout";
 import { isViewHidden, readViewsLayout } from "./viewsLayout";
 
@@ -105,15 +100,10 @@ describe("the defaults setting", () => {
     expect(isViewHidden({ id: "other.view", extensionId: "other.x" }, {}, policy, defaults)).toBe(
       false,
     );
-    expect(isNavigationEntryHidden(NEW_SESSION, {}, defaults, policy, "omnigent.sessions")).toBe(
-      false,
-    );
-    expect(isNavigationEntryHidden(NEW_SESSION, {}, defaults, policy)).toBe(false);
     // Its own are hidden.
     expect(
       isViewHidden({ id: "acme.wide.view", extensionId: "acme.wide" }, {}, policy, defaults),
     ).toBe(true);
-    expect(isNavigationEntryHidden("acme.wide.open", {}, defaults, policy, "acme.wide")).toBe(true);
   });
 
   it("lets a built-in's patterns name any view", () => {
@@ -266,20 +256,6 @@ describe("the product's patterns", () => {
     expect(isViewHidden({ id: "omnigent.changes.view" }, {}, policy, NO_DEFAULT_HIDDEN)).toBe(
       false,
     );
-    const choices = { [USAGE]: false };
-    expect(isNavigationEntryHidden(USAGE, choices, [], policy)).toBe(true);
-    expect(isNavigationEntryHidden(NEW_SESSION, choices, [], policy)).toBe(false);
-  });
-
-  it("a product's removal of a navigation entry beats the user's show", () => {
-    const policy = new ProductLayoutPolicy();
-    policy.set({ hiddenViews: [NEW_SESSION] });
-    const store = new LayoutStateStore();
-    hide([`!${NEW_SESSION}`]);
-    expect(readNavigationEntryChoices(store, policy)).toEqual({ [NEW_SESSION]: false });
-    expect(
-      isNavigationEntryHidden(NEW_SESSION, readNavigationEntryChoices(store, policy), [], policy),
-    ).toBe(true);
   });
 });
 
@@ -287,64 +263,12 @@ describe("the product's lockViewLocations", () => {
   const LOCKED = new ProductLayoutPolicy();
   LOCKED.set({ lockViewLocations: true });
 
-  it("applies the defaults to views and navigation entries alike, the user's choices unread", () => {
+  it("applies the defaults to views, the user's choices unread", () => {
     const store = new LayoutStateStore();
     hide([`!${FILES_VIEW}`]);
-    store.set(LAYOUT_SLOTS.hiddenNavigationEntries, { [NEW_SESSION]: false });
     expect(
       isViewHidden({ id: FILES_VIEW }, readViewsLayout(store, LOCKED), LOCKED, [FILES_VIEW]),
     ).toBe(true);
-    expect(
-      isNavigationEntryHidden(
-        NEW_SESSION,
-        readNavigationEntryChoices(store, LOCKED),
-        [NEW_SESSION],
-        LOCKED,
-      ),
-    ).toBe(true);
-    expect(readNavigationEntryChoices(store, LOCKED)).toEqual({});
-  });
-});
-
-describe("navigation entries the defaults hide", () => {
-  it("are hidden until the user shows them in the settings JSON, kept across a reload", () => {
-    const store = new LayoutStateStore();
-    const defaults = [NEW_SESSION];
-    expect(isNavigationEntryHidden(NEW_SESSION, readNavigationEntryChoices(store), defaults)).toBe(
-      true,
-    );
-    hide([`!${NEW_SESSION}`, USAGE]);
-    expect(readNavigationEntryChoices(reload())).toEqual({ [NEW_SESSION]: false, [USAGE]: true });
-    expect(
-      isNavigationEntryHidden(NEW_SESSION, readNavigationEntryChoices(reload()), defaults),
-    ).toBe(false);
-    // The list of hidden ids names only the hidden ones.
-    expect(readHiddenNavigationEntries(store)).toEqual([USAGE]);
-  });
-
-  it("reads the old slot (a list of hidden ids, or choices) under the settings JSON's", () => {
-    localStorage.setItem(
-      "omnigent:layout-state",
-      JSON.stringify({
-        version: 1,
-        state: { [LAYOUT_SLOTS.hiddenNavigationEntries]: [NEW_SESSION, NEW_SESSION, 7, USAGE] },
-      }),
-    );
-    const store = new LayoutStateStore();
-    expect(readNavigationEntryChoices(store)).toEqual({ [NEW_SESSION]: true, [USAGE]: true });
-    hide([`!${NEW_SESSION}`]);
-    expect(readNavigationEntryChoices(store)).toEqual({ [NEW_SESSION]: false, [USAGE]: true });
-  });
-
-  it("reads a malformed slot as no choices, and drops a prototype key", () => {
-    localStorage.setItem(
-      "omnigent:layout-state",
-      JSON.stringify({
-        version: 1,
-        state: { [LAYOUT_SLOTS.hiddenNavigationEntries]: { __proto__: true, [USAGE]: "yes" } },
-      }),
-    );
-    expect(readNavigationEntryChoices(new LayoutStateStore())).toEqual({});
   });
 });
 
@@ -354,9 +278,6 @@ describe("Reset Layout", () => {
     hide([`!${NEW_SESSION}`, `!${FILES_VIEW}`]);
     store.resetSlots(RESETTABLE_LAYOUT_SLOTS);
     const after = new LayoutStateStore();
-    expect(
-      isNavigationEntryHidden(NEW_SESSION, readNavigationEntryChoices(after), [NEW_SESSION]),
-    ).toBe(false);
     expect(
       isViewHidden(
         { id: FILES_VIEW },

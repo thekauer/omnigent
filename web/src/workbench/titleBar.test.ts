@@ -20,6 +20,8 @@ describe("the title bar's menus", () => {
     ).toEqual([
       ["left", "brand", undefined],
       ["center", "commandCenter", "config.window.commandCenter"],
+      // The recovery item, drawn only while a product's menu value fails closed.
+      ["right", undefined, "omnigent.menus.recovery"],
       ["right", "layoutControls", "config.workbench.layoutControl.enabled"],
       ["right", "account", undefined],
     ]);

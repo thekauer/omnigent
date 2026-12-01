@@ -103,7 +103,9 @@ export function TitleBar({ onOpenCommandCenter }: { onOpenCommandCenter: () => v
   const items = useTitleBarItems();
   // The settings' hiding and order of the built-in items (`workbench.menus.customizations`).
   const menus = currentExtensionHost()?.menus;
+  // Only host-drawn items here; a built-in command entry draws as a command button (below).
   const builtIns = builtInTitleBarEntries()
+    .filter((entry) => entry.builtInItem !== undefined)
     .filter(builtInHolds)
     .filter(
       (entry) =>

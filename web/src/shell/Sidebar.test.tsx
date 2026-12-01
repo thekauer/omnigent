@@ -1,7 +1,14 @@
+import type * as ExtensionHostModule from "@/vscodeExtensions/extensionHost";
 import { LAYOUT_SLOTS, layoutState } from "@/workbench/layoutState";
-import { contributedNavigation, readHiddenNavigationEntries } from "@/workbench/sidebarNavigation";
+import { contributedNavigation } from "@/workbench/sidebarNavigation";
 import { configurationService } from "@/configuration/configurationService";
-import { VIEW_HIDDEN_SETTING } from "@/workbench/layoutSettings";
+import { MENU_CUSTOMIZATIONS_SETTING, readMenuCustomizations } from "@/menus/menuCustomizations";
+import { MenuRegistry } from "@/menus/menuRegistry";
+import { CommandRegistry } from "@/vscodeExtensions/commands";
+import { ContextKeyService } from "@/vscodeExtensions/contextKeys";
+import { parseContributions } from "@/vscodeExtensions/contributions";
+import { parseWhen } from "@/vscodeExtensions/when";
+import { WorkbenchContextKeys } from "@/workbench/workbenchContext";
 import {
   addNestedSessionDraft,
   updateNestedSessionDraft,
@@ -442,6 +449,12 @@ const TEST_EXTENSION: ExtensionCatalogItem = {
     style_url: null,
   },
 };
+
+const extensionRuntime = vi.hoisted(() => ({ current: undefined as unknown }));
+vi.mock("@/vscodeExtensions/extensionHost", async (importOriginal) => ({
+  ...(await importOriginal<typeof ExtensionHostModule>()),
+  currentExtensionHost: () => extensionRuntime.current,
+}));
 
 describe("Sidebar scroll divider", () => {
   it("separates fixed navigation only while sessions are scrolled", () => {
@@ -1199,7 +1212,7 @@ describe("Sidebar session list", () => {
     layoutState.set(LAYOUT_SLOTS.activeViewContainer, undefined);
   });
 
-  it("hides a navigation entry the settings JSON names; right-click keeps the browser's menu", () => {
+  it("hides a navigation entry the menus setting names; right-click keeps the browser's menu", () => {
     mockConversations(THREE_TYPE_CONVERSATIONS);
     renderSidebar();
     const primaryNav = screen.getByTestId("sidebar-primary-nav");
@@ -1207,12 +1220,108 @@ describe("Sidebar session list", () => {
     expect(fireEvent.contextMenu(primaryNav)).toBe(true);
     expect(fireEvent.contextMenu(within(primaryNav).getByTestId("inbox-button"))).toBe(true);
     expect(screen.queryByRole("menu")).toBeNull();
-    act(() => configurationService.update(VIEW_HIDDEN_SETTING, ["omnigent.newSession"]));
+    act(() =>
+      configurationService.update(MENU_CUSTOMIZATIONS_SETTING, {
+        "sidebar/navigation": { hidden: ["omnigent.newSession"] },
+      }),
+    );
     expect(within(primaryNav).queryByTestId("new-chat-button")).toBeNull();
     expect(within(primaryNav).getByTestId("inbox-button")).toBeInTheDocument();
-    expect(readHiddenNavigationEntries()).toEqual(["omnigent.newSession"]);
-    act(() => configurationService.update(VIEW_HIDDEN_SETTING, undefined));
+    act(() => configurationService.update(MENU_CUSTOMIZATIONS_SETTING, undefined));
     expect(within(primaryNav).getByTestId("new-chat-button")).toBeInTheDocument();
+  });
+
+  it("runs a contributed navigation row only while the menus still draw it, checked at the click", () => {
+    const menus = new MenuRegistry();
+    menus.addExtension(
+      "acme.tools",
+      parseContributions("acme.tools", {
+        commands: [{ command: "acme.tools.open", title: "Acme tools" }],
+        menus: { "sidebar/navigation": [{ command: "acme.tools.open" }] },
+      }).contributions,
+    );
+    const commands = new CommandRegistry();
+    const run = vi.fn();
+    commands.register("acme.tools", "acme.tools.open", run);
+    extensionRuntime.current = {
+      menus,
+      commands,
+      contextKeys: new ContextKeyService(),
+      isCommandEnabled: () => true,
+    };
+    try {
+      mockConversations(THREE_TYPE_CONVERSATIONS);
+      contributedNavigation.set([
+        {
+          id: "acme.tools.open",
+          title: "Acme tools",
+          icon: "workflow",
+          when: undefined,
+          extensionId: "acme.tools",
+          builtIn: false,
+          active: true,
+        },
+      ]);
+      renderSidebar();
+      const entry = screen.getByRole("button", { name: "Acme tools" });
+      fireEvent.click(entry);
+      expect(run).toHaveBeenCalledTimes(1);
+      // Hidden by the settings without a redraw: the click finds the menus don't draw it.
+      act(() =>
+        configurationService.update(MENU_CUSTOMIZATIONS_SETTING, {
+          "sidebar/navigation": { hidden: ["acme.tools.open"] },
+        }),
+      );
+      menus.setCustomizations(readMenuCustomizations());
+      fireEvent.click(entry);
+      expect(run).toHaveBeenCalledTimes(1);
+    } finally {
+      extensionRuntime.current = undefined;
+      contributedNavigation.set([]);
+      act(() => configurationService.update(MENU_CUSTOMIZATIONS_SETTING, undefined));
+    }
+  });
+
+  it("runs a contributed row whose when reads the side bar's own keys, as the row was drawn", () => {
+    const automations = WorkbenchContextKeys.automationsEnabled;
+    const menus = new MenuRegistry();
+    menus.addExtension(
+      "acme.tools",
+      parseContributions("acme.tools", {
+        commands: [{ command: "acme.tools.keys", title: "Acme keys" }],
+        menus: { "sidebar/navigation": [{ command: "acme.tools.keys", when: automations }] },
+      }).contributions,
+    );
+    const commands = new CommandRegistry();
+    const run = vi.fn();
+    commands.register("acme.tools", "acme.tools.keys", run);
+    // The runtime's own keys don't hold the side bar's flag: only the row's draw keys do.
+    extensionRuntime.current = {
+      menus,
+      commands,
+      contextKeys: new ContextKeyService(),
+      isCommandEnabled: () => true,
+    };
+    try {
+      mockConversations(THREE_TYPE_CONVERSATIONS);
+      contributedNavigation.set([
+        {
+          id: "acme.tools.keys",
+          title: "Acme keys",
+          icon: "workflow",
+          when: parseWhen(automations),
+          extensionId: "acme.tools",
+          builtIn: false,
+          active: true,
+        },
+      ]);
+      renderSidebar(true, "/", undefined, AUTOMATIONS_INFO);
+      fireEvent.click(screen.getByRole("button", { name: "Acme keys" }));
+      expect(run).toHaveBeenCalledTimes(1);
+    } finally {
+      extensionRuntime.current = undefined;
+      contributedNavigation.set([]);
+    }
   });
 
   it("draws another extension's navigation entry after the built-ins, running its command", () => {

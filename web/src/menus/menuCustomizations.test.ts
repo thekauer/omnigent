@@ -13,6 +13,7 @@ import {
   customizedGroup,
   isHiddenByCustomization,
   isMenuGroupText,
+  menuCustomizationsKey,
   MENU_CUSTOMIZATIONS_SETTING,
   parseMenuCustomizations,
   readMenuCustomizations,
@@ -218,15 +219,14 @@ describe("workbench.menus.customizations in the settings JSON", () => {
       "sidebar/navigation"
     ];
     expect(node?.properties?.hidden?.items?.enum).toEqual(["omnigent.newSession"]);
-    expect(Object.keys(node?.properties?.order?.properties ?? {})).toEqual([]);
+    // Built-in rows take an order too (Step A): offered, and no problem for ordering one.
+    expect(Object.keys(node?.properties?.order?.properties ?? {})).toEqual(["omnigent.newSession"]);
     expect(
       menuCustomizationsDiagnostics(
         { "sidebar/navigation": { order: { "omnigent.newSession": "navigation@1" } } },
         menus,
-      ).map((problem) => problem.message),
-    ).toEqual([
-      '"omnigent.newSession" is a built-in row of sidebar/navigation: it keeps its place.',
-    ]);
+      ),
+    ).toEqual([]);
   });
 
   it("reports unknown menus, ids and patterns naming nothing, and malformed groups", () => {
@@ -396,5 +396,20 @@ describe("validation fixes: the all-menus entry and a product's malformed value"
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("view/title"));
     expect(ids(menus)).toEqual([]);
     warn.mockRestore();
+  });
+});
+
+describe("menuCustomizationsKey", () => {
+  it("changes when the recovery entries a menu keeps change", () => {
+    const base = (keep?: readonly string[]) =>
+      new Map([
+        [
+          "titleBar/right",
+          { hidden: [{ pattern: "*" }], order: new Map(), ...(keep ? { keep } : {}) },
+        ],
+      ]);
+    expect(menuCustomizationsKey(base(["omnigent.openSettings"]))).not.toBe(
+      menuCustomizationsKey(base()),
+    );
   });
 });

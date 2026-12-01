@@ -3,7 +3,6 @@ import workbenchManifest from "@/builtinExtensions/omnigent.workbench/package.js
 import { parseConfigurationContributions } from "@/configuration/configurationContributions";
 import { ConfigurationRegistry } from "@/configuration/configurationRegistry";
 import { ConfigurationService } from "@/configuration/configurationService";
-import { settingsCompletions } from "@/configuration/settingsLanguage";
 import { SettingsStore } from "@/configuration/settingsStore";
 import { ContextKeyService } from "@/vscodeExtensions/contextKeys";
 import { parseContributions } from "@/vscodeExtensions/contributions";
@@ -60,7 +59,7 @@ describe("the layout keys' completions", () => {
     const schema = service.getSchema().properties!;
     const hidden = schema[VIEW_HIDDEN_SETTING]!.items!.suggestions!;
     expect(values(hidden)).toEqual(
-      expect.arrayContaining(["acme.tools.list", "omnigent.newSession", "omnigent.inbox.list"]),
+      expect.arrayContaining(["acme.tools.list", "omnigent.inbox.list"]),
     );
     expect(hidden.find((entry) => entry.value === "acme.tools.list")?.description).toBe(
       "Hides the view Things (Tools).",
@@ -81,18 +80,14 @@ describe("the layout keys' completions", () => {
     ).toBeUndefined();
   });
 
-  it("offers `!id` for what the defaults hide, and the editor completes it", () => {
+  it("offers no navigation ids for workbench.view.hidden: those are the menus key's", () => {
     const { service, registry, containers } = setup();
     service.update("workbench.view.defaultHidden", ["omnigent.newSession"]);
     registerLayoutSettingsSchema(service, registry, containers);
     const schema = service.getSchema();
     const hidden = values(schema.properties![VIEW_HIDDEN_SETTING]!.items!.suggestions);
-    expect(hidden).toContain("!omnigent.newSession");
-    expect(hidden).not.toContain("!omnigent.openUsage");
-    const text = '{ "workbench.view.hidden": ["!"] }';
-    const labels = settingsCompletions(text, text.indexOf('"!"') + 1, schema).map(
-      (item) => item.label,
-    );
-    expect(labels).toContain('"!omnigent.newSession"');
+    expect(hidden).not.toContain("omnigent.newSession");
+    expect(hidden).not.toContain("!omnigent.newSession");
+    expect(hidden).toContain("omnigent.inbox.list");
   });
 });

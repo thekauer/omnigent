@@ -4,25 +4,23 @@ import workbenchManifest from "@/builtinExtensions/omnigent.workbench/package.js
 import { parseConfigurationContributions } from "@/configuration/configurationContributions";
 import { ConfigurationRegistry } from "@/configuration/configurationRegistry";
 import { ConfigurationService, configurationService } from "@/configuration/configurationService";
-import { VIEW_HIDDEN_SETTING } from "./layoutSettings";
+import {
+  isHiddenByCustomization,
+  MENU_CUSTOMIZATIONS_SETTING,
+  readMenuCustomizations,
+} from "@/menus/menuCustomizations";
 import { SettingsStore } from "@/configuration/settingsStore";
 import {
   clampSidebarWidth,
   MIN_CHAT_WIDTH_PX,
   useResizableSidebar,
 } from "@/hooks/useResizableSidebar";
-import { LAYOUT_SLOTS, layoutState } from "./layoutState";
+import { layoutState } from "./layoutState";
 import { measureTokenValue, TOKEN_CONSTRAINTS, validateTokenValue } from "@/theme/validate";
 import { standaloneLayoutService } from "./layoutService";
 import { invalidateLayoutTokens, LayoutTokens, readLengthToken } from "./layoutTokens";
 import { createWorkbenchScope } from "./workbenchScope";
-import {
-  builtInNavigationEntries,
-  isNavigationEntryHidden,
-  NavigationEntries,
-  readHiddenNavigationEntries,
-  readNavigationEntryChoices,
-} from "./sidebarNavigation";
+import { builtInNavigationEntries, NavigationEntries } from "./sidebarNavigation";
 import {
   otherSide,
   readSecondarySideBarDefaultVisibility,
@@ -233,23 +231,20 @@ describe("the side bar's navigation entries", () => {
     expect(entries[0]).toMatchObject({ title: "New session", icon: "message-circle-plus" });
   });
 
-  it("hide and show by id in the settings JSON's workbench.view.hidden", () => {
-    configurationService.update(VIEW_HIDDEN_SETTING, [
-      NavigationEntries.newSession,
-      NavigationEntries.usage,
-      `!${NavigationEntries.usage}`,
-    ]);
-    expect(readHiddenNavigationEntries()).toEqual([NavigationEntries.newSession]);
-    // A show (`!id`) beats a default hiding the entry.
-    configurationService.update(VIEW_HIDDEN_SETTING, [`!${NavigationEntries.newSession}`]);
-    expect(readHiddenNavigationEntries()).toEqual([]);
+  it("hides the navigation entries the menus setting names; workbench.view.hidden is for views", () => {
+    configurationService.update(MENU_CUSTOMIZATIONS_SETTING, {
+      "sidebar/navigation": { hidden: [NavigationEntries.newSession] },
+    });
+    const customization = readMenuCustomizations().get("sidebar/navigation");
     expect(
-      isNavigationEntryHidden(
+      isHiddenByCustomization(
+        customization,
         NavigationEntries.newSession,
-        readNavigationEntryChoices(layoutState),
-        [NavigationEntries.newSession],
+        "omnigent.conversations",
       ),
+    ).toBe(true);
+    expect(
+      isHiddenByCustomization(customization, NavigationEntries.usage, "omnigent.conversations"),
     ).toBe(false);
-    expect(layoutState.get(LAYOUT_SLOTS.hiddenNavigationEntries)).toBeUndefined();
   });
 });

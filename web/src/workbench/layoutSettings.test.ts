@@ -13,6 +13,7 @@ import {
   createEmbedProductConfigSource,
   setProductConfigSinks,
 } from "@/product/productConfig";
+import { MENU_CUSTOMIZATIONS_SETTING } from "@/menus/menuCustomizations";
 import { resetViewLocations } from "./layoutCommands";
 import { LAYOUT_SLOTS, LayoutStateStore } from "./layoutState";
 import {
@@ -114,12 +115,14 @@ describe("migrating the layout state's choices into the settings JSON", () => {
     service.onDidChangeConfiguration(listener);
     expect(migrateLayoutIntent(store, service)).toBe("migrated");
     expect(listener).toHaveBeenCalledTimes(1);
+    // The navigation ids moved into the menus key (Step A); views stay here.
     expect(service.inspect(VIEW_HIDDEN_SETTING).userValue).toEqual([
       "acme.tools.list",
       "!omnigent.files.view",
-      "!omnigent.newSession",
-      "omnigent.openUsage",
     ]);
+    expect(service.inspect(MENU_CUSTOMIZATIONS_SETTING).userValue).toEqual({
+      "sidebar/navigation": { hidden: ["omnigent.openUsage"] },
+    });
     expect(service.inspect(VIEW_LOCATIONS_SETTING).userValue).toEqual({
       "acme.tools.list": "omnigent.inbox",
     });
@@ -133,8 +136,6 @@ describe("migrating the layout state's choices into the settings JSON", () => {
     expect(readViewsLayout(store, UNLOCKED, service)).toEqual({
       "acme.tools.list": { collapsed: true, hidden: true },
       "omnigent.files.view": { hidden: false },
-      "omnigent.newSession": { hidden: false },
-      "omnigent.openUsage": { hidden: true },
     });
     expect(migrateLayoutIntent(store, service)).toBe("none");
   });
@@ -150,9 +151,10 @@ describe("migrating the layout state's choices into the settings JSON", () => {
     expect(service.getValue(VIEW_HIDDEN_SETTING)).toEqual([
       "!acme.tools.list",
       "!omnigent.files.view",
-      "!omnigent.newSession",
-      "omnigent.openUsage",
     ]);
+    expect(service.getValue(MENU_CUSTOMIZATIONS_SETTING)).toEqual({
+      "sidebar/navigation": { hidden: ["omnigent.openUsage"] },
+    });
     expect(service.getValue(VIEW_LOCATIONS_SETTING)).toEqual({ "acme.tools.list": "acme.other" });
     expect(service.getValue(ACTIVITY_BAR_ORDER_SETTING)).toEqual(["omnigent.conversations"]);
     expect(service.getValue(ACTIVITY_BAR_HIDDEN_SETTING)).toEqual([
@@ -191,7 +193,9 @@ describe("migrating the layout state's choices into the settings JSON", () => {
     service.reload();
     const store = legacyStore();
     expect(migrateLayoutIntent(store, service)).toBe("kept");
-    expect(store.get(LAYOUT_SLOTS.hiddenNavigationEntries)).toBeDefined();
+    // The views slot waits with its key; the navigation slot moved into the menus key.
+    expect(store.get(LAYOUT_SLOTS.views)).toBeDefined();
+    expect(store.get(LAYOUT_SLOTS.hiddenNavigationEntries)).toBeUndefined();
     // The other keys moved.
     expect(store.get(LAYOUT_SLOTS.viewLocations)).toBeUndefined();
     expect(service.getValue(VIEW_LOCATIONS_SETTING)).toEqual({
