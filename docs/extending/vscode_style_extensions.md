@@ -200,7 +200,8 @@ The browser harness holds this: `verify.sh --stock --stock-baseline <upstream ch
 the rail tabs, menus, keys and the embed on upstream and on the fork, and requires 0 px and
 identical accessibility snapshots (a pixel counts when its grey-level difference is over 8, the
 measure the audit used; a capture's masks.json spots are left out), and the same local
-storage keys.
+storage keys. The palette's group order is compared order-free, since upstream's depends on
+timing.
 
 ## Goals
 
