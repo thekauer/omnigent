@@ -1,8 +1,8 @@
 // App-global preference for whether a brand-new chat's right Workspace rail (Files / Agents /
-// Shells) starts open or collapsed: the settings JSON's
-// `workbench.secondarySideBar.defaultVisibility`, set from Appearance settings, and the state
-// the rail was last left in (layout state), so a collapse carries into the next chat instead of
-// springing back open.
+// Shells) starts open or collapsed: the state the rail was last left in or Appearance chose
+// (layout state), so a collapse carries into the next chat instead of springing back open, over
+// the settings JSON's `workbench.secondarySideBar.defaultVisibility` (a product's, an
+// extension's or the user's own edit).
 //
 // This only seeds sessions that have no saved per-chat `open` state. Once a
 // user toggles the rail in a session, that session's own
@@ -44,29 +44,24 @@ export function normalizeWorkspacePanelDefault(
 }
 
 /**
- * The old key held what Appearance chose and what the toggle last wrote: an "open" carries into
- * the settings JSON's intent (`visibleInWorkspace`) unless the user set one, then the key goes.
- * Run once, at load.
+ * The old key held what Appearance chose and what the toggle last wrote: it carries into the
+ * layout state's last-left state (the same meaning) when it differs from the intent, then the
+ * key goes. The settings JSON is not written. Run once, at load.
  */
-export function migrateLegacyDefault(): void {
+export function migrateLegacyDefault(store: LayoutStateStore = layoutState): void {
   if (typeof window === "undefined") return;
   try {
     const legacy = window.localStorage.getItem(STORAGE_KEY);
     if (legacy === null) return;
-    if (
-      legacy === "open" &&
-      configurationService.inspect(SECONDARY_SIDE_BAR_DEFAULT_VISIBILITY_SETTING).userValue ===
-        undefined
-    ) {
-      configurationService.update(
-        SECONDARY_SIDE_BAR_DEFAULT_VISIBILITY_SETTING,
-        "visibleInWorkspace",
+    if (isWorkspacePanelDefault(legacy) && lastLeftState(store) === null) {
+      store.set(
+        LAYOUT_SLOTS.auxiliaryBarLastVisibility,
+        legacy === intendedDefault() ? undefined : legacy,
       );
     }
-    // Only once the intent is written: a settings JSON that refuses it keeps the old key.
     window.localStorage.removeItem(STORAGE_KEY);
   } catch {
-    // Storage or the settings JSON refused: the old key stays for the next load.
+    // Storage refused: the old key stays for the next load.
   }
 }
 
@@ -106,27 +101,14 @@ export function readWorkspacePanelDefault(
 }
 
 /**
- * Persist the default Workspace panel visibility for new chats (Appearance settings): the
- * settings JSON's intent, and the last-left state goes. Swallows a refused write (a settings
- * JSON that doesn't parse, a product lock) so settings don't break.
+ * Persist the default Workspace panel visibility for new chats (Appearance settings): as the
+ * state the next chat starts from (layout state), as upstream kept it in one key. The settings
+ * JSON's `workbench.secondarySideBar.defaultVisibility` stays the intent a product, an extension
+ * or the user's own edit sets; this choice is kept only where it differs from it.
  */
 export function writeWorkspacePanelDefault(value: WorkspacePanelDefault): void {
   if (typeof window === "undefined") return;
-  const choice = normalizeWorkspacePanelDefault(value);
-  try {
-    // The default the user's value leaves (a product's or an extension's may be "visible").
-    configurationService.update(SECONDARY_SIDE_BAR_DEFAULT_VISIBILITY_SETTING, undefined);
-    if (intendedDefault() !== choice) {
-      configurationService.update(
-        SECONDARY_SIDE_BAR_DEFAULT_VISIBILITY_SETTING,
-        choice === "open" ? "visibleInWorkspace" : "hidden",
-      );
-    }
-    layoutState.set(LAYOUT_SLOTS.auxiliaryBarLastVisibility, undefined);
-  } catch {
-    // The settings JSON refused it: the choice carries as the last state.
-    layoutState.set(LAYOUT_SLOTS.auxiliaryBarLastVisibility, choice);
-  }
+  writeDefaultWorkspacePanelOpen(normalizeWorkspacePanelDefault(value) === "open");
 }
 
 /**

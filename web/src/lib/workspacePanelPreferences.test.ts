@@ -8,7 +8,7 @@ import {
   writeDefaultWorkspacePanelOpen,
   writeWorkspacePanelDefault,
 } from "./workspacePanelPreferences";
-import { readStoredSettings, SETTINGS_STORAGE_KEY } from "@/configuration/settingsDocument";
+import { SETTINGS_STORAGE_KEY } from "@/configuration/settingsDocument";
 import { LAYOUT_SLOTS, layoutState, LayoutStateStore } from "@/workbench/layoutState";
 import { configurationService } from "@/configuration/configurationService";
 
@@ -38,7 +38,7 @@ describe("workspacePanelPreferences — read/write", () => {
     expect(localStorage.getItem(SETTINGS_STORAGE_KEY)).toBeNull();
   });
 
-  it("writes Appearance's choice to the settings JSON, over the last toggle", () => {
+  it("keeps Appearance's choice in the layout state, writing no settings JSON", () => {
     writeDefaultWorkspacePanelOpen(true);
     writeWorkspacePanelDefault("collapsed");
     expect(readWorkspacePanelDefault()).toBe("collapsed");
@@ -46,33 +46,25 @@ describe("workspacePanelPreferences — read/write", () => {
 
     writeWorkspacePanelDefault("open");
     expect(readWorkspacePanelDefault()).toBe("open");
-    expect(readStoredSettings(localStorage.getItem(SETTINGS_STORAGE_KEY)).values).toEqual({
-      "workbench.secondarySideBar.defaultVisibility": "visibleInWorkspace",
-    });
+    expect(layoutState.get(LAYOUT_SLOTS.auxiliaryBarLastVisibility)).toBe("open");
+    expect(localStorage.getItem(SETTINGS_STORAGE_KEY)).toBeNull();
     // A toggle back to the intent leaves no layout state.
-    writeDefaultWorkspacePanelOpen(true);
+    writeDefaultWorkspacePanelOpen(false);
     expect(layoutState.get(LAYOUT_SLOTS.auxiliaryBarLastVisibility)).toBeUndefined();
   });
 
-  it("carries the old key's open into the settings JSON's intent once", () => {
+  it("carries the old key's open into the layout state once, writing no settings JSON", () => {
     localStorage.setItem(STORAGE_KEY, "open");
     migrateLegacyDefault();
     expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
-    expect(readStoredSettings(localStorage.getItem(SETTINGS_STORAGE_KEY)).values).toEqual({
-      "workbench.secondarySideBar.defaultVisibility": "visibleInWorkspace",
-    });
+    expect(localStorage.getItem(SETTINGS_STORAGE_KEY)).toBeNull();
     expect(readWorkspacePanelDefault()).toBe("open");
-  });
-
-  it("keeps the old key while the settings JSON refuses the intent (it doesn't parse)", () => {
-    localStorage.setItem(STORAGE_KEY, "open");
-    localStorage.setItem(
-      SETTINGS_STORAGE_KEY,
-      JSON.stringify({ version: 1, text: "{ broken", values: {} }),
-    );
-    configurationService.reload();
+    // The intent's own value carries nothing.
+    layoutState.set(LAYOUT_SLOTS.auxiliaryBarLastVisibility, undefined);
+    localStorage.setItem(STORAGE_KEY, "collapsed");
     migrateLegacyDefault();
-    expect(localStorage.getItem(STORAGE_KEY)).toBe("open");
+    expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
+    expect(layoutState.get(LAYOUT_SLOTS.auxiliaryBarLastVisibility)).toBeUndefined();
   });
 
   it("follows a change of the intent over the last toggle", () => {
