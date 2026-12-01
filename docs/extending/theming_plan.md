@@ -2,6 +2,17 @@
 
 Approved by the user on 2026-11-24. Execute autonomously, milestone by milestone.
 
+## Stock parity
+
+Stock Omnigent (no extension, no product file) looks and behaves as upstream's merge base. The
+opt-ins, all off by default and set by a product or an extension's `configurationDefaults`:
+`breakpoints: "root"` (mount or `product.layout`), `omnigent.workbench.persistViewState`,
+`workbench.settings.showSettingsJsonEntry`, `workbench.activityBar.location` (the layout palette
+rows), `omnigent.changes.showViewMode`, `omnigent.reconnect.inlineProgress`,
+`omnigent.window.lockOverscrollNavigation`, `omnigent.tree.arrowKeyNavigation`, and the host's
+`connectHostCommand`. See [Stock parity](vscode_style_extensions.md#stock-parity) for what each
+turns on, and the harness check that holds it (`verify.sh --stock`).
+
 ## Status
 
 This section is the durable state to resume from after a restart. Update it in

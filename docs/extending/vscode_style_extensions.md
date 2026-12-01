@@ -149,6 +149,45 @@ Stop after item 4. The rest of the "Later" list waits for the user.
 - The user's dev certificate expires 2026-11-24 20:49 UTC.
 - Never use the em dash.
 
+## Stock parity
+
+The fork's changes only restructure code and add extension points. Stock Omnigent, with no
+extension and no product configuration, looks and behaves as upstream did at the merge base
+(`8761ccdae8`): the same pixels, strings, behaviour and persisted state. Anything that changes
+looks or behaviour is behind an opt-in that a product (`product.settings.defaults`,
+`product.layout`, an `OmnigentApp` prop) or an extension (`contributes.configurationDefaults`)
+turns on. Each setting below is registered by a built-in extension, defaults to off and is
+`defaultOverridable`, so an extension's `configurationDefaults` can set it.
+
+| Opt-in | Default | What it turns on |
+| --- | --- | --- |
+| `breakpoints: "root"` (`OmnigentApp` prop, or `product.layout.breakpoints`) | `"window"` | An embed lays out by its root's box (the mobile layout in a narrow host box), its part sizes clamp to it and its mobile layout is contained in it. By default it reads the window, as upstream. |
+| `omnigent.workbench.persistViewState` | `false` | The side bar's open state across reloads; the Files and Changes hidden-files toggle and sort order in the user's settings; each session's view filter text and Changes mode. Off: the side bar opens on every load, the sort stays under its upstream device key, and a session switch clears the filters. |
+| `workbench.settings.showSettingsJsonEntry` | `false` | The Appearance row "Options, style and colors" and its search entry, and the palette rows Preferences: Open Settings (JSON) and Preferences: Select Style Variant. `workbench.action.openSettingsJson` opens the editor either way. |
+| `workbench.activityBar.location` other than `"hidden"` | `"hidden"` | Besides the activity bar, the palette rows View: Reset Layout, View: Toggle Activity Bar Visibility and View: Reset View Locations. |
+| `omnigent.changes.showViewMode` | `false` | The Changes tab's View as Tree / View as List toggle. |
+| `omnigent.reconnect.inlineProgress` | `false` | Reconnect host's steps, wait for online, failure and retry inline at the host, a non-modal host menu and its live region. Off: a resumable sandbox is woken directly with its failures as toasts, and a reconnect provider's steps show as a toast. |
+| `omnigent.window.lockOverscrollNavigation` | `false` | The touch phone layout's lock on the browser's edge-swipe back navigation (standalone only). |
+| `omnigent.tree.arrowKeyNavigation` | `false` | Arrow keys, Home and End move focus between tree rows. Off: each row is a Tab stop and the arrow keys scroll. |
+| `connectHostCommand` (host config) | unset | Settings > Import's no-machines line and the new chat's connect instructions show the configured command instead of upstream's text. |
+
+Restored as upstream without an opt-in: the Appearance select's "Theme palette" label and
+width, the palette's group order (a source that remounts keeps its place), the Changes tab's
+dark card surface and list roles, the Agents header's height, the em-dash product strings
+(Files messages, the Asleep tooltip, the pull request row's label), Content search's
+Ctrl/Cmd+Shift+F outside a pending session and the mobile layout, no settings document for the
+workspace panel default or the Files sort, and an embed without a `workbenchId` starting from
+the origin's shared layout preferences.
+
+The DevHub extension (`thekauer.dev`) turns on `omnigent.changes.showViewMode`,
+`omnigent.reconnect.inlineProgress`, `workbench.settings.showSettingsJsonEntry`,
+`omnigent.workbench.persistViewState` and the activity bar; everything else stays stock.
+
+The browser harness holds this: `verify.sh --stock --stock-baseline <upstream checkout>`
+(my-extensions `dev/verify/stock.py`) captures the stock screens, Settings pages, the palette,
+the rail tabs, menus, keys and the embed on upstream and on the fork, and requires 0 px and
+identical accessibility snapshots.
+
 ## Goals
 
 - Let a web UI feature ship as an extension that is written like a VS Code
