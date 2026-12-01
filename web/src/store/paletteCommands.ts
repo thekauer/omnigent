@@ -142,9 +142,47 @@ export function groupsOfMount(
  * Commands that exist only while the feature offering them is on screen, such as
  * the Pull Requests list's row actions. App-wide commands live in `useAppCommands`.
  */
+/**
+ * Each source's place: the order it first registered in. A source that remounts (it is
+ * withdrawn and offered again, as a transcript's commands are once its session loads) keeps its
+ * place, so the palette's groups don't reorder by mount timing.
+ */
+const sourcePlaces = new Map<string, number>();
+let nextPlace = 0;
+const MAX_REMEMBERED_PLACES = 500;
+
+function placeOf(source: string): number {
+  let place = sourcePlaces.get(source);
+  if (place === undefined) {
+    place = nextPlace++;
+    sourcePlaces.set(source, place);
+  }
+  return place;
+}
+
+/** `groups` with `source` set to `group`, in the sources' places. */
+function withGroup(
+  groups: Record<string, PaletteCommandGroup>,
+  source: string,
+  group: PaletteCommandGroup,
+): Record<string, PaletteCommandGroup> {
+  if (source in groups) return { ...groups, [source]: group };
+  placeOf(source);
+  if (sourcePlaces.size > MAX_REMEMBERED_PLACES) {
+    // Forget the places of sources not offered now (other sessions' ones).
+    for (const key of sourcePlaces.keys()) {
+      if (sourcePlaces.size <= MAX_REMEMBERED_PLACES / 2) break;
+      if (key !== source && !(key in groups)) sourcePlaces.delete(key);
+    }
+  }
+  const entries = Object.entries({ ...groups, [source]: group });
+  entries.sort(([a], [b]) => placeOf(a) - placeOf(b));
+  return Object.fromEntries(entries);
+}
+
 export const usePaletteCommandsStore = create<PaletteCommandsState>((set) => ({
   groups: {},
-  register: (source, group) => set((state) => ({ groups: { ...state.groups, [source]: group } })),
+  register: (source, group) => set((state) => ({ groups: withGroup(state.groups, source, group) })),
   unregister: (source) =>
     set((state) => {
       if (!(source in state.groups)) return state;

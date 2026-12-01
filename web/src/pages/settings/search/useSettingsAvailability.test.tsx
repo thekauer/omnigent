@@ -1,6 +1,8 @@
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import { configurationService } from "@/configuration/configurationService";
+import { SHOW_SETTINGS_JSON_ENTRY_SETTING } from "@/configuration/settingsJsonEntry";
 import type { PropsWithChildren } from "react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 
 import { CapabilitiesProvider } from "@/lib/CapabilitiesContext";
 import { FALLBACK_SERVER_INFO, type ServerInfo } from "@/lib/capabilities";
@@ -66,7 +68,17 @@ it("leaves the New Agent row out, without asking the shell, while floating_compo
   expect(getDesktopFeatures).not.toHaveBeenCalled();
 });
 
+it("leaves the settings JSON row out of search unless it is offered", () => {
+  const { result } = renderAvailability(false, false);
+  expect(SETTINGS_JSON_ENTRY.available?.(result.current)).toBe(false);
+  expect(COLOR_THEME_ENTRY.available?.(result.current)).not.toBe(false);
+});
+
 it("leaves the theme rows out of search as the product hides them", () => {
+  configurationService.update(SHOW_SETTINGS_JSON_ENTRY_SETTING, true, "memory");
+  onTestFinished(() =>
+    configurationService.update(SHOW_SETTINGS_JSON_ENTRY_SETTING, undefined, "memory"),
+  );
   const { result } = renderAvailability(false, false);
   const listed = () =>
     [COLOR_THEME_ENTRY, SETTINGS_JSON_ENTRY]

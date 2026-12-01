@@ -3,6 +3,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 
+import { useShowsSettingsJsonEntry } from "@/configuration/settingsJsonEntry";
 import { useAdminViewSwitchShown } from "@/hooks/useAdminViewSwitchShown";
 import { useThemeCustomizationsHidden, useThemePickerHidden } from "@/theme/themeService";
 import { useServerInfo } from "@/lib/CapabilitiesContext";
@@ -49,6 +50,7 @@ export function useSettingsAvailability(): SettingsAvailability {
   const proactiveAgent = loaded?.proactive_agent_available === true;
   const themePicker = !useThemePickerHidden();
   const themeCustomizations = !useThemeCustomizationsHidden();
+  const settingsJsonEntry = useShowsSettingsJsonEntry();
   return useMemo(
     () => ({
       globalShortcut,
@@ -65,6 +67,7 @@ export function useSettingsAvailability(): SettingsAvailability {
       proactiveAgent,
       themePicker,
       themeCustomizations,
+      settingsJsonEntry,
     }),
     [
       globalShortcut,
@@ -82,6 +85,7 @@ export function useSettingsAvailability(): SettingsAvailability {
       proactiveAgent,
       themePicker,
       themeCustomizations,
+      settingsJsonEntry,
     ],
   );
 }

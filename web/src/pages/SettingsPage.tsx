@@ -29,6 +29,7 @@
  *   Unarchive opens the restored session.
  */
 
+import { useShowsSettingsJsonEntry } from "@/configuration/settingsJsonEntry";
 import { toast } from "sonner";
 import {
   type ComponentType,
@@ -924,6 +925,7 @@ function ColorThemeControl() {
   const entries = useThemeEntries();
   const pickerHidden = useThemePickerHidden();
   const customizationsHidden = useThemeCustomizationsHidden();
+  const showSettingsJsonEntry = useShowsSettingsJsonEntry();
   const [customTheme, setCustomTheme] = useState<CustomTheme>(() => readCustomTheme());
   const current = entries.find((entry) => entry.id === choice);
   // A built-in palette (or Custom) is chosen: its colours are editable as a Custom theme.
@@ -1014,7 +1016,7 @@ function ColorThemeControl() {
                   )}
                 </div>
                 <SettingsLabel
-                  label="Current theme"
+                  label="Theme palette"
                   description={description}
                   // The Unavailable explanation wraps: it says why the default shows.
                   descriptionClassName={unavailable ? undefined : "truncate"}
@@ -1031,7 +1033,7 @@ function ColorThemeControl() {
                 <SelectTrigger
                   {...settingsControlProps(COLOR_THEME_ENTRY)}
                   data-testid="color-theme-select"
-                  className="w-full shrink-0 gap-2 sm:w-auto sm:min-w-60 sm:max-w-80"
+                  className="w-full gap-2 sm:w-48"
                 >
                   <SelectValue>
                     {chip(current, swatch)}
@@ -1146,7 +1148,7 @@ function ColorThemeControl() {
             </div>
           )}
 
-          {!customizationsHidden && <ThemeSettingsJsonControl />}
+          {!customizationsHidden && showSettingsJsonEntry && <ThemeSettingsJsonControl />}
         </div>
       </ThemeSubsection>
     </SettingsItem>

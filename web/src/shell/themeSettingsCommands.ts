@@ -18,6 +18,10 @@ import {
 } from "@/store/paletteCommands";
 import type { PaletteSetting } from "@/store/paletteSettings";
 import { openSettingsJsonEditor } from "@/store/settingsJsonEditor";
+import {
+  showsSettingsJsonEntry,
+  useShowsSettingsJsonEntry,
+} from "@/configuration/settingsJsonEntry";
 import { SET_BY_PRODUCT } from "@/configuration/settingsDocument";
 import { type ActiveTheme, themeService, type ThemeService } from "@/theme/themeService";
 import { defaultVariant, VARIANT_LABELS, VARIANT_NAMES, VARIANTS } from "@/theme/variants";
@@ -120,10 +124,15 @@ export function styleVariantOptions(service: ThemeService): PaletteCommandOption
 }
 
 /** The three commands for `service` as it is now. */
-export function themeSettingsCommands(service: ThemeService): PaletteCommand[] {
+export function themeSettingsCommands(
+  service: ThemeService,
+  // `workbench.settings.showSettingsJsonEntry`: the Preferences rows are offered.
+  showSettingsJsonEntry = showsSettingsJsonEntry(),
+): PaletteCommand[] {
   if (service.getProductPolicy()?.hideCustomizations) return [];
   const active = service.getActive();
   const hasOptions = Boolean(active?.available && active.options.length > 0);
+  const preferences = showSettingsJsonEntry ? AVAILABLE : HIDDEN;
   return [
     {
       id: OPEN_SETTINGS_JSON_COMMAND_ID,
@@ -137,6 +146,7 @@ export function themeSettingsCommands(service: ThemeService): PaletteCommand[] {
         "variants",
         "color customizations",
       ],
+      availability: preferences,
       // The dialog takes focus once the palette has closed.
       movesFocus: true,
       run: () => openSettingsJsonEditor(),
@@ -165,6 +175,7 @@ export function themeSettingsCommands(service: ThemeService): PaletteCommand[] {
         "variant",
         ...VARIANT_NAMES.map((name) => VARIANT_LABELS[name].label.toLowerCase()),
       ],
+      availability: preferences,
       options: () => styleVariantOptions(service),
       run: () => undefined,
     },
@@ -178,5 +189,9 @@ export function useThemeSettingsCommands(): PaletteCommand[] {
     () => themeService.getVersion(),
     () => 0,
   );
-  return useMemo(() => (version >= 0 ? themeSettingsCommands(themeService) : []), [version]);
+  const showSettingsJsonEntry = useShowsSettingsJsonEntry();
+  return useMemo(
+    () => (version >= 0 ? themeSettingsCommands(themeService, showSettingsJsonEntry) : []),
+    [version, showSettingsJsonEntry],
+  );
 }

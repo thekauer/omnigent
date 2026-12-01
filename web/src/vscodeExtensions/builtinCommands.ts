@@ -9,6 +9,7 @@ import type { ThemeService } from "@/theme/themeService";
 import { openThemePicker, useThemePickerStore } from "@/store/themePicker";
 import { requestMountAction } from "@/workbench/mountRequests";
 import { activeWorkbenchScope } from "@/workbench/workbenchScope";
+import { openSettingsJsonEditor } from "@/store/settingsJsonEditor";
 
 export const BUILT_IN_COMMAND_OWNER = "omnigent";
 export const SET_CONTEXT_COMMAND = "setContext";
@@ -50,6 +51,11 @@ export const SELECT_THEME_PICKER_COMMAND = "workbench.action.selectTheme";
 export const QUICK_OPEN_COMMAND = "workbench.action.quickOpen";
 /** The longest query Quick Open takes. */
 const MAX_QUICK_OPEN_QUERY = 256;
+/**
+ * VS Code's Open User Settings (JSON): the settings JSON editor, whether or not the UI offers
+ * it (`workbench.settings.showSettingsJsonEntry`).
+ */
+export const OPEN_SETTINGS_JSON_COMMAND = "workbench.action.openSettingsJson";
 
 const MERGE_METHODS = new Set(["merge", "squash", "rebase"]);
 const MAX_LIST = 100;
@@ -185,6 +191,9 @@ export function registerBuiltInCommands(
         "quickOpen",
         typeof query === "string" ? query : "",
       );
+    }),
+    register(OPEN_SETTINGS_JSON_COMMAND, () => {
+      openSettingsJsonEditor();
     }),
     register(OPEN_FILE_COMMAND, (path, position) => {
       if (typeof path !== "string" || path === "" || path.length > MAX_PATH) {

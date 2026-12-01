@@ -7,6 +7,7 @@ vi.mock("@/lib/routing", () => ({
   useLocation: () => ({ pathname: "/", search: "", hash: "", state: null, key: "default" }),
 }));
 
+import { configurationService } from "@/configuration/configurationService";
 import { SHORTCUT_BINDINGS, type ShortcutId, shortcutKeys } from "@/lib/shortcuts/registry";
 
 import { type ActionCommand, filterAppCommands, useAppCommands } from "./appCommands";
@@ -22,7 +23,7 @@ function commands(rightSidebarShortcutEnabled = true): ActionCommand[] {
 }
 
 describe("useAppCommands", () => {
-  it("lists the app's commands in palette order", () => {
+  it("lists the app's commands in palette order, without the layout rows by default", () => {
     expect(commands().map((command) => command.label)).toEqual([
       "New chat",
       "Go to Inbox",
@@ -31,10 +32,20 @@ describe("useAppCommands", () => {
       "Search settings…",
       "Toggle conversations sidebar",
       "Toggle workspace sidebar",
-      "View: Reset Layout",
-      "View: Toggle Activity Bar Visibility",
-      "View: Reset View Locations",
     ]);
+  });
+
+  it("adds the layout rows once the activity bar shows", () => {
+    configurationService.update("workbench.activityBar.location", "default", "memory");
+    try {
+      expect(commands().map((command) => command.label).slice(-3)).toEqual([
+        "View: Reset Layout",
+        "View: Toggle Activity Bar Visibility",
+        "View: Reset View Locations",
+      ]);
+    } finally {
+      configurationService.update("workbench.activityBar.location", undefined, "memory");
+    }
   });
 
   beforeEach(() => navigate.mockReset());

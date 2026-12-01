@@ -298,6 +298,7 @@ const SHOWN: SettingsAvailability = {
   proactiveAgent: true,
   themePicker: true,
   themeCustomizations: true,
+  settingsJsonEntry: true,
 };
 
 describe("chord results in Settings search", () => {

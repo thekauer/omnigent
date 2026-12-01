@@ -18,6 +18,8 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { configurationService } from "@/configuration/configurationService";
+import { SHOW_SETTINGS_JSON_ENTRY_SETTING } from "@/configuration/settingsJsonEntry";
 import { CapabilitiesProvider } from "@/lib/CapabilitiesContext";
 import { FALLBACK_SERVER_INFO, type ServerInfo } from "@/lib/capabilities";
 import { setOmnigentHostConfig } from "@/lib/host";
@@ -954,8 +956,10 @@ const SCENARIOS: readonly SettingsAuditScenario[] = [
   {
     section: "appearance",
     scenario: "web › contributed theme",
-    // An extension's theme with options: its options show, the palette editor doesn't.
+    // An extension's theme with options: its options show, the palette editor doesn't. The
+    // settings JSON row is offered (`workbench.settings.showSettingsJsonEntry`).
     setup: () => {
+      configurationService.update(SHOW_SETTINGS_JSON_ENTRY_SETTING, true, "memory");
       removeFixtureThemes = themeService.addExtension(fixtureThemeExtension());
       themeService.select(`${FIXTURE_EXTENSION_ID}/full-dark`);
     },
@@ -1121,6 +1125,7 @@ async function auditOneScenario(
     cleanup();
     vi.unstubAllGlobals();
     document.body.innerHTML = "";
+    configurationService.update(SHOW_SETTINGS_JSON_ENTRY_SETTING, undefined, "memory");
   }
 }
 

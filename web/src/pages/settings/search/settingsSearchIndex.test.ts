@@ -64,6 +64,7 @@ const SHOWN: SettingsAvailability = {
   proactiveAgent: true,
   themePicker: true,
   themeCustomizations: true,
+  settingsJsonEntry: true,
 };
 const HIDDEN: SettingsAvailability = {
   globalShortcut: false,
@@ -80,6 +81,7 @@ const HIDDEN: SettingsAvailability = {
   proactiveAgent: false,
   themePicker: false,
   themeCustomizations: false,
+  settingsJsonEntry: false,
 };
 
 const targets = settingsSearchTargets(

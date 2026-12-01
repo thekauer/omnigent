@@ -1,4 +1,6 @@
 import { readWorkspacePanelDefault } from "@/lib/workspacePanelPreferences";
+import { SHOW_SETTINGS_JSON_ENTRY_SETTING } from "@/configuration/settingsJsonEntry";
+import { configurationService } from "@/configuration/configurationService";
 import { closeSettingsJsonEditor, useSettingsJsonEditorStore } from "@/store/settingsJsonEditor";
 import "@/test/withBuiltInThemes";
 
@@ -2544,12 +2546,22 @@ describe("Color theme with contributed themes", () => {
   beforeEach(() => {
     warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     removeFixture = themeService.addExtension(fixtureThemeExtension());
+    // These rows are offered (`workbench.settings.showSettingsJsonEntry`).
+    configurationService.update(SHOW_SETTINGS_JSON_ENTRY_SETTING, true, "memory");
   });
   afterEach(() => {
     themeService.select(null);
     removeFixture();
     themeService.setProductPolicy(null);
+    configurationService.update(SHOW_SETTINGS_JSON_ENTRY_SETTING, undefined, "memory");
     warn.mockRestore();
+  });
+
+  it("offers no settings JSON row by default, and names the select Theme palette, as upstream", () => {
+    configurationService.update(SHOW_SETTINGS_JSON_ENTRY_SETTING, undefined, "memory");
+    renderPage("/settings/appearance");
+    expect(screen.queryByTestId("theme-settings-json")).toBeNull();
+    expect(screen.getByText("Theme palette")).toBeInTheDocument();
   });
 
   const themeSelect = () => screen.getByTestId("color-theme-select") as HTMLSelectElement;

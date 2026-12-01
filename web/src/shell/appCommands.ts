@@ -23,7 +23,11 @@ import { useIsMobileViewport } from "@/hooks/useIsMobileViewport";
 import { useLocation, useNavigate } from "@/lib/routing";
 import { useSettingsRoute } from "@/shell/settingsNav";
 import { settingsSearchCommand } from "@/shell/settingsSearch/settingsSearchCommand";
-import { toggleActivityBarVisibility } from "@/workbench/activityBar";
+import { useConfigurationValue } from "@/configuration/useConfiguration";
+import {
+  ACTIVITY_BAR_LOCATION_SETTING,
+  toggleActivityBarVisibility,
+} from "@/workbench/activityBar";
 import {
   RESET_LAYOUT_COMMAND,
   RESET_VIEW_LOCATIONS_COMMAND,
@@ -65,6 +69,11 @@ export function useAppCommands({
   const { inSettings } = useSettingsRoute();
   const { pathname, search } = useLocation();
   const mobile = useIsMobileViewport();
+  // The layout rows (reset, activity bar, view locations) are listed once layout features are
+  // on: the activity bar shown (`workbench.activityBar.location` other than its default
+  // "hidden"), as a product or an extension sets it. Upstream had none of them.
+  const activityBarLocation = useConfigurationValue<string>(ACTIVITY_BAR_LOCATION_SETTING);
+  const layoutRows = activityBarLocation !== undefined && activityBarLocation !== "hidden";
   return useMemo<ActionCommand[]>(
     () => [
       {
@@ -118,27 +127,7 @@ export function useAppCommands({
         run: onToggleRightSidebar,
         shortcut: rightSidebarShortcutEnabled ? rightSidebarToggleShortcutKeys() : undefined,
       },
-      {
-        id: RESET_LAYOUT_COMMAND,
-        label: "View: Reset Layout",
-        icon: LayoutTemplateIcon,
-        keywords: ["layout", "reset", "side bar", "activity bar", "widths", RESET_LAYOUT_COMMAND],
-        run: () => resetLayout(layoutService),
-      },
-      {
-        id: TOGGLE_ACTIVITY_BAR_COMMAND,
-        label: "View: Toggle Activity Bar Visibility",
-        icon: PanelLeftIcon,
-        keywords: ["activity bar", "icons", "rail", TOGGLE_ACTIVITY_BAR_COMMAND],
-        run: () => toggleActivityBarVisibility(),
-      },
-      {
-        id: RESET_VIEW_LOCATIONS_COMMAND,
-        label: "View: Reset View Locations",
-        icon: LayoutTemplateIcon,
-        keywords: ["move", "view", "reset", "locations", RESET_VIEW_LOCATIONS_COMMAND],
-        run: () => resetViewLocations(layoutState),
-      },
+      ...(layoutRows ? layoutCommands() : []),
     ],
     [
       navigate,
@@ -146,11 +135,39 @@ export function useAppCommands({
       search,
       inSettings,
       mobile,
+      layoutRows,
       onToggleLeftSidebar,
       onToggleRightSidebar,
       rightSidebarShortcutEnabled,
     ],
   );
+}
+
+/** The layout commands' rows. */
+function layoutCommands(): ActionCommand[] {
+  return [
+    {
+      id: RESET_LAYOUT_COMMAND,
+      label: "View: Reset Layout",
+      icon: LayoutTemplateIcon,
+      keywords: ["layout", "reset", "side bar", "activity bar", "widths", RESET_LAYOUT_COMMAND],
+      run: () => resetLayout(layoutService),
+    },
+    {
+      id: TOGGLE_ACTIVITY_BAR_COMMAND,
+      label: "View: Toggle Activity Bar Visibility",
+      icon: PanelLeftIcon,
+      keywords: ["activity bar", "icons", "rail", TOGGLE_ACTIVITY_BAR_COMMAND],
+      run: () => toggleActivityBarVisibility(),
+    },
+    {
+      id: RESET_VIEW_LOCATIONS_COMMAND,
+      label: "View: Reset View Locations",
+      icon: LayoutTemplateIcon,
+      keywords: ["move", "view", "reset", "locations", RESET_VIEW_LOCATIONS_COMMAND],
+      run: () => resetViewLocations(layoutState),
+    },
+  ];
 }
 
 /** The commands whose label or a keyword contains `query`, ignoring case; all of them for a blank query. */

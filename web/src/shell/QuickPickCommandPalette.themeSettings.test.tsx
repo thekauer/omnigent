@@ -3,6 +3,8 @@
 // of its values; a choice writes the settings document and Back returns to the options. A
 // product's locks grey a row out, and hideCustomizations withdraws the commands.
 
+import { SHOW_SETTINGS_JSON_ENTRY_SETTING } from "@/configuration/settingsJsonEntry";
+import { configurationService } from "@/configuration/configurationService";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
@@ -57,6 +59,8 @@ let removeExtension: () => void = () => {};
 
 beforeEach(() => {
   localStorage.clear();
+  // The Preferences rows are offered (`workbench.settings.showSettingsJsonEntry`).
+  configurationService.update(SHOW_SETTINGS_JSON_ENTRY_SETTING, true, "memory");
   vi.spyOn(console, "warn").mockImplementation(() => {});
   removeExtension = themeService.addExtension(fixtureThemeExtension());
   themeService.markStarted();
@@ -70,6 +74,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  configurationService.update(SHOW_SETTINGS_JSON_ENTRY_SETTING, undefined, "memory");
   themeService.setProductPolicy(null);
   themeService.select(null);
   removeExtension();

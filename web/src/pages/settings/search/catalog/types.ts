@@ -196,6 +196,8 @@ export interface SettingsAvailability {
   themePicker: boolean;
   /** The product shows the theme's options, variants and customizations (no `hideCustomizations`). */
   themeCustomizations: boolean;
+  /** `workbench.settings.showSettingsJsonEntry`: the settings JSON row is offered. */
+  settingsJsonEntry: boolean;
 }
 
 export interface SettingsEntry {

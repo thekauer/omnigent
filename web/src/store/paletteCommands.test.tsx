@@ -63,6 +63,23 @@ describe("usePaletteCommands", () => {
     ]);
   });
 
+  it("keeps a remounted source's place, so groups don't reorder by mount timing", () => {
+    const store = usePaletteCommandsStore.getState();
+    store.register("sticky-session", { heading: "Session", commands: [command("a")] });
+    store.register("sticky-conversation", { heading: "Conversation", commands: [command("b")] });
+    store.register("sticky-composer", { heading: "Composer", commands: [command("c")] });
+    // The transcript remounts once its session loads: withdrawn, then offered again.
+    store.unregister("sticky-conversation");
+    usePaletteCommandsStore
+      .getState()
+      .register("sticky-conversation", { heading: "Conversation", commands: [command("b")] });
+    expect(Object.keys(usePaletteCommandsStore.getState().groups)).toEqual([
+      "sticky-session",
+      "sticky-conversation",
+      "sticky-composer",
+    ]);
+  });
+
   it("offers a source under each mount, so the same source on two apps stays apart", () => {
     const first = createWorkbenchScope("/one");
     const second = createWorkbenchScope("/two");
