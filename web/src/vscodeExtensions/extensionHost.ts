@@ -15,6 +15,7 @@ import { registerLayoutCommands } from "@/workbench/layoutCommands";
 import { registerNavigationCommands } from "@/workbench/navigationCommands";
 import { MENU_RECOVERY_CONTEXT_KEY, registerRecoveryCommands } from "@/workbench/recoveryCommands";
 import { registerProjectCommands } from "@/workbench/projectCommands";
+import { registerChatCommands } from "@/workbench/chatCommands";
 import { registerSectionCommands } from "@/workbench/sectionCommands";
 import { registerSessionCommands } from "@/workbench/sessionCommands";
 import { type LayoutService, layoutService } from "@/workbench/layoutService";
@@ -134,6 +135,8 @@ export function createExtensionRuntime(options: ExtensionRuntimeOptions = {}): E
   const sessionCommands = registerSessionCommands(commands);
   const projectCommands = registerProjectCommands(commands);
   const sectionCommands = registerSectionCommands(commands);
+  // The message toolbars' commands (chat/message/title), run on the message that is drawn.
+  const chatCommands = registerChatCommands(commands);
   // The settings JSON's completions for the layout keys: the views and containers there are.
   const layoutSettingsSchema = registerLayoutSettingsSchema(
     options.configuration ?? configurationService,
@@ -350,6 +353,7 @@ export function createExtensionRuntime(options: ExtensionRuntimeOptions = {}): E
       sessionCommands.dispose();
       projectCommands.dispose();
       sectionCommands.dispose();
+      chatCommands.dispose();
       layoutSettingsSchema.dispose();
       settingsSubscription.dispose();
       shellContextSubscription.dispose();

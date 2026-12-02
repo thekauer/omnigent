@@ -1928,6 +1928,7 @@ const MainAgentSurface = memo(function MainAgentSurfaceImpl({
           {!composerReadOnly && (
             <SelectionPopup
               containerRef={conversationRef}
+              sessionId={conversationId ?? null}
               onReply={(text) => composerRef.current?.appendReplyQuote(text)}
               onAskInSideChat={
                 supportsSideChat(selectionSessionHarness, canStartSideChat)

@@ -21,6 +21,11 @@ export interface MenuDescriptor {
   readonly builtInItemKinds?: readonly string[];
   /** Built-in extensions may put host-drawn dynamic submenus (`builtInSubmenu`) here. */
   readonly builtInSubmenus?: readonly string[];
+  /**
+   * The labels and aria-labels the host draws on this surface for its own controls: a third
+   * party's title reading like one of them is refused in this menu (rule 5).
+   */
+  readonly hostLabels?: readonly string[];
   /** What the menu is, for the settings JSON's hover (markdown). */
   readonly description?: string;
 }
@@ -51,6 +56,18 @@ export type TitleBarItemKind = (typeof TITLE_BAR_ITEM_KINDS)[number];
 /** The host-drawn items of the session menu: the Chat / Terminal modes and the workspace items. */
 export const SESSION_MENU_ITEM_KINDS = Object.freeze(["viewModes", "workspace"] as const);
 
+/** The host-drawn controls of the chat header's actions (`chat/title`). */
+export const CHAT_TITLE_ITEM_KINDS = Object.freeze([
+  /** The session's header items from extensions (`sessionHeaderItems`). */
+  "sessionHeaderItems",
+  /** The bound agent's info popover. */
+  "agentInfo",
+  /** The Terminal's split controls. */
+  "terminalSplit",
+  /** The desktop Chat / Terminal switch. */
+  "viewModes",
+] as const);
+
 /** The session menu's host-drawn dynamic submenus (their lists are the host's). */
 export const SESSION_BUILT_IN_SUBMENU_KINDS = Object.freeze([
   "openInGrid",
@@ -69,7 +86,10 @@ export const BUILT_IN_SUBMENU_KINDS = Object.freeze([
 export type BuiltInSubmenuKind = (typeof BUILT_IN_SUBMENU_KINDS)[number];
 
 /** A host-drawn item of any menu: the title bar's or the session menu's. */
-export type HostItemKind = TitleBarItemKind | (typeof SESSION_MENU_ITEM_KINDS)[number];
+export type HostItemKind =
+  | TitleBarItemKind
+  | (typeof SESSION_MENU_ITEM_KINDS)[number]
+  | (typeof CHAT_TITLE_ITEM_KINDS)[number];
 
 /** The title a host-drawn submenu's entry carries (its label is the host's, by state). */
 export const BUILT_IN_SUBMENU_TITLES: Readonly<Record<BuiltInSubmenuKind, string>> = Object.freeze({
@@ -94,6 +114,14 @@ export const MenuIds = Object.freeze({
   conversationSectionTitle: "conversations/section/title",
   /** The Sessions "+" (a plain button while it has no entries). */
   sessionNew: "session/new",
+  /** A message's hover toolbar, and the error notice's actions (role `error`). */
+  chatMessageTitle: "chat/message/title",
+  /** A code block's strip in a chat message (its wrap, shell and copy controls). */
+  chatCodeBlockTitle: "chat/codeBlock/title",
+  /** The floating popup over selected message text (Reply, Ask in side chat). */
+  chatSelection: "chat/selection",
+  /** The chat header's actions (desktop cluster, and the phone menu's fold). */
+  chatTitle: "chat/title",
 });
 
 const descriptors = new Map<string, MenuDescriptor>();
@@ -200,6 +228,67 @@ registerMenu({
   submenus: true,
   description:
     'The Sessions "+": a plain button while no extension adds entries. Args `{ projectId? }`.',
+});
+registerMenu({
+  id: MenuIds.chatMessageTitle,
+  kind: "toolbar",
+  contextKeys: ["chatMessageRole", "chatMessagePending"],
+  submenus: false,
+  hostLabels: [
+    "Copy",
+    "Copied!",
+    "Edit and resend",
+    "Copy link",
+    "Fork from here",
+    "More message actions",
+  ],
+  description:
+    "A message's hover toolbar and the error notice's actions. Context keys `chatMessageRole` (`user`, `assistant`, `error`) and `chatMessagePending`. Args `{ sessionId, messageId, role }`.",
+});
+registerMenu({
+  id: MenuIds.chatCodeBlockTitle,
+  kind: "toolbar",
+  contextKeys: ["chatCodeBlockLanguage", "omnigent.chat.canRunInShell", "omnigent.chat.codeWrap"],
+  submenus: false,
+  hostLabels: ["Copy Code", "Toggle word wrap", "Open in a new shell", "More code actions"],
+  description:
+    "A code block's strip in a chat message. Context keys `chatCodeBlockLanguage` (the fence's language), `omnigent.chat.canRunInShell` and `omnigent.chat.codeWrap`. Args `{ sessionId, messageId, language, code }`.",
+});
+registerMenu({
+  id: MenuIds.chatSelection,
+  kind: "toolbar",
+  contextKeys: ["omnigent.chat.canAskInSideChat"],
+  submenus: false,
+  hostLabels: ["Reply", "Ask in side chat"],
+  description:
+    "The popup over selected message text. Context key `omnigent.chat.canAskInSideChat`. Args `{ sessionId, text }`.",
+});
+registerMenu({
+  id: MenuIds.chatTitle,
+  kind: "toolbar",
+  contextKeys: [
+    "omnigent.sessionMenu",
+    "omnigent.session.owner",
+    "omnigent.session.archived",
+    "omnigent.session.canShare",
+    "omnigent.session.canFork",
+    "omnigent.layoutWidth",
+  ],
+  submenus: false,
+  builtInItems: true,
+  builtInItemKinds: CHAT_TITLE_ITEM_KINDS,
+  hostLabels: [
+    "Share session",
+    "Session actions",
+    "Conversation actions",
+    "Agent tools and policies",
+    "Switch between chat and terminal",
+    "Chat view",
+    "Terminal view",
+    "More session actions",
+  ],
+  description:
+    "The chat header's actions. Context keys `omnigent.sessionMenu` (`header`), `omnigent.session.owner`, `.archived`, `.canShare`, `.canFork` and the host's `omnigent.layoutWidth`. Args `{ sessionId }`. On a phone the third-party entries fold into the session menu.",
 });
 for (const [id, region] of Object.entries(TITLE_BAR_MENUS)) {
   registerMenu({

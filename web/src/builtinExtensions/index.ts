@@ -5,6 +5,8 @@ import type { ExtensionDescription, ExtensionFile } from "@/vscodeExtensions/hos
 import { validateManifest } from "@/vscodeExtensions/manifest";
 import * as agents from "./omnigent.agents/extension";
 import agentsManifest from "./omnigent.agents/package.json";
+import * as chat from "./omnigent.chat/extension";
+import chatManifest from "./omnigent.chat/package.json";
 import * as changes from "./omnigent.changes/extension";
 import changesManifest from "./omnigent.changes/package.json";
 import * as contentSearch from "./omnigent.content-search/extension";
@@ -59,6 +61,8 @@ export const BUILT_IN_EXTENSIONS: readonly BuiltInExtension[] = Object.freeze([
   { manifest: workbenchManifest, module: workbench },
   // The session menus' built-in items (session/context) and their commands.
   { manifest: sessionsManifest, module: sessions },
+  // The message toolbars' built-in items (chat/message/title) and their commands.
+  { manifest: chatManifest, module: chat },
   // The project row's built-in items (project/context) and their commands.
   { manifest: projectsManifest, module: projects },
   // The built-in colour themes: generated from the palettes (lib/themePalette.ts).

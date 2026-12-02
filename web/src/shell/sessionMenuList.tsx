@@ -91,7 +91,7 @@ export function sessionMenuKeys(
   return keys;
 }
 
-const SESSIONS_SOURCE: BuiltInMenuSource = {
+export const SESSIONS_SOURCE: BuiltInMenuSource = {
   extensionId: "omnigent.sessions",
   contributes: sessionsManifest.contributes,
 };

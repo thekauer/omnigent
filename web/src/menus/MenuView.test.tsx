@@ -63,6 +63,27 @@ describe("MenuView", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it("subscribes to no Alt listener for overflow menus without entries (stock bubbles)", () => {
+    const add = vi.spyOn(window, "addEventListener");
+    const { container } = render(
+      <div>
+        {Array.from({ length: 50 }, (_, index) => (
+          <OverflowMenu key={index} menuId="chat/message/title" entries={[]} />
+        ))}
+      </div>,
+    );
+    expect(container.querySelector("[data-menu-overflow]")).toBeNull();
+    expect(add.mock.calls.filter(([type]) => type === "keydown")).toEqual([]);
+    add.mockRestore();
+  });
+
+  it("subscribes to the Alt listeners once an overflow menu has entries", () => {
+    const add = vi.spyOn(window, "addEventListener");
+    render(<OverflowMenu menuId="view/title" entries={entries([])} />);
+    expect(add.mock.calls.filter(([type]) => type === "keydown")).toHaveLength(1);
+    add.mockRestore();
+  });
+
   it("draws the overflow's groups with separators, hooks, toggles, disabled rows, keys and provenance", async () => {
     const menu = await openOverflow([]);
     expect(menu).toHaveAttribute("data-menu", "view/title");

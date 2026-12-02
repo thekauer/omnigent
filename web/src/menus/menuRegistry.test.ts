@@ -538,3 +538,84 @@ describe("validation fixes: the host's own control titles", () => {
     warn.mockRestore();
   });
 });
+
+describe("the chat surfaces' host-drawn labels (rule 5)", () => {
+  const CHAT_LABELS: Record<string, readonly string[]> = {
+    "chat/title": [
+      "Share session",
+      "Session actions",
+      "Conversation actions",
+      "Agent tools and policies",
+      "Switch between chat and terminal",
+      "Chat view",
+      "Terminal view",
+      "More session actions",
+    ],
+    "chat/message/title": [
+      "Copy",
+      "Copied!",
+      "Edit and resend",
+      "Copy link",
+      "Fork from here",
+      "More message actions",
+    ],
+    "chat/codeBlock/title": [
+      "Copy Code",
+      "Toggle word wrap",
+      "Open in a new shell",
+      "More code actions",
+    ],
+    "chat/selection": ["Reply", "Ask in side chat"],
+  };
+
+  it.each(Object.entries(CHAT_LABELS))(
+    "%s declares its drawn labels as host labels",
+    (menuId, labels) => {
+      expect(menuDescriptor(menuId)?.hostLabels).toEqual(labels);
+    },
+  );
+
+  it.each(
+    Object.entries(CHAT_LABELS).flatMap(([menuId, labels]) =>
+      labels.map((label) => [menuId, label] as const),
+    ),
+  )("refuses a third party's entry titled '%s' in %s, and no other", (menuId, label) => {
+    const registry = new MenuRegistry();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    add(registry, "acme.look", {
+      commands: [
+        { command: "acme.look.alike", title: label },
+        { command: "acme.look.harmless", title: "Harmless tool" },
+      ],
+      menus: {
+        [menuId]: [
+          { command: "acme.look.alike", group: "acme@0" },
+          { command: "acme.look.harmless", group: "acme@1" },
+        ],
+      },
+    });
+    expect(ids(registry, menuId)).toEqual(["acme.look.harmless"]);
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it("refuses a look-alike title with different case and punctuation, as the skeleton does", () => {
+    const registry = new MenuRegistry();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    add(registry, "acme.look", {
+      commands: [{ command: "acme.look.alike", title: "  copy-link " }],
+      menus: { "chat/message/title": [{ command: "acme.look.alike", group: "acme@0" }] },
+    });
+    expect(ids(registry, "chat/message/title")).toEqual([]);
+    warn.mockRestore();
+  });
+
+  it("refuses nothing extra in a menu without host labels", () => {
+    const registry = new MenuRegistry();
+    add(registry, "acme.look", {
+      commands: [{ command: "acme.look.copy", title: "Copy" }],
+      menus: { "view/title": [{ command: "acme.look.copy", group: "acme@0" }] },
+    });
+    expect(ids(registry, "view/title")).toEqual(["acme.look.copy"]);
+  });
+});

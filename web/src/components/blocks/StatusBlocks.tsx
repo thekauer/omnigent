@@ -36,6 +36,14 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { shortModelName } from "@/components/CostRoutingControl";
 import { DisabledActionTooltip } from "@/components/DisabledActionTooltip";
 import { useScopedConversationId } from "@/components/chat/conversationScope";
+import {
+  MessageCommandOffers,
+  MessageToolbarItems,
+  messageToolbarKeys,
+  resolveMessageToolbar,
+} from "@/components/chat/messageToolbarMenu";
+import { chatCommandId } from "@/workbench/chatCommands";
+import { useMountProductMenus } from "@/menus/builtInMenuList";
 import { copyText } from "@/lib/clipboard";
 import { getSessionSignInLink, SIGN_IN_EXPIRED_CODE } from "@/lib/sessionsApi";
 import { useChatStore } from "@/store/chatStore";
@@ -325,6 +333,7 @@ export function ErrorBanner({
   onRetry,
   relatedErrors = EMPTY_RELATED_ERRORS,
 }: ErrorBannerProps) {
+  const mountProduct = useMountProductMenus();
   const workspaceMissing =
     code === "workspace_missing" ||
     relatedErrors.some((error) => error.code === "workspace_missing");
@@ -387,6 +396,7 @@ export function ErrorBanner({
   const retryInFlightRef = useRef(false);
   const dismissButtonRef = useRef<HTMLButtonElement>(null);
   const messageId = useId();
+  const conversationId = useScopedConversationId();
   const diagnosticsId = useId();
   const actionableError = [
     { itemId, message, source, code, level, title, cause, remediation },
@@ -408,6 +418,16 @@ export function ErrorBanner({
     if (retryError && !retrying) dismissButtonRef.current?.focus();
   }, [retryError, retrying]);
 
+  const errorToolbarFacts = {
+    role: "error" as const,
+    pending: false,
+    canCopy: false,
+    canEdit: false,
+    canFork: false,
+    canRetry: retryable,
+  };
+  const errorToolbar = resolveMessageToolbar(errorToolbarFacts, mountProduct);
+  const errorToolbarKeys = messageToolbarKeys(errorToolbarFacts);
   if (dismissed) return null;
 
   if (retrying) {
@@ -501,6 +521,11 @@ export function ErrorBanner({
 
   return (
     <div className="relative mb-[24px] flex w-full flex-col items-center px-[16px]">
+      <MessageCommandOffers
+        messageId={itemId ?? messageId}
+        sessionId={conversationId ?? null}
+        actions={retryable ? { retry } : {}}
+      />
       <span
         aria-hidden="true"
         className="pointer-events-none absolute top-[20px] right-0 left-0 h-px"
@@ -563,22 +588,29 @@ export function ErrorBanner({
               </span>
             </span>
           </button>
-          {retryable ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              onClick={(event) => {
-                event.stopPropagation();
-                void retry();
-              }}
-              style={{ fontSize: "var(--text-13, 13px)" }}
-              className="h-6 shrink-0 gap-1 rounded-[var(--control-radius,var(--radius-lg))] px-2 leading-5 text-muted-foreground hover:bg-muted hover:text-foreground"
-            >
-              <RotateCwIcon className="size-3.5" aria-hidden="true" />
-              {retryLabel}
-            </Button>
-          ) : null}
+          <MessageToolbarItems
+            items={errorToolbar}
+            args={{ sessionId: conversationId, messageId: itemId ?? messageId, role: "error" }}
+            overrides={errorToolbarKeys}
+            renderBuiltIn={(item) =>
+              item.id === chatCommandId("retry") && retryable ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    void retry();
+                  }}
+                  style={{ fontSize: "var(--text-13, 13px)" }}
+                  className="h-6 shrink-0 gap-1 rounded-[var(--control-radius,var(--radius-lg))] px-2 leading-5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                >
+                  <RotateCwIcon className="size-3.5" aria-hidden="true" />
+                  {retryLabel}
+                </Button>
+              ) : null
+            }
+          />
           <Button
             ref={dismissButtonRef}
             type="button"

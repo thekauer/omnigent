@@ -1,61 +1,76 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CornerUpLeftIcon, MessagesSquareIcon } from "lucide-react";
+import chatManifest from "@/builtinExtensions/omnigent.chat/package.json";
 import { Button } from "@/components/ui/button";
-import { useOverlayRoot } from "@/workbench/workbenchScope";
+import {
+  resolveBuiltInMenu,
+  type BuiltInMenuSource,
+  useMountProductMenus,
+} from "@/menus/builtInMenuList";
+import { MenuIds } from "@/menus/menuItems";
+import { ToolbarItems } from "@/menus/ToolbarItems";
+import { useOverlayRoot, useWorkbenchScope } from "@/workbench/workbenchScope";
+import {
+  chatCommandId,
+  type SelectionActions,
+  setSelectionActions,
+} from "@/workbench/chatCommands";
+
+const CHAT_SOURCE: BuiltInMenuSource = {
+  extensionId: "omnigent.chat",
+  contributes: chatManifest.contributes,
+};
+
+const POPUP_BUTTON_CLASS =
+  "gap-1 shadow-md hover:bg-secondary hover:brightness-95 dark:hover:brightness-110";
 
 export function SelectionPopup({
   containerRef,
+  sessionId = null,
   onReply,
   onAskInSideChat,
 }: {
   containerRef: React.RefObject<HTMLElement | null>;
+  /** The session the selection is in; its `omnigent.chat.reply` and side chat commands use it. */
+  sessionId?: string | null;
   onReply: (text: string) => void;
   // Present only when the session's harness supports side chat; renders the
   // "Ask in side chat" action beside Reply.
   onAskInSideChat?: (text: string) => void;
 }) {
   const overlayRoot = useOverlayRoot();
-  const [popupPos, setPopupPos] = useState<{ x: number; y: number } | null>(null);
-  const selectedTextRef = useRef<string>("");
+  const [popup, setPopup] = useState<{ x: number; y: number; text: string } | null>(null);
 
   const updatePopup = useCallback(() => {
     const sel = window.getSelection();
     if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
-      setPopupPos(null);
-      selectedTextRef.current = "";
+      setPopup(null);
       return;
     }
 
     const text = sel.toString().trim();
     if (!text) {
-      setPopupPos(null);
-      selectedTextRef.current = "";
+      setPopup(null);
       return;
     }
 
-    // Scope to the conversation container — ignore selections in the composer.
+    // Scope to the conversation container - ignore selections in the composer.
     const container = containerRef.current;
     if (!container) {
-      setPopupPos(null);
-      selectedTextRef.current = "";
+      setPopup(null);
       return;
     }
     const anchor = sel.anchorNode;
     if (!anchor || !container.contains(anchor)) {
-      setPopupPos(null);
-      selectedTextRef.current = "";
+      setPopup(null);
       return;
     }
 
     const range = sel.getRangeAt(0);
     const rect = range.getBoundingClientRect();
     // Position the button just above the selection, horizontally centered.
-    setPopupPos({
-      x: rect.left + rect.width / 2,
-      y: rect.top,
-    });
-    selectedTextRef.current = text;
+    setPopup({ x: rect.left + rect.width / 2, y: rect.top, text });
   }, [containerRef]);
 
   useEffect(() => {
@@ -67,7 +82,49 @@ export function SelectionPopup({
     };
   }, [updatePopup]);
 
-  if (!popupPos) return null;
+  // An action runs on the text it was given, then clears the selection and the popup.
+  const dismiss = useCallback(() => {
+    window.getSelection()?.removeAllRanges();
+    setPopup(null);
+  }, []);
+  const reply = useCallback(
+    (text: string) => {
+      onReply(text);
+      dismiss();
+    },
+    [dismiss, onReply],
+  );
+  const askInSideChat = useCallback(
+    (text: string) => {
+      onAskInSideChat?.(text);
+      dismiss();
+    },
+    [dismiss, onAskInSideChat],
+  );
+
+  // The popup offers its actions while it is shown, to the session's commands.
+  const actions: SelectionActions = popup
+    ? { reply, ...(onAskInSideChat ? { askInSideChat } : {}) }
+    : {};
+  const latestActions = useRef(actions);
+  latestActions.current = actions;
+  // The offer is for the text shown, so a command on other text is refused.
+  const offeredText = popup?.text ?? null;
+  const mount = useWorkbenchScope().id;
+  const mountProduct = useMountProductMenus();
+  useLayoutEffect(() => {
+    if (sessionId === null || offeredText === null) return undefined;
+    return setSelectionActions(sessionId, offeredText, () => latestActions.current, mount);
+  }, [sessionId, offeredText, mount]);
+
+  if (!popup) return null;
+
+  const items = resolveBuiltInMenu(
+    MenuIds.chatSelection,
+    CHAT_SOURCE,
+    { "omnigent.chat.canAskInSideChat": Boolean(onAskInSideChat) },
+    mountProduct,
+  );
 
   // Panel containment changes the fixed-position origin; use the viewport.
   return createPortal(
@@ -76,58 +133,61 @@ export function SelectionPopup({
         position: "fixed",
         // Translate left by 50% to center the button over the midpoint of the
         // selection, and up by 100% + 6px to sit just above the selection rect.
-        left: popupPos.x,
-        top: popupPos.y,
+        left: popup.x,
+        top: popup.y,
         transform: "translate(-50%, calc(-100% - 6px))",
         zIndex: 50,
       }}
     >
-      <Button
-        type="button"
-        variant="secondary"
-        size="sm"
-        // Override shared-variant translucent hover — this button floats over text.
-        className="gap-1 shadow-md hover:bg-secondary hover:brightness-95 dark:hover:brightness-110"
-        onMouseDown={(e) => {
-          // Prevent the mousedown from clearing the selection before we read it.
-          e.preventDefault();
-        }}
-        onClick={() => {
-          const text = selectedTextRef.current;
-          if (text) {
-            onReply(text);
-            window.getSelection()?.removeAllRanges();
-            setPopupPos(null);
-            selectedTextRef.current = "";
+      <ToolbarItems
+        menuId={MenuIds.chatSelection}
+        items={items}
+        args={{ sessionId, text: popup.text }}
+        overrides={{ "omnigent.chat.canAskInSideChat": Boolean(onAskInSideChat) }}
+        overflowLabel="More selection actions"
+        contributable={sessionId !== null}
+        keepSelection
+        renderBuiltIn={(item) => {
+          switch (item.id) {
+            case chatCommandId("reply"):
+              return (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  // Override shared-variant translucent hover - this button floats over text.
+                  className={POPUP_BUTTON_CLASS}
+                  onMouseDown={(e) => {
+                    // Prevent the mousedown from clearing the selection before we read it.
+                    e.preventDefault();
+                  }}
+                  onClick={() => reply(popup.text)}
+                >
+                  <CornerUpLeftIcon className="size-3.5" />
+                  Reply ↵
+                </Button>
+              );
+            case chatCommandId("askInSideChat"):
+              return onAskInSideChat ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  className={POPUP_BUTTON_CLASS}
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                  }}
+                  onClick={() => askInSideChat(popup.text)}
+                >
+                  <MessagesSquareIcon className="size-3.5" />
+                  Ask in side chat
+                </Button>
+              ) : null;
+            default:
+              return null;
           }
         }}
-      >
-        <CornerUpLeftIcon className="size-3.5" />
-        Reply ↵
-      </Button>
-      {onAskInSideChat ? (
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          className="gap-1 shadow-md hover:bg-secondary hover:brightness-95 dark:hover:brightness-110"
-          onMouseDown={(e) => {
-            e.preventDefault();
-          }}
-          onClick={() => {
-            const text = selectedTextRef.current;
-            if (text) {
-              onAskInSideChat(text);
-              window.getSelection()?.removeAllRanges();
-              setPopupPos(null);
-              selectedTextRef.current = "";
-            }
-          }}
-        >
-          <MessagesSquareIcon className="size-3.5" />
-          Ask in side chat
-        </Button>
-      ) : null}
+      />
     </div>,
     overlayRoot ?? document.body,
   );

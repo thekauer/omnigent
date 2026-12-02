@@ -372,6 +372,7 @@ describe("built-in extensions", () => {
       "omnigent.tasks",
       "omnigent.workbench",
       "omnigent.sessions",
+      "omnigent.chat",
       "omnigent.projects",
       "omnigent.themes",
     ]);

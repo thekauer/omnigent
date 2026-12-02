@@ -5,7 +5,12 @@
 // while Alt is held; and a toolbar's "..." menu for the entries past its inline groups.
 // Hooks: `data-menu` on a menu, `data-menu-item` (the command or submenu id) on each entry.
 import { EllipsisIcon } from "lucide-react";
-import { Fragment, type ReactNode, useSyncExternalStore } from "react";
+import {
+  Fragment,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+  useSyncExternalStore,
+} from "react";
 import { Button } from "@/components/ui/button";
 import {
   ContextMenuCheckboxItem,
@@ -256,17 +261,27 @@ export function MenuEntries({
 }
 
 /** A toolbar's "..." menu of the entries past its inline groups; nothing when there are none. */
-export function OverflowMenu({
-  menuId,
-  entries,
-  label = "More actions",
-}: {
+export function OverflowMenu(props: OverflowMenuProps) {
+  // A menu with no entries draws nothing and subscribes to nothing (a message has many).
+  if (props.entries.length === 0) return null;
+  return <OverflowMenuWithEntries {...props} />;
+}
+
+interface OverflowMenuProps {
   menuId: string;
   entries: readonly MenuViewEntry[];
   label?: string;
-}) {
+  /** Lets a surface keep its text selection when the trigger is pressed. */
+  onTriggerMouseDown?: (event: ReactMouseEvent) => void;
+}
+
+function OverflowMenuWithEntries({
+  menuId,
+  entries,
+  label = "More actions",
+  onTriggerMouseDown,
+}: OverflowMenuProps) {
   const altHeld = useAltKey();
-  if (entries.length === 0) return null;
   return (
     <TooltipProvider>
       <DropdownMenu>
@@ -279,6 +294,7 @@ export function OverflowMenu({
                 size="icon-sm"
                 aria-label={label}
                 data-menu-overflow={menuId}
+                onMouseDown={onTriggerMouseDown}
                 className="shrink-0 text-muted-foreground hover:text-foreground"
               >
                 <EllipsisIcon />

@@ -83,7 +83,7 @@ each migrated surface.
 | Hook | Element |
 |---|---|
 | `[data-menu="<menu id>"]` | A menu (`role="menu"`) or a toolbar drawn from a menu id: `view/title`, `viewContainer/title`. |
-| `[data-menu-item="<id>"]` | An entry of one: its command id (the `alt` command's while Alt is held), or its submenu's id. A button with a keybinding has `aria-keyshortcuts` (`Control+Alt+Y`). |
+| `[data-menu-item="<id>"]` | An entry of one: its command id (the `alt` command's while Alt is held), or its submenu's id. A message toolbar's inline third-party button too. A button with a keybinding has `aria-keyshortcuts` (`Control+Alt+Y`). |
 | `[data-menu-overflow="<menu id>"]` | A toolbar's "..." button, drawn when the menu has entries outside its inline groups (and a third party's past its 2 inline buttons). |
 | `[data-slot="menu-item-provenance"]` | A third party's extension name on its row (or submenu) in a "..." or context menu of another's surface; on a toolbar button the name is in its tooltip instead. |
 

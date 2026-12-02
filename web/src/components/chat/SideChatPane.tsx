@@ -688,6 +688,8 @@ export function SideChatPane({
         {!readOnly && !starting && (
           <SelectionPopup
             containerRef={transcriptRef}
+            // A pending draft has no session yet, so its selection's commands are not offered.
+            sessionId={pending ? null : childId}
             onReply={(text) => {
               useChatStore.getState().updateSideChatComposer(composerKey, (current) => ({
                 ...current,

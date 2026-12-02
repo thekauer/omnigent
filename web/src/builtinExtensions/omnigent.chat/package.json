@@ -1,0 +1,125 @@
+{
+  "name": "chat",
+  "displayName": "Chat",
+  "description": "The message toolbars (hover copy, edit, fork, retry), the code block strip (wrap, shell, copy), the selection popup (reply, side chat) and their commands.",
+  "publisher": "omnigent",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "omnigent": "*"
+  },
+  "activationEvents": [
+    "*"
+  ],
+  "browser": "./extension.ts",
+  "contributes": {
+    "commands": [
+      {
+        "command": "omnigent.chat.copyMessage",
+        "title": "Copy",
+        "omnigent.requiresArgs": true
+      },
+      {
+        "command": "omnigent.chat.editAndResend",
+        "title": "Edit and resend",
+        "omnigent.requiresArgs": true
+      },
+      {
+        "command": "omnigent.chat.copyMessageLink",
+        "title": "Copy link",
+        "omnigent.requiresArgs": true
+      },
+      {
+        "command": "omnigent.chat.forkFromHere",
+        "title": "Fork from here",
+        "omnigent.requiresArgs": true
+      },
+      {
+        "command": "omnigent.chat.retry",
+        "title": "Retry",
+        "omnigent.requiresArgs": true
+      },
+      {
+        "command": "omnigent.chat.copyCode",
+        "title": "Copy Code",
+        "omnigent.requiresArgs": true
+      },
+      {
+        "command": "omnigent.chat.toggleCodeWrap",
+        "title": "Toggle word wrap",
+        "omnigent.requiresArgs": true
+      },
+      {
+        "command": "omnigent.chat.runCodeInShell",
+        "title": "Open in a new shell",
+        "omnigent.requiresArgs": true
+      },
+      {
+        "command": "omnigent.chat.reply",
+        "title": "Reply",
+        "omnigent.requiresArgs": true
+      },
+      {
+        "command": "omnigent.chat.askInSideChat",
+        "title": "Ask in side chat",
+        "omnigent.requiresArgs": true
+      }
+    ],
+    "menus": {
+      "chat/message/title": [
+        {
+          "command": "omnigent.chat.copyMessage",
+          "when": "(chatMessageRole == 'user' || chatMessageRole == 'assistant') && omnigent.chat.canCopy",
+          "group": "navigation@0"
+        },
+        {
+          "command": "omnigent.chat.editAndResend",
+          "when": "chatMessageRole == 'user' && omnigent.chat.canEdit",
+          "group": "navigation@1"
+        },
+        {
+          "command": "omnigent.chat.forkFromHere",
+          "when": "chatMessageRole == 'assistant' && omnigent.chat.canFork",
+          "group": "navigation@1"
+        },
+        {
+          "command": "omnigent.chat.retry",
+          "when": "chatMessageRole == 'error' && omnigent.chat.canRetry",
+          "group": "navigation@0"
+        },
+        {
+          "command": "omnigent.chat.copyMessageLink",
+          "when": "chatMessageRole == 'user' || chatMessageRole == 'assistant'",
+          "group": "navigation@2"
+        }
+      ],
+      "chat/codeBlock/title": [
+        {
+          "command": "omnigent.chat.toggleCodeWrap",
+          "toggled": "omnigent.chat.codeWrap",
+          "group": "navigation@0"
+        },
+        {
+          "command": "omnigent.chat.runCodeInShell",
+          "when": "omnigent.chat.canRunInShell",
+          "group": "navigation@1"
+        },
+        {
+          "command": "omnigent.chat.copyCode",
+          "group": "navigation@2"
+        }
+      ],
+      "chat/selection": [
+        {
+          "command": "omnigent.chat.reply",
+          "group": "navigation@0"
+        },
+        {
+          "command": "omnigent.chat.askInSideChat",
+          "when": "omnigent.chat.canAskInSideChat",
+          "group": "navigation@1"
+        }
+      ]
+    }
+  }
+}

@@ -68,6 +68,17 @@ import { SidebarOpenButton } from "./SidebarOpenButton";
 import { MobileHeaderButton, MobileHeaderButtonGroup } from "./MobileHeaderButton";
 import { MobileHeaderControlsSlot } from "./MobileHeaderControlsSlot";
 import { SessionMenuHeader } from "./SessionMenuHeader";
+import {
+  type ChatTitleFacts,
+  ChatTitlePhoneItems,
+  chatTitleBuiltInOffered,
+  chatTitleKeys,
+  chatTitleThirdParty,
+  resolveChatTitle,
+} from "./chatTitleMenu";
+import { useMountProductMenus } from "@/menus/builtInMenuList";
+import { MenuIds } from "@/menus/menuItems";
+import { ToolbarItems } from "@/menus/ToolbarItems";
 
 /**
  * Gating flags + handlers for the mobile workspace-rail entries (Files ·
@@ -554,17 +565,42 @@ export function ChatHeader({
         )}
       </>
     ) : null;
-  // The phone menu's rows after the session's own: the workspace entries, then the title bar's.
+  const showShare = !pending && canShare;
+  // The header's actions, resolved from `chat/title` (menus plan MN7): a built-in item draws only
+  // while it is offered (a hide in the settings removes it).
+  const mountProduct = useMountProductMenus();
+  const chatTitleFacts: ChatTitleFacts = {
+    owner: !!actionConversation,
+    archived: actionConversation?.archived === true,
+    canShare: showShare,
+    canFork: !pending && !actionConversation && canFork,
+  };
+  const chatTitleItems = resolveChatTitle(chatTitleFacts, mountProduct);
+  const chatTitleOffered = (id: string) => chatTitleBuiltInOffered(chatTitleItems, id);
+  // A third party's `chat/title` entries need the session's id: none while pending or landing.
+  const chatTitleThirdPartyItems =
+    conversationId && !pending ? chatTitleThirdParty(chatTitleItems) : [];
+  // The desktop cluster draws them inline (two, then "..."); a phone folds them into its menu.
+  const chatTitleInline = isMobile ? [] : chatTitleThirdPartyItems;
+  const chatTitlePhone = isMobile ? chatTitleThirdPartyItems : [];
+  // The phone menu's rows after the session's own: the workspace entries, the title bar's, then
+  // the third-party `chat/title` entries.
   const phoneMenuItems =
-    workspaceItems || foldedTitleBar ? (
+    workspaceItems || foldedTitleBar || chatTitlePhone.length > 0 ? (
       <>
         {workspaceItems}
         {foldedTitleBar && (
           <FoldedTitleBarMenuItems items={foldedTitleBarItems} separated={!!workspaceItems} />
         )}
+        {conversationId && (
+          <ChatTitlePhoneItems
+            items={chatTitlePhone}
+            sessionId={conversationId}
+            overrides={chatTitleKeys(chatTitleFacts)}
+          />
+        )}
       </>
     ) : null;
-  const showShare = !pending && canShare;
   // Session actions (pin/share/rename/project/archive/delete). Desktop hangs
   // them off the breadcrumb title; mobile puts the kebab in the right-hand
   // control cluster instead — the native iOS/Android shells hide the
@@ -724,10 +760,12 @@ export function ChatHeader({
         {pending && <PendingHeaderActions isMobile={isMobile} />}
         {/* Extension session header items, left of Agent info. Desktop-only;
             renders no DOM when no extension shows an item. */}
-        {!pending && conversationId && <SessionHeaderItems />}
+        {!pending && conversationId && chatTitleOffered("builtInItem:sessionHeaderItems") && (
+          <SessionHeaderItems />
+        )}
         {/* Agent info: tools & policies for the bound agent. Desktop-only
             popover; self-hides when the agent has neither configured. */}
-        {!pending && conversationId && (
+        {!pending && conversationId && chatTitleOffered("builtInItem:agentInfo") && (
           <AgentInfoButton
             agent={boundAgent}
             sessionId={conversationId}
@@ -736,7 +774,7 @@ export function ChatHeader({
         )}
         {/* Split the Terminal view into shell panes — self-gates to null
             unless the feature is on and the agent terminal is shown. */}
-        {!pending && conversationId && (
+        {!pending && conversationId && chatTitleOffered("builtInItem:terminalSplit") && (
           <TerminalSplitControls
             conversationId={conversationId}
             permissionLevel={permissionLevel}
@@ -744,33 +782,38 @@ export function ChatHeader({
         )}
         {/* Chat/Terminal switcher for terminal-first sessions — self-gates to
             null otherwise. Renders on every shell, iOS included. */}
-        {!pending && conversationId && <ViewModeToggle />}
-        {!pending && !actionConversation && canFork && (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-xs"
-                aria-label="Conversation actions"
-                data-testid="desktop-fork-actions-menu"
-                className="hidden border-none text-muted-foreground hover:text-foreground md:inline-flex"
-              >
-                <EllipsisVerticalIcon className="size-3.5" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="min-w-44">
-              <SessionActionMenuItem
-                className="mobile-touch-target"
-                disabledReason={forkDisabledReason}
-                onSelect={onFork}
-              >
-                <GitForkIcon className="size-3.5" />
-                Fork
-              </SessionActionMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+        {!pending && conversationId && chatTitleOffered("builtInItem:viewModes") && (
+          <ViewModeToggle />
         )}
+        {!pending &&
+          !actionConversation &&
+          canFork &&
+          chatTitleOffered("omnigent.session.fork") && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label="Conversation actions"
+                  data-testid="desktop-fork-actions-menu"
+                  className="hidden border-none text-muted-foreground hover:text-foreground md:inline-flex"
+                >
+                  <EllipsisVerticalIcon className="size-3.5" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="min-w-44">
+                <SessionActionMenuItem
+                  className="mobile-touch-target"
+                  disabledReason={forkDisabledReason}
+                  onSelect={onFork}
+                >
+                  <GitForkIcon className="size-3.5" />
+                  Fork
+                </SessionActionMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
         {/* Fallback mobile kebab for sessions with no owner-managed menu.
             It carries Fork, Share, Agent info, and the workspace-rail entries
             so a phone still needs only one trigger. */}
@@ -778,6 +821,7 @@ export function ChatHeader({
           (hasHeaderMenu ||
             workspaceItems ||
             foldedTitleBar ||
+            chatTitlePhone.length > 0 ||
             canFork ||
             (isMobile && mobileMenu.terminalFirst)) &&
           (!actionConversation || !isMobile) && (
@@ -864,7 +908,7 @@ export function ChatHeader({
               </DropdownMenuContent>
             </DropdownMenu>
           )}
-        {showShare && shareDisabled && shareDisabledReason ? (
+        {chatTitleOffered("omnigent.session.share") && shareDisabled && shareDisabledReason ? (
           <Tooltip>
             <TooltipTrigger asChild>
               {/* Disabled buttons don't receive pointer events, so the wrapper
@@ -893,7 +937,7 @@ export function ChatHeader({
             </TooltipTrigger>
             <TooltipContent side="bottom">{shareDisabledReason}</TooltipContent>
           </Tooltip>
-        ) : showShare ? (
+        ) : chatTitleOffered("omnigent.session.share") ? (
           <Button
             type="button"
             aria-label="Share session"
@@ -938,6 +982,16 @@ export function ChatHeader({
               <span>{rightPanelOpen ? "Collapse right panel" : "Expand right panel"}</span>
             </TooltipContent>
           </Tooltip>
+        )}
+        {conversationId && chatTitleInline.length > 0 && (
+          <ToolbarItems
+            menuId={MenuIds.chatTitle}
+            items={chatTitleInline}
+            args={{ sessionId: conversationId }}
+            overrides={chatTitleKeys(chatTitleFacts)}
+            renderBuiltIn={() => null}
+            overflowLabel="More session actions"
+          />
         )}
         {!conversationId && pageActions}
         {/* Mobile-only session-actions kebab, rightmost in the cluster. Same

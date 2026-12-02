@@ -117,6 +117,16 @@ import { DisabledActionTooltip } from "@/components/DisabledActionTooltip";
 import { ImageAttachmentPlaceholder, InlineImage, SessionImage } from "@/components/SessionImage";
 import { UndeliveredMessageNotice } from "@/components/chat/UndeliveredMessageNotice";
 import { EditSentMessageContext } from "@/components/chat/editSentMessage";
+import {
+  MessageToolbarItems,
+  messageToolbarKeys,
+  resolveMessageToolbar,
+  MessageCommandOffers,
+} from "@/components/chat/messageToolbarMenu";
+import { CodeBlockMessageScope } from "@/components/chat/codeBlockStripMenu";
+import { chatCommandId } from "@/workbench/chatCommands";
+import { useMountProductMenus } from "@/menus/builtInMenuList";
+
 import { buildMessageDeepLink } from "@/lib/messageDeepLink";
 import { copyText } from "@/lib/clipboard";
 import { copyMarkdown } from "@/lib/copyMarkdown";
@@ -1142,6 +1152,7 @@ function useMessageActionVisibility(persistentOnMobile = false, persistentOnDesk
 const REPLY_QUOTE_PARAGRAPH = /(^|\n\n)> /;
 
 function UserBubble({ bubble }: { bubble: Extract<Bubble, { kind: "user" }> }) {
+  const mountProduct = useMountProductMenus();
   // Scoped so a side-chat bubble builds attachment URLs against the CHILD, not
   // the main conversation the root store projects.
   const sessionId = useScopedConversationId();
@@ -1235,257 +1246,303 @@ function UserBubble({ bubble }: { bubble: Extract<Bubble, { kind: "user" }> }) {
     (author === undefined || author === getCurrentUserId()) &&
     text.trim().length > 0;
 
+  const userToolbarFacts = {
+    role: "user" as const,
+    pending: bubble.pending === true,
+    canCopy: Boolean(text),
+    canEdit,
+    canFork: false,
+    canRetry: false,
+  };
+  const userToolbar = resolveMessageToolbar(userToolbarFacts, mountProduct);
+  const userToolbarKeys = messageToolbarKeys(userToolbarFacts);
+  const userActions = {
+    ...(text ? { copyMessage: handleCopy } : {}),
+    ...(canEdit
+      ? {
+          editAndResend: () =>
+            editSentMessage?.({ text: isShellCommand ? text : userMessageBody(bubble.content) }),
+        }
+      : {}),
+    ...(bubble.pending ? {} : { copyMessageLink: handleCopyLink }),
+  };
+
   return (
-    <Message
-      from="user"
-      data-testid="message-bubble"
-      data-role="user"
-      data-user-message-id={bubble.itemId}
-      data-message-id={bubble.itemId}
-      className={cn("max-w-[640px]", bubble.pending && "animate-user-message-enter")}
-      onClick={toggleActions}
-    >
-      <div className="ml-auto flex w-fit max-w-full flex-col items-end">
-        {/* Keep the avatar beside the attachments and text as one aligned message. */}
-        <div className="flex w-fit max-w-full items-end gap-1.5">
-          {showAuthorBadge && author && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Avatar
-                  size="sm"
-                  data-testid="message-author"
-                  aria-label={author}
-                  className="shrink-0"
-                >
-                  <AvatarFallback
-                    className="font-medium text-white"
-                    style={{ backgroundColor: userColor(author) }}
+    <CodeBlockMessageScope sessionId={sessionId} messageId={bubble.itemId}>
+      <Message
+        from="user"
+        data-testid="message-bubble"
+        data-role="user"
+        data-user-message-id={bubble.itemId}
+        data-message-id={bubble.itemId}
+        className={cn("max-w-[640px]", bubble.pending && "animate-user-message-enter")}
+        onClick={toggleActions}
+      >
+        <MessageCommandOffers
+          messageId={bubble.itemId}
+          sessionId={sessionId ?? null}
+          actions={userActions}
+        />
+        <div className="ml-auto flex w-fit max-w-full flex-col items-end">
+          {/* Keep the avatar beside the attachments and text as one aligned message. */}
+          <div className="flex w-fit max-w-full items-end gap-1.5">
+            {showAuthorBadge && author && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Avatar
+                    size="sm"
+                    data-testid="message-author"
+                    aria-label={author}
+                    className="shrink-0"
                   >
-                    {userInitials(author)}
-                  </AvatarFallback>
-                </Avatar>
-              </TooltipTrigger>
-              <TooltipContent>{author}</TooltipContent>
-            </Tooltip>
-          )}
-          <div className="flex min-w-0 max-w-full flex-col items-end gap-1.5">
-            {images.length > 0 && (
-              <div
-                data-testid="user-image-attachments"
-                className={cn(
-                  "flex max-w-full flex-wrap justify-end gap-1.5",
-                  flashing && "animate-message-highlight rounded-lg",
-                )}
-              >
-                {keyedAttachments(
-                  images,
-                  (img) => img.file_id ?? img.image_url ?? img.filename,
-                ).map(({ key, item: img }) => {
-                  const preview = imagePreview(img);
-                  if (preview.kind === "uploaded") {
-                    return (
-                      <SessionImage
-                        key={key}
-                        path={
-                          sessionId
-                            ? `/v1/sessions/${encodeURIComponent(sessionId)}/resources/files/${encodeURIComponent(preview.fileId)}/content`
-                            : undefined
-                        }
-                        alt={preview.alt}
-                        variant="userAttachment"
-                      />
-                    );
-                  }
-                  if (preview.kind === "inline") {
-                    return (
-                      <InlineImage
-                        key={key}
-                        src={preview.src}
-                        alt={preview.alt}
-                        variant="userAttachment"
-                      />
-                    );
-                  }
-                  return (
-                    <ImageAttachmentPlaceholder
-                      key={key}
-                      label={preview.label}
-                      pending={preview.kind === "pending"}
-                    />
-                  );
-                })}
-              </div>
+                    <AvatarFallback
+                      className="font-medium text-white"
+                      style={{ backgroundColor: userColor(author) }}
+                    >
+                      {userInitials(author)}
+                    </AvatarFallback>
+                  </Avatar>
+                </TooltipTrigger>
+                <TooltipContent>{author}</TooltipContent>
+              </Tooltip>
             )}
-            {(text || fileChips.length > 0) && (
-              <MessageContent
-                data-testid="user-message-content"
-                data-slot="user-bubble"
-                className={flashing ? "animate-message-highlight" : undefined}
-                // Another contributor's bubble takes their avatar color at low
-                // alpha instead of the default bg-muted.
-                style={
-                  showAuthorBadge && author ? { backgroundColor: userColorTint(author) } : undefined
-                }
-              >
-                {origin && (
-                  <div className="mb-1 flex items-center justify-between gap-2">
-                    <SessionMessageOriginLine
-                      sourceId={origin.sourceId}
-                      currentSessionId={sessionId ?? null}
-                    />
-                    {collapsesOrigin && (
-                      <button
-                        type="button"
-                        onClick={() => setOriginExpanded(false)}
-                        aria-expanded
-                        aria-label="Collapse message"
-                        data-testid="collapse-session-message"
-                        className="text-muted-foreground transition-colors hover:text-foreground"
-                      >
-                        <ChevronUpIcon className="size-3" />
-                      </button>
-                    )}
-                  </div>
-                )}
-                {/* Non-image file chips */}
-                {fileChips.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5">
-                    {keyedAttachments(fileChips, (att) => att.file_id ?? att.filename).map(
-                      ({ key, item: att }) => (
-                        <AttachmentChip
+            <div className="flex min-w-0 max-w-full flex-col items-end gap-1.5">
+              {images.length > 0 && (
+                <div
+                  data-testid="user-image-attachments"
+                  className={cn(
+                    "flex max-w-full flex-wrap justify-end gap-1.5",
+                    flashing && "animate-message-highlight rounded-lg",
+                  )}
+                >
+                  {keyedAttachments(
+                    images,
+                    (img) => img.file_id ?? img.image_url ?? img.filename,
+                  ).map(({ key, item: img }) => {
+                    const preview = imagePreview(img);
+                    if (preview.kind === "uploaded") {
+                      return (
+                        <SessionImage
                           key={key}
-                          icon={FileTextIcon}
-                          label={attachmentLabel(att)}
+                          path={
+                            sessionId
+                              ? `/v1/sessions/${encodeURIComponent(sessionId)}/resources/files/${encodeURIComponent(preview.fileId)}/content`
+                              : undefined
+                          }
+                          alt={preview.alt}
+                          variant="userAttachment"
                         />
-                      ),
-                    )}
-                  </div>
-                )}
-                {/* Render user text as markdown, matching the assistant bubble.
+                      );
+                    }
+                    if (preview.kind === "inline") {
+                      return (
+                        <InlineImage
+                          key={key}
+                          src={preview.src}
+                          alt={preview.alt}
+                          variant="userAttachment"
+                        />
+                      );
+                    }
+                    return (
+                      <ImageAttachmentPlaceholder
+                        key={key}
+                        label={preview.label}
+                        pending={preview.kind === "pending"}
+                      />
+                    );
+                  })}
+                </div>
+              )}
+              {(text || fileChips.length > 0) && (
+                <MessageContent
+                  data-testid="user-message-content"
+                  data-slot="user-bubble"
+                  className={flashing ? "animate-message-highlight" : undefined}
+                  // Another contributor's bubble takes their avatar color at low
+                  // alpha instead of the default bg-muted.
+                  style={
+                    showAuthorBadge && author
+                      ? { backgroundColor: userColorTint(author) }
+                      : undefined
+                  }
+                >
+                  {origin && (
+                    <div className="mb-1 flex items-center justify-between gap-2">
+                      <SessionMessageOriginLine
+                        sourceId={origin.sourceId}
+                        currentSessionId={sessionId ?? null}
+                      />
+                      {collapsesOrigin && (
+                        <button
+                          type="button"
+                          onClick={() => setOriginExpanded(false)}
+                          aria-expanded
+                          aria-label="Collapse message"
+                          data-testid="collapse-session-message"
+                          className="text-muted-foreground transition-colors hover:text-foreground"
+                        >
+                          <ChevronUpIcon className="size-3" />
+                        </button>
+                      )}
+                    </div>
+                  )}
+                  {/* Non-image file chips */}
+                  {fileChips.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {keyedAttachments(fileChips, (att) => att.file_id ?? att.filename).map(
+                        ({ key, item: att }) => (
+                          <AttachmentChip
+                            key={key}
+                            icon={FileTextIcon}
+                            label={attachmentLabel(att)}
+                          />
+                        ),
+                      )}
+                    </div>
+                  )}
+                  {/* Render user text as markdown, matching the assistant bubble.
               `breaks` keeps single newlines as line breaks. Empty text renders
               nothing rather than an empty markdown block.
               For long prompts, only the visible slice is passed to the renderer
               so the Markdown parser never processes hidden text. */}
-                {text && (
-                  <>
-                    <div className={cn("relative", isCollapsed && "max-h-64 overflow-hidden")}>
-                      {isShellCommand ? (
-                        <pre className="whitespace-pre-wrap break-words font-mono text-sm">
-                          <code>{visibleText}</code>
-                        </pre>
-                      ) : designRequest ? (
-                        <DesignRequestCard
-                          request={
-                            isCollapsed
-                              ? clipDesignRequest(designRequest, COLLAPSE_THRESHOLD)
-                              : designRequest
-                          }
-                        />
-                      ) : (
-                        <UserMessageMarkdown text={visibleText} leadingCommand={command?.token} />
-                      )}
-                      {/* Gradient fade at the bottom of collapsed prompts to signal
+                  {text && (
+                    <>
+                      <div className={cn("relative", isCollapsed && "max-h-64 overflow-hidden")}>
+                        {isShellCommand ? (
+                          <pre className="whitespace-pre-wrap break-words font-mono text-sm">
+                            <code>{visibleText}</code>
+                          </pre>
+                        ) : designRequest ? (
+                          <DesignRequestCard
+                            request={
+                              isCollapsed
+                                ? clipDesignRequest(designRequest, COLLAPSE_THRESHOLD)
+                                : designRequest
+                            }
+                          />
+                        ) : (
+                          <UserMessageMarkdown text={visibleText} leadingCommand={command?.token} />
+                        )}
+                        {/* Gradient fade at the bottom of collapsed prompts to signal
                       there is more content below. */}
-                      {isCollapsed && isLong && (
-                        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-muted to-transparent" />
+                        {isCollapsed && isLong && (
+                          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-muted to-transparent" />
+                        )}
+                      </div>
+                      {isLong && (
+                        <button
+                          type="button"
+                          onClick={() => setIsCollapsed((c) => !c)}
+                          className="mt-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
+                        >
+                          {isCollapsed
+                            ? `Show full prompt (${text.length.toLocaleString()} chars)`
+                            : "Collapse prompt"}
+                        </button>
                       )}
-                    </div>
-                    {isLong && (
-                      <button
-                        type="button"
-                        onClick={() => setIsCollapsed((c) => !c)}
-                        className="mt-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
-                      >
-                        {isCollapsed
-                          ? `Show full prompt (${text.length.toLocaleString()} chars)`
-                          : "Collapse prompt"}
-                      </button>
-                    )}
-                  </>
-                )}
-              </MessageContent>
-            )}
+                    </>
+                  )}
+                </MessageContent>
+              )}
+            </div>
           </div>
-        </div>
-        {bubble.undelivered && (
-          <UndeliveredMessageNotice sessionId={sessionId} text={text} content={bubble.content} />
-        )}
-        {bubble.pending && bubble.stillSending && (
-          <div
-            className="flex items-center gap-1 pt-1 text-[11px] leading-4 text-muted-foreground"
-            data-testid="message-still-sending"
-          >
-            <Loader2Icon size={12} className="animate-spin" aria-hidden />
-            Still sending…
-          </div>
-        )}
-        {visibilityToggle}
-        <div className="flex max-w-full items-center justify-end gap-3 pt-1 mobile-app:py-0">
-          {/* Outside the hover-revealed actions: a mid-turn message can wait
-              minutes behind a long tool call and must not look delivered. */}
-          {awaitingAgent && (
-            <span
-              className="min-w-0 truncate text-sm leading-4 text-muted-foreground"
-              data-testid="message-awaiting-agent"
-              title="The agent will read this after its current step"
-            >
-              The agent will read this after its current step
-            </span>
+          {bubble.undelivered && (
+            <UndeliveredMessageNotice sessionId={sessionId} text={text} content={bubble.content} />
           )}
-          <div
-            id={actionsId}
-            className={cn("flex shrink-0 items-center gap-3", visibilityClassName)}
-          >
-            {ts && (
+          {bubble.pending && bubble.stillSending && (
+            <div
+              className="flex items-center gap-1 pt-1 text-[11px] leading-4 text-muted-foreground"
+              data-testid="message-still-sending"
+            >
+              <Loader2Icon size={12} className="animate-spin" aria-hidden />
+              Still sending…
+            </div>
+          )}
+          {visibilityToggle}
+          <div className="flex max-w-full items-center justify-end gap-3 pt-1 mobile-app:py-0">
+            {/* Outside the hover-revealed actions: a mid-turn message can wait
+              minutes behind a long tool call and must not look delivered. */}
+            {awaitingAgent && (
               <span
-                className="shrink-0 select-none whitespace-nowrap font-(family-name:--ui-font-timestamp) text-sm leading-4 text-foreground/56"
-                data-testid="message-timestamp"
+                className="min-w-0 truncate text-sm leading-4 text-muted-foreground"
+                data-testid="message-awaiting-agent"
+                title="The agent will read this after its current step"
               >
-                {ts}
+                The agent will read this after its current step
               </span>
             )}
-            <MessageActions className="shrink-0">
-              {text && (
-                <MessageAction
-                  tooltip="Copy"
-                  size="icon-xxs"
-                  className="max-md:size-8"
-                  onClick={handleCopy}
-                  componentId="chat.message.copy_user"
+            <div
+              id={actionsId}
+              className={cn("flex shrink-0 items-center gap-3", visibilityClassName)}
+            >
+              {ts && (
+                <span
+                  className="shrink-0 select-none whitespace-nowrap font-(family-name:--ui-font-timestamp) text-sm leading-4 text-foreground/56"
+                  data-testid="message-timestamp"
                 >
-                  {isCopied ? <CheckIcon size={14} /> : <CopyIcon size={14} />}
-                </MessageAction>
+                  {ts}
+                </span>
               )}
-              {canEdit && (
-                <MessageAction
-                  tooltip="Edit and resend"
-                  size="icon-xxs"
-                  className="max-md:size-8"
-                  onClick={() =>
-                    editSentMessage({
-                      text: isShellCommand ? text : userMessageBody(bubble.content),
-                    })
-                  }
-                  componentId="chat.message.edit_user"
-                >
-                  <PencilIcon size={14} />
-                </MessageAction>
-              )}
-              <MessageAction
-                tooltip={isLinkCopied ? "Copied!" : "Copy link"}
-                size="icon-xxs"
-                className="max-md:size-8"
-                data-testid="copy-message-link"
-                disabled={bubble.pending}
-                onClick={handleCopyLink}
-              >
-                {isLinkCopied ? <CheckIcon size={14} /> : <Link2Icon size={14} />}
-              </MessageAction>
-            </MessageActions>
+              <MessageActions className="shrink-0">
+                <MessageToolbarItems
+                  items={userToolbar}
+                  args={{ sessionId, messageId: bubble.itemId, role: "user" }}
+                  overrides={userToolbarKeys}
+                  renderBuiltIn={(item) => {
+                    switch (item.id) {
+                      case chatCommandId("copyMessage"):
+                        return (
+                          <MessageAction
+                            tooltip="Copy"
+                            size="icon-xxs"
+                            className="max-md:size-8"
+                            onClick={handleCopy}
+                            componentId="chat.message.copy_user"
+                          >
+                            {isCopied ? <CheckIcon size={14} /> : <CopyIcon size={14} />}
+                          </MessageAction>
+                        );
+                      case chatCommandId("editAndResend"):
+                        return (
+                          <MessageAction
+                            tooltip="Edit and resend"
+                            size="icon-xxs"
+                            className="max-md:size-8"
+                            onClick={() =>
+                              editSentMessage?.({
+                                text: isShellCommand ? text : userMessageBody(bubble.content),
+                              })
+                            }
+                            componentId="chat.message.edit_user"
+                          >
+                            <PencilIcon size={14} />
+                          </MessageAction>
+                        );
+                      case chatCommandId("copyMessageLink"):
+                        return (
+                          <MessageAction
+                            tooltip={isLinkCopied ? "Copied!" : "Copy link"}
+                            size="icon-xxs"
+                            className="max-md:size-8"
+                            data-testid="copy-message-link"
+                            disabled={bubble.pending}
+                            onClick={handleCopyLink}
+                          >
+                            {isLinkCopied ? <CheckIcon size={14} /> : <Link2Icon size={14} />}
+                          </MessageAction>
+                        );
+                      default:
+                        return null;
+                    }
+                  }}
+                />
+              </MessageActions>
+            </div>
           </div>
         </div>
-      </div>
-    </Message>
+      </Message>
+    </CodeBlockMessageScope>
   );
 }
 
@@ -1502,6 +1559,7 @@ function AssistantBubble({
   actionsPersistent?: boolean;
   recoveryDisabled?: boolean;
 }) {
+  const mountProduct = useMountProductMenus();
   const { toggleActions, visibilityClassName, visibilityToggle, actionsId } =
     useMessageActionVisibility(isLastAssistant, actionsPersistent);
   // The walker only emits an assistant bubble when at least one assistant-side
@@ -1587,6 +1645,30 @@ function AssistantBubble({
   if (bubble.items.length === 0) return null;
 
   const markdownText = collectBubbleMarkdown(bubble.items);
+  const assistantToolbarFacts = {
+    role: "assistant" as const,
+    pending: false,
+    canCopy: Boolean(markdownText),
+    canEdit: false,
+    canFork: forkDialog !== null && isCommandListed(forkAvailability),
+    canRetry: false,
+  };
+  const assistantToolbar = resolveMessageToolbar(assistantToolbarFacts, mountProduct);
+  const assistantToolbarKeys = messageToolbarKeys(assistantToolbarFacts);
+  const assistantActions = {
+    ...(markdownText ? { copyMessage: handleCopy } : {}),
+    ...(forkDialog && isCommandListed(forkAvailability)
+      ? {
+          forkFromHere: () =>
+            forkDialog.openForkDialog({
+              sourceSessionId: scopedConversationId ?? undefined,
+              upToResponseId: bubble.responseId,
+            }),
+        }
+      : {}),
+    copyMessageLink: handleCopyLink,
+  };
+
   const ts = formatBubbleTimestamp(bubble.createdAtS);
 
   // The bubble collapses to nothing but the "Worked for" row — its text all
@@ -1642,126 +1724,156 @@ function AssistantBubble({
 
   return (
     <>
-      <Message
-        from="assistant"
-        data-testid="message-bubble"
-        data-role={errorNotice ? "error" : "assistant"}
-        data-response-stable-id={bubble.stableId}
-        data-message-id={bubble.responseId}
-        onClick={toggleActions}
-        className={cn(
-          "mobile-app:gap-0",
-          spansFullColumn ? "max-w-full" : "max-w-[var(--chat-prose-width)]",
-        )}
-      >
-        {/* Fold-only rows and notices fill the prose width so their hairlines stay visible. */}
-        <MessageContent
+      <CodeBlockMessageScope sessionId={conversationId} messageId={bubble.responseId}>
+        <Message
+          from="assistant"
+          data-testid="message-bubble"
+          data-role={errorNotice ? "error" : "assistant"}
+          data-response-stable-id={bubble.stableId}
+          data-message-id={bubble.responseId}
+          onClick={toggleActions}
           className={cn(
-            // The final code card has its own margin inside the custom pre wrapper.
-            "mobile-app:[&_.message-markdown>.chat-code-block:last-child>[data-streamdown=code-block]]:mb-0",
-            (spansFullColumn || foldOnly || hasSubagentNotice || hasToolRows) && "w-full",
-            flashing && "animate-message-highlight rounded-lg",
+            "mobile-app:gap-0",
+            spansFullColumn ? "max-w-full" : "max-w-[var(--chat-prose-width)]",
           )}
         >
-          <BlockRenderer
-            items={mainItems}
-            sessionStatus={sessionStatus}
-            turnLifecycle={bubble.lifecycle}
-            workedForS={bubble.workedForS}
-            continued={bubble.continued}
-            isLastAssistant={isLastAssistant}
-            hasPendingElicitation={hasPendingElicitation}
-            lastActivityAtS={bubble.lastActivityAtS}
-            showsWorking={showsWorking}
-            defaultExpanded={bubble.defaultExpanded}
-            foldNarration={foldNarration}
-            onRetryError={recoveryDisabled ? undefined : handleRetryError}
+          <MessageCommandOffers
+            messageId={bubble.responseId}
+            sessionId={conversationId ?? null}
+            actions={assistantActions}
           />
-        </MessageContent>
-        {bubble.lifecycle === "cancelled" && (
-          <p
-            className="mt-1 flex items-center gap-1 text-sm text-muted-foreground"
-            data-testid="assistant-interrupted-indicator"
+          {/* Fold-only rows and notices fill the prose width so their hairlines stay visible. */}
+          <MessageContent
+            className={cn(
+              // The final code card has its own margin inside the custom pre wrapper.
+              "mobile-app:[&_.message-markdown>.chat-code-block:last-child>[data-streamdown=code-block]]:mb-0",
+              (spansFullColumn || foldOnly || hasSubagentNotice || hasToolRows) && "w-full",
+              flashing && "animate-message-highlight rounded-lg",
+            )}
           >
-            <XIcon className="size-3" aria-hidden="true" />
-            <span>Interrupted</span>
-          </p>
-        )}
-        {/* Skip fold-only and error-only bubbles. Order: actions, then timestamp. */}
-        {!foldOnly && !errorOnly && (
-          <>
-            {visibilityToggle}
-            <div
-              id={actionsId}
-              className={cn(
-                "flex mobile-app:flex-wrap items-center gap-3 mobile-app:py-0",
-                visibilityClassName,
-              )}
-            >
-              <MessageActions>
-                {markdownText && (
-                  <MessageAction
-                    tooltip="Copy"
-                    size="icon-xxs"
-                    className="max-md:size-8"
-                    onClick={handleCopy}
-                    componentId="chat.message.copy_assistant"
-                  >
-                    {isCopied ? <CheckIcon size={14} /> : <CopyIcon size={14} />}
-                  </MessageAction>
-                )}
-                {/* Fork from this response: clone the session with history
-                    truncated after this turn. Hidden while streaming and when
-                    the session can't be forked. */}
-                {forkDialog && isCommandListed(forkAvailability) && (
-                  <DisabledActionTooltip reason={forkDialog.disabledReason} label="Fork from here">
-                    <MessageAction
-                      tooltip={forkDialog.disabledReason ? undefined : "Fork from here"}
-                      label="Fork from here"
-                      disabled={!!forkDialog.disabledReason}
-                      size="icon-xxs"
-                      data-testid="fork-from-response"
-                      onClick={() =>
-                        forkDialog.openForkDialog({
-                          sourceSessionId: scopedConversationId ?? undefined,
-                          upToResponseId: bubble.responseId,
-                        })
-                      }
-                      componentId="chat.message.fork"
-                    >
-                      <SplitIcon size={14} />
-                    </MessageAction>
-                  </DisabledActionTooltip>
-                )}
-                <MessageAction
-                  tooltip={isLinkCopied ? "Copied!" : "Copy link"}
-                  size="icon-xxs"
-                  data-testid="copy-message-link"
-                  onClick={handleCopyLink}
-                >
-                  {isLinkCopied ? <CheckIcon size={14} /> : <Link2Icon size={14} />}
-                </MessageAction>
-              </MessageActions>
-              {ts && (
-                <span
-                  className="select-none font-(family-name:--ui-font-timestamp) text-sm leading-4 text-foreground/56"
-                  data-testid="message-timestamp"
-                >
-                  {ts}
-                </span>
-              )}
-            </div>
-          </>
-        )}
-        {trailingNotices.map((notice, index) =>
-          notice.kind === "subagent_activity" ? (
-            <ActivityNotice
-              key={notice.itemId ?? `subagent-activity-${index}`}
-              data={notice.data}
+            <BlockRenderer
+              items={mainItems}
+              sessionStatus={sessionStatus}
+              turnLifecycle={bubble.lifecycle}
+              workedForS={bubble.workedForS}
+              continued={bubble.continued}
+              isLastAssistant={isLastAssistant}
+              hasPendingElicitation={hasPendingElicitation}
+              lastActivityAtS={bubble.lastActivityAtS}
+              showsWorking={showsWorking}
+              defaultExpanded={bubble.defaultExpanded}
+              foldNarration={foldNarration}
+              onRetryError={recoveryDisabled ? undefined : handleRetryError}
             />
-          ) : null,
-        )}
-      </Message>
+          </MessageContent>
+          {bubble.lifecycle === "cancelled" && (
+            <p
+              className="mt-1 flex items-center gap-1 text-sm text-muted-foreground"
+              data-testid="assistant-interrupted-indicator"
+            >
+              <XIcon className="size-3" aria-hidden="true" />
+              <span>Interrupted</span>
+            </p>
+          )}
+          {/* Skip fold-only and error-only bubbles. Order: actions, then timestamp. */}
+          {!foldOnly && !errorOnly && (
+            <>
+              {visibilityToggle}
+              <div
+                id={actionsId}
+                className={cn(
+                  "flex mobile-app:flex-wrap items-center gap-3 mobile-app:py-0",
+                  visibilityClassName,
+                )}
+              >
+                <MessageActions>
+                  <MessageToolbarItems
+                    items={assistantToolbar}
+                    args={{
+                      sessionId: conversationId ?? null,
+                      messageId: bubble.responseId,
+                      role: "assistant",
+                    }}
+                    overrides={assistantToolbarKeys}
+                    renderBuiltIn={(item) => {
+                      switch (item.id) {
+                        case chatCommandId("copyMessage"):
+                          return (
+                            <MessageAction
+                              tooltip="Copy"
+                              size="icon-xxs"
+                              className="max-md:size-8"
+                              onClick={handleCopy}
+                              componentId="chat.message.copy_assistant"
+                            >
+                              {isCopied ? <CheckIcon size={14} /> : <CopyIcon size={14} />}
+                            </MessageAction>
+                          );
+                        case chatCommandId("forkFromHere"):
+                          // Fork from this response: clone the session with history
+                          // truncated after this turn. Hidden while streaming and when
+                          // the session can't be forked.
+                          return forkDialog ? (
+                            <DisabledActionTooltip
+                              reason={forkDialog.disabledReason}
+                              label="Fork from here"
+                            >
+                              <MessageAction
+                                tooltip={forkDialog.disabledReason ? undefined : "Fork from here"}
+                                label="Fork from here"
+                                disabled={!!forkDialog.disabledReason}
+                                size="icon-xxs"
+                                data-testid="fork-from-response"
+                                onClick={() =>
+                                  forkDialog.openForkDialog({
+                                    sourceSessionId: scopedConversationId ?? undefined,
+                                    upToResponseId: bubble.responseId,
+                                  })
+                                }
+                                componentId="chat.message.fork"
+                              >
+                                <SplitIcon size={14} />
+                              </MessageAction>
+                            </DisabledActionTooltip>
+                          ) : null;
+                        case chatCommandId("copyMessageLink"):
+                          return (
+                            <MessageAction
+                              tooltip={isLinkCopied ? "Copied!" : "Copy link"}
+                              size="icon-xxs"
+                              data-testid="copy-message-link"
+                              onClick={handleCopyLink}
+                            >
+                              {isLinkCopied ? <CheckIcon size={14} /> : <Link2Icon size={14} />}
+                            </MessageAction>
+                          );
+                        default:
+                          return null;
+                      }
+                    }}
+                  />
+                </MessageActions>
+                {ts && (
+                  <span
+                    className="select-none font-(family-name:--ui-font-timestamp) text-sm leading-4 text-foreground/56"
+                    data-testid="message-timestamp"
+                  >
+                    {ts}
+                  </span>
+                )}
+              </div>
+            </>
+          )}
+          {trailingNotices.map((notice, index) =>
+            notice.kind === "subagent_activity" ? (
+              <ActivityNotice
+                key={notice.itemId ?? `subagent-activity-${index}`}
+                data={notice.data}
+              />
+            ) : null,
+          )}
+        </Message>
+      </CodeBlockMessageScope>
 
       {/* Surface a turn-level failure as the same destructive pill an error
           block renders — never raw red text. */}

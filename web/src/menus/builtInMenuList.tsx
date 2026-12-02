@@ -2,22 +2,20 @@
 // id. The built-in items are drawn by the place's own markup (`renderBuiltIn`), grouped with a
 // separator where the group changes; the third-party entries follow after a separator, through
 // the shared renderer, and run with the menu's args through `menuRunner`.
-import { Fragment, type ReactNode } from "react";
+import { Fragment, type ReactNode, useSyncExternalStore } from "react";
 
 import { showToast } from "@/components/ui/toast";
 import { configurationService } from "@/configuration/configurationService";
 import { useWorkbenchScope } from "@/workbench/workbenchScope";
 import { parseContributions } from "@/vscodeExtensions/contributions";
-import { currentExtensionHost } from "@/vscodeExtensions/extensionHost";
+import { currentExtensionHost, onExtensionHostChange } from "@/vscodeExtensions/extensionHost";
 import type { ContextKeyValue } from "@/vscodeExtensions/contextKeys";
 
 import {
   customizationOfMenu,
   type MenuCustomization,
   menuCustomizationsKey,
-  MENU_CUSTOMIZATIONS_SETTING,
   readMenuCustomizations,
-  RECOVERY_ENTRIES,
 } from "./menuCustomizations";
 import { MenuRegistry, type ResolvedMenuItem } from "./menuRegistry";
 import { productLocksMenu } from "./productMenuRules";
@@ -52,8 +50,9 @@ function builtInOnlyRegistry(source: BuiltInMenuSource): MenuRegistry {
 /**
  * The entries of `menuId` for one surface, resolved under its context keys: built-in and
  * third-party. With no extension runtime (tests, early start) the built-in items draw with the
- * settings' hides and order applied. Under a product lock on `workbench.menus.customizations` the
- * product may hide anything, so only the recovery entries draw (never a fail-open).
+ * settings' hides and order applied, the same as the runtime's: a product lock's value applies,
+ * and a value the product can't read already fails closed to the recovery entries
+ * (`readMenuCustomizations`).
  */
 export function resolveBuiltInMenu(
   menuId: string,
@@ -77,9 +76,7 @@ export function resolveBuiltInMenu(
     builtInOnlyKeys.set(source.extensionId, key);
     registry.setCustomizations(customizations);
   }
-  const items = registry.resolve(menuId, { lookup: (name: string) => keys[name], product });
-  if (!configurationService.isLocked(MENU_CUSTOMIZATIONS_SETTING)) return items;
-  return items.filter((item) => RECOVERY_ENTRIES.includes(item.command));
+  return registry.resolve(menuId, { lookup: (name: string) => keys[name], product });
 }
 
 /**
@@ -98,13 +95,46 @@ export function menuCustomizationUnder(
   return customizationOfMenu(customizations, menuId);
 }
 
-/** The product menus policy of the mount being drawn (its entries resolve under it). */
+/** The registry's version, followed across the runtime's start and disposal. */
+function subscribeMenuRegistry(listener: () => void): () => void {
+  let stopRegistry = () => {};
+  const follow = () => {
+    stopRegistry();
+    const runtime = currentExtensionHost();
+    stopRegistry = runtime ? runtime.menus.onDidChange(listener) : () => {};
+    listener();
+  };
+  follow();
+  const stopHost = onExtensionHostChange(follow);
+  return () => {
+    stopRegistry();
+    stopHost();
+  };
+}
+
+function menuRegistryVersion(): number {
+  return currentExtensionHost()?.menus.getVersion() ?? 0;
+}
+
+/**
+ * A surface that resolves its menu while it draws re-renders as the registry changes (a late
+ * contribution, a settings change, the product's policy): call it in the component that resolves.
+ */
+export function useMenuRegistryVersion(): number {
+  return useSyncExternalStore(subscribeMenuRegistry, menuRegistryVersion, menuRegistryVersion);
+}
+
+/**
+ * The product menus policy of the mount being drawn (its entries resolve under it). The caller
+ * re-renders as the registry changes, so a surface resolving under it follows late contributions.
+ */
 export function useMountProductMenus(): ProductMenusConfig {
+  useMenuRegistryVersion();
   return useProductMenus(useWorkbenchScope().productMenus);
 }
 
 /** The third-party entries as the shared renderer draws them; each runs with `args`. */
-function thirdPartyEntries(
+export function thirdPartyEntries(
   menuId: string,
   items: readonly ResolvedMenuItem[],
   args: object,
@@ -117,7 +147,9 @@ function thirdPartyEntries(
     icon: item.icon,
     toggled: item.toggled,
     enabled: item.enabled,
-    group: item.groupName,
+    // The `navigation` group is the built-ins': a third party's sits in its own group, as the
+    // view title's overflow does (`~<extension>`), so it never shares a group with a built-in's.
+    group: item.groupName === "navigation" ? `~${item.extensionId}` : item.groupName,
     provenance: item.extensionId,
     run: () => {
       if (!runtime) return;

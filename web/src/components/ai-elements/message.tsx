@@ -10,6 +10,12 @@ import { useResolvedThemeMode } from "@/components/theme/useResolvedThemeMode";
 import { syntaxThemeKey, useSyntaxThemeNames } from "@/lib/syntaxTheme";
 import { cn } from "@/lib/utils";
 import { ShellCommandContext } from "@/shell/ShellCommandContext";
+import {
+  CodeBlockMessageContext,
+  CodeBlockStripItems,
+  useCodeBlockCommandActions,
+} from "@/components/chat/codeBlockStripMenu";
+import { chatCommandId } from "@/workbench/chatCommands";
 import type { Comment } from "@/hooks/useComments";
 import { LOCAL_REVIEW_COMMENT_LANGUAGE, parseLocalReviewComment } from "@/lib/localReviewComments";
 import type { UIMessage } from "ai";
@@ -580,27 +586,33 @@ const CodeWrapTextIcon = (props: CodeHeaderIconProps) => (
 const CODE_BLOCK_OVERLAY_BUTTON_CLASS =
   "size-6 bg-sidebar/80 text-muted-foreground hover:bg-sidebar/80 hover:text-foreground dark:hover:bg-sidebar/80 supports-[backdrop-filter]:bg-sidebar/70 supports-[backdrop-filter]:backdrop-blur";
 
+/** Copies a code block's text; resolves `true` when it was copied. */
+function copyCodeBlockText(code: string): Promise<boolean> {
+  try {
+    return copyText(code).then(
+      () => true,
+      (error) => {
+        console.warn("Failed to copy code block", error);
+        return false;
+      },
+    );
+  } catch (error) {
+    console.warn("Failed to copy code block", error);
+    return Promise.resolve(false);
+  }
+}
+
 function ChatCodeBlockCopyButton({ getCode }: { getCode: () => string }) {
   const [isCopied, setIsCopied] = useState(false);
   const timeoutRef = useRef<number>(0);
 
   const handleClick = useCallback(() => {
     if (isCopied) return;
-
-    try {
-      const copyResult = copyText(getCode());
-      void copyResult.then(
-        () => {
-          setIsCopied(true);
-          timeoutRef.current = window.setTimeout(() => setIsCopied(false), 2000);
-        },
-        (error) => {
-          console.warn("Failed to copy code block", error);
-        },
-      );
-    } catch (error) {
-      console.warn("Failed to copy code block", error);
-    }
+    void copyCodeBlockText(getCode()).then((copied) => {
+      if (!copied) return;
+      setIsCopied(true);
+      timeoutRef.current = window.setTimeout(() => setIsCopied(false), 2000);
+    });
   }, [getCode, isCopied]);
 
   useEffect(
@@ -678,6 +690,20 @@ export function ChatCodeBlockPre({ children }: ComponentProps<"pre">) {
   }
   const hideSource = useCallback(() => setShowsSource(false), []);
   const { lineNumbers } = useContext(StreamdownContext);
+  const message = useContext(CodeBlockMessageContext);
+  const shellDisabled = Boolean(
+    shellCommands?.disabled || isStreaming || fenceOpen || !code.trim(),
+  );
+  useCodeBlockCommandActions(message, code, {
+    copyCode: () => {
+      void copyCodeBlockText(code);
+    },
+    toggleCodeWrap: toggleCodeBlockWordWrap,
+    runCodeInShell:
+      shellCommands && showShellAction && !shellDisabled
+        ? () => shellCommands.open(code, language)
+        : undefined,
+  });
   const block = isValidElement(children)
     ? cloneElement(children, { "data-block": "true" } as Record<string, unknown>)
     : children;
@@ -694,22 +720,37 @@ export function ChatCodeBlockPre({ children }: ComponentProps<"pre">) {
       {/* Match Streamdown's action-pill height and reserve its rightmost slot
           for download. All controls stay anchored to the header. */}
       <div className="absolute top-2 right-12 z-10 -mr-1.5 flex items-center gap-0.5 border-y border-transparent py-1">
-        <ChatCodeBlockWrapToggle onToggle={toggleCodeBlockWordWrap} wrap={wrap} />
-        {showShellAction && (
-          <Button
-            aria-label="Open in a new shell"
-            className={CODE_BLOCK_OVERLAY_BUTTON_CLASS}
-            disabled={shellCommands.disabled || isStreaming || fenceOpen || !code.trim()}
-            onClick={() => shellCommands.open(code, language)}
-            size="icon-sm"
-            title="Open in a new shell"
-            type="button"
-            variant="ghost"
-          >
-            <PlayIcon aria-hidden="true" />
-          </Button>
-        )}
-        <ChatCodeBlockCopyButton getCode={getCode} />
+        <CodeBlockStripItems
+          code={code}
+          language={language}
+          canRunInShell={Boolean(showShellAction)}
+          wrap={wrap}
+          renderBuiltIn={(item) => {
+            switch (item.id) {
+              case chatCommandId("toggleCodeWrap"):
+                return <ChatCodeBlockWrapToggle onToggle={toggleCodeBlockWordWrap} wrap={wrap} />;
+              case chatCommandId("runCodeInShell"):
+                return shellCommands ? (
+                  <Button
+                    aria-label="Open in a new shell"
+                    className={CODE_BLOCK_OVERLAY_BUTTON_CLASS}
+                    disabled={shellDisabled}
+                    onClick={() => shellCommands.open(code, language)}
+                    size="icon-sm"
+                    title="Open in a new shell"
+                    type="button"
+                    variant="ghost"
+                  >
+                    <PlayIcon aria-hidden="true" />
+                  </Button>
+                ) : null;
+              case chatCommandId("copyCode"):
+                return <ChatCodeBlockCopyButton getCode={getCode} />;
+              default:
+                return null;
+            }
+          }}
+        />
       </div>
     </div>
   );

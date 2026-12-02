@@ -212,6 +212,34 @@
           "when": "!omnigent.session.canDelete",
           "group": "d-end@3"
         }
+      ],
+      "chat/title": [
+        {
+          "builtInItem": "sessionHeaderItems",
+          "group": "navigation@0"
+        },
+        {
+          "builtInItem": "agentInfo",
+          "group": "navigation@1"
+        },
+        {
+          "builtInItem": "terminalSplit",
+          "group": "navigation@2"
+        },
+        {
+          "builtInItem": "viewModes",
+          "group": "navigation@3"
+        },
+        {
+          "command": "omnigent.session.fork",
+          "when": "omnigent.session.canFork",
+          "group": "navigation@4"
+        },
+        {
+          "command": "omnigent.session.share",
+          "when": "omnigent.session.canShare",
+          "group": "navigation@5"
+        }
       ]
     }
   }

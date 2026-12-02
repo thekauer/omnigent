@@ -41,6 +41,7 @@ import type * as UseConversationsModule from "@/hooks/useConversations";
 import type * as UseWorkspaceChangedFilesModule from "@/hooks/useWorkspaceChangedFiles";
 import { gridCellComposerKey, useChatStore, type ChatState } from "@/store/chatStore";
 import { conversationRegistry } from "@/store/conversationRegistry";
+import { runSelectionAction } from "@/workbench/chatCommands";
 import { itemsToBlocks } from "@/lib/itemsToBlocks";
 import * as CodeMirrorModule from "@/components/composer/engine/codeMirrorComposerModule";
 import {
@@ -1170,6 +1171,19 @@ describe("side-chat selection reply", () => {
     renderPane(<SideChatPane childId={childId} readOnly />);
     selectText(screen.getByText("This side chat has ended and can’t be continued."));
     expect(screen.queryByRole("button", { name: "Reply ↵" })).toBeNull();
+  });
+
+  it("offers a pending draft's selection to no session's command", async () => {
+    useChatStore.setState({
+      sideChatComposers: { "pending:draft": { text: "Question", files: [], starting: false } },
+    });
+    renderPane(<SideChatPane childId="pending:draft" />);
+    const text = "Ask a question here without affecting the main conversation.";
+    selectText(screen.getByText(text));
+    expect(screen.getByRole("button", { name: "Reply ↵" })).toBeInTheDocument();
+    await expect(
+      runSelectionAction("omnigent.chat.reply", "reply", { sessionId: "pending:draft", text }),
+    ).rejects.toThrow("the selection is not open here");
   });
 
   it("does not offer Reply while a side chat is starting", () => {

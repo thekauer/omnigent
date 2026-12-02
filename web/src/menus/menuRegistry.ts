@@ -13,6 +13,7 @@ import {
   MAX_ENTRIES_PER_MENU,
   MAX_SUBMENU_DEPTH,
   type MenuItemContribution,
+  menuDescriptor,
   type HostItemKind,
   type MenuItemTone,
   parseMenuGroup,
@@ -478,7 +479,12 @@ export class MenuRegistry {
    */
   resolve(menuId: string, context: MenuContext): readonly ResolvedMenuItem[] {
     const entries = this.entries.get(menuId) ?? [];
-    const refused = new Set([...this.builtInTitles(entries), ...HOST_DRAWN_SKELETONS]);
+    const hostLabels = (menuDescriptor(menuId)?.hostLabels ?? []).map(titleSkeleton);
+    const refused = new Set([
+      ...this.builtInTitles(entries),
+      ...HOST_DRAWN_SKELETONS,
+      ...hostLabels,
+    ]);
     return this.resolveEntries(menuId, entries, context, 1, refused);
   }
 
