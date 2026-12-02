@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
 
+import { standaloneWorkbenchScope } from "@/workbench/workbenchScope";
 import projectsManifest from "@/builtinExtensions/omnigent.projects/package.json";
 import { MenuRegistry } from "@/menus/menuRegistry";
 import { contributedPaletteCommands } from "@/menus/paletteContributions";
@@ -45,8 +46,12 @@ describe("runProjectAction", () => {
   it("runs the action the project's newest row offers", async () => {
     const older = vi.fn();
     const newer = vi.fn();
-    const removeOlder = setProjectActions("p1", () => ({ newSession: older }));
-    const removeNewer = setProjectActions("p1", () => ({ newSession: newer }));
+    const removeOlder = setProjectActions("p1", standaloneWorkbenchScope, () => ({
+      newSession: older,
+    }));
+    const removeNewer = setProjectActions("p1", standaloneWorkbenchScope, () => ({
+      newSession: newer,
+    }));
     await runProjectAction("omnigent.project.newSession", "newSession", { projectId: "p1" });
     expect(newer).toHaveBeenCalledOnce();
     expect(older).not.toHaveBeenCalled();
@@ -59,7 +64,9 @@ describe("runProjectAction", () => {
   it("hands an action the mounted row doesn't offer to the host", async () => {
     const host = vi.fn(() => Promise.resolve());
     const removeHost = setProjectCommandHost(host);
-    const remove = setProjectActions("p2", () => ({ newSession: vi.fn() }));
+    const remove = setProjectActions("p2", standaloneWorkbenchScope, () => ({
+      newSession: vi.fn(),
+    }));
     await runProjectAction("omnigent.project.delete", "delete", { projectId: "p2" });
     expect(host).toHaveBeenCalledWith("p2", "delete");
     remove();
@@ -68,9 +75,13 @@ describe("runProjectAction", () => {
 
   it("runs the newest row that offers the action, falling through to older rows", async () => {
     const older = vi.fn();
-    const removeOlder = setProjectActions("p3", () => ({ openSettings: older }));
+    const removeOlder = setProjectActions("p3", standaloneWorkbenchScope, () => ({
+      openSettings: older,
+    }));
     const newest = vi.fn();
-    const removeNewest = setProjectActions("p3", () => ({ newSession: newest }));
+    const removeNewest = setProjectActions("p3", standaloneWorkbenchScope, () => ({
+      newSession: newest,
+    }));
     await runProjectAction("omnigent.project.openSettings", "openSettings", { projectId: "p3" });
     expect(older).toHaveBeenCalledTimes(1);
     removeNewest();

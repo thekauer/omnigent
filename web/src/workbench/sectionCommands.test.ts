@@ -1,5 +1,6 @@
 // The Projects section commands (menus plan MN5): they run what the newest mounted header offers
 // and refuse the rest, so a command never acts on a header that isn't drawn.
+import { standaloneWorkbenchScope } from "@/workbench/workbenchScope";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { CommandRegistry } from "@/vscodeExtensions/commands";
@@ -50,8 +51,8 @@ describe("runSectionAction", () => {
   it("runs the offered action of the newest mounted header", async () => {
     const older = vi.fn();
     const newer = vi.fn();
-    disposers.push(setSectionActions(() => ({ expandAll: older })));
-    disposers.push(setSectionActions(() => ({ expandAll: newer })));
+    disposers.push(setSectionActions(standaloneWorkbenchScope, () => ({ expandAll: older })));
+    disposers.push(setSectionActions(standaloneWorkbenchScope, () => ({ expandAll: newer })));
     await runSectionAction("omnigent.project.expandAll", "expandAll", {});
     expect(newer).toHaveBeenCalledTimes(1);
     expect(older).not.toHaveBeenCalled();
@@ -59,14 +60,14 @@ describe("runSectionAction", () => {
 
   it("falls through a newer header that doesn't offer the action to an older one", async () => {
     const older = vi.fn();
-    disposers.push(setSectionActions(() => ({ collapseAll: older })));
-    disposers.push(setSectionActions(() => ({ expandAll: vi.fn() })));
+    disposers.push(setSectionActions(standaloneWorkbenchScope, () => ({ collapseAll: older })));
+    disposers.push(setSectionActions(standaloneWorkbenchScope, () => ({ expandAll: vi.fn() })));
     await runSectionAction("omnigent.project.collapseAll", "collapseAll", {});
     expect(older).toHaveBeenCalledTimes(1);
   });
 
   it("refuses an action the header doesn't offer now", async () => {
-    disposers.push(setSectionActions(() => ({})));
+    disposers.push(setSectionActions(standaloneWorkbenchScope, () => ({})));
     await expect(
       runSectionAction("omnigent.project.collapseAll", "collapseAll", {}),
     ).rejects.toThrow("not offered here");
@@ -74,14 +75,14 @@ describe("runSectionAction", () => {
 
   it("passes the sort order to the header's sort", async () => {
     const sortBy = vi.fn();
-    disposers.push(setSectionActions(() => ({ sortBy })));
+    disposers.push(setSectionActions(standaloneWorkbenchScope, () => ({ sortBy })));
     await runSectionAction("omnigent.project.sortBy", "sortBy", { order: "manual" });
     expect(sortBy).toHaveBeenCalledWith("manual");
   });
 
   it("stops offering an action once its header unmounts", async () => {
     const expandAll = vi.fn();
-    const remove = setSectionActions(() => ({ expandAll }));
+    const remove = setSectionActions(standaloneWorkbenchScope, () => ({ expandAll }));
     remove();
     await expect(runSectionAction("omnigent.project.expandAll", "expandAll", {})).rejects.toThrow(
       "not shown here",

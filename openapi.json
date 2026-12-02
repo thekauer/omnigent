@@ -6542,6 +6542,16 @@
               }
             ]
           },
+          "menus": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProductMenusInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "settings": {
             "anyOf": [
               {
@@ -6638,6 +6648,152 @@
           }
         },
         "title": "ProductLayoutInfo",
+        "type": "object"
+      },
+      "ProductMenuContributionsInfo": {
+        "description": "One menu's extension filter (server config `product: menus: contributions:`).",
+        "properties": {
+          "allow": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allow"
+          },
+          "deny": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deny"
+          }
+        },
+        "title": "ProductMenuContributionsInfo",
+        "type": "object"
+      },
+      "ProductMenusInfo": {
+        "description": "The product's menus (server config `product: menus:`).\n\nHidden entries, commands hidden everywhere, replacements, order rules, per-menu extension\nfilters and locks (`true`, or the menu ids locked). The web app merges them with an\nembedding product's and a build's own. Unset keys are null.",
+        "properties": {
+          "closed": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed"
+          },
+          "contributions": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/ProductMenuContributionsInfo"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contributions"
+          },
+          "hidden": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hidden"
+          },
+          "hidden_commands": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hidden Commands"
+          },
+          "lock": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lock"
+          },
+          "order": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order"
+          },
+          "replace": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replace"
+          }
+        },
+        "title": "ProductMenusInfo",
         "type": "object"
       },
       "ProductSettingsInfo": {

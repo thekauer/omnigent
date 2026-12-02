@@ -32,7 +32,8 @@ The durable state to resume from. Update it in the same commit that lands each m
 | Validation 1 fixes | Done | The MN0-MN4 validation fixes (`web/src/menus/`, `vscodeExtensions/`, `shell/`): palette look-alike labels from the built-in rows the palette lists (both palettes, each refusal logged once); order rules kept per owner, so one extension's rule never blocks another's for an entry; the all-menus hide applies to every menu; malformed product order rules warned; confusables for Armenian, Lisu, Devanagari and Greek letters (single-script look-alikes); the host-drawn titles refused; toast titles capped; built-in shortcut labels only for registered built-in commands; tests for each. Decisions held back or flagged are in "Validation 1 rules" below. |
 | Step A | Done | Navigation in the menus key only: `workbench.view.hidden` is for views, and its navigation ids move into `sidebar/navigation.hidden` once the product config has settled (the server's answer or its failed probe) and the built-in extensions have started, in one comment-keeping path write (`ConfigurationService.updateUserPaths`), carrying every default hide over (`workbench/layoutSettings.ts`). Built-in navigation rows take `order` too (no customization: the manifest order, as before). Recovery items: `omnigent.openSettings` (Settings) and `workbench.action.showCommands` (the Command Palette) are real built-in commands per mount (`workbench/recoveryCommands.ts`, `workbench/mountRequests.ts`); `omnigent.openSettings` draws in `titleBar/right` only while a product's menu value fails closed (`omnigent.menus.recovery`; absent in stock; a new item for the user to confirm). Order precedence: the user's value over the product's default over `configurationDefaults`; a trusted rule over an extension's own; another extension's never applies. The side bar's contributed row re-checks its entry with the keys it was drawn with. No shortcut label is restored (stock looks unchanged). Tests: migration gating, carried defaults, comments, title bar recovery through the real manifest, navigation click gate, order pairs. |
 | MN5 | Done | Sessions and projects as contributions of the built-in extensions `omnigent.sessions` (`session/context` for the sidebar row's right-click and "...", the chat header's session menu and the kanban card, `omnigent.sessionMenu` = `sidebar` / `header` / `kanban`) and `omnigent.projects` (`project/context` for the project row, `conversations/section/title` for the Projects header's "..." and New project button, `omnigent.conversationSection` = `projects`), with `session/new` (the Sessions "+", a plain link while empty). Built-in commands take args and validate them (frozen copies, string ids): `omnigent.session.<action>` and `omnigent.project.<action>`, and the section commands; a mounted surface decides, newest first, falling through to the older ones that offer the action, then the app shell's command host runs it for a cached session or project (queued per request, each settled once, StrictMode-safe). Destructive commands open the host's confirmation whoever calls. `builtInSubmenu` `openInGrid` and `projectMove` (renamed from the project's Move kind); the ⌘K mirror agrees with the menus. Decisions: surface-only commands are `rename`, `showAgentInfo`, `moveUp`, `moveDown` (the host refuses them; a cached project refuses `rename`); `omnigent.project.custom` is `true` for a first-class project (has an id) and `false` for a label-only folder (no id, no args); the Sessions header has no `conversations/section/title` entries yet (only Projects); third-party section entries all go in "..." (none inline); the host's pin skips the row's pin-saving gate; the mute write runs lazily (`setConversationMuted`) so a long list adds no mutation observer per row; the header's Chat / Terminal / Files / Agents / Shells / Logs labels are refused to third parties; with no extension runtime the built-in items draw only with no product lock on `workbench.menus.customizations` (under a lock only the recovery entries). Held back for the user: the split button for a contributed `session/new` entry (the "+" draws the plain link whatever is contributed, marked `data-contributed-entries`); a Sessions-header `conversations/section/title` surface. Known, deferred to MN6: command surfaces are window-global, so with two embeds one embed's command can act on the other's newest surface for the same session. The e2e sources under `tests/e2e_ui/sessions/` are unchanged. Vitest covers the "Open in grid" submenu (`sessionMenuLists.test.tsx`). Open items, not yet characterized in vitest: the label-only folder's right-click list (a probe did not render the folder), the mobile sidebar and header project picker, and the contextBundle right-click family (covered by the harness dumps only). |
-| MN6 to MN14 | Not started | |
+| MN6 | Done | `product.menus` (`hidden`, `closed`, `hiddenCommands`, `replace`, `order`, `contributions`, `lock`) from the embed prop, `web/product.json` and the server's `product.menus` on `/v1/info` (`omnigent/server/server_config.py`, `openapi.json`), merged per key and per mount, fail closed (table in "Product control"). Layering: entry < `configurationDefaults` < product order and defaults < user setting < product `hidden`, `hiddenCommands`, `replace`, `lock`. Built-in palette rows, ⌘K rows and shortcuts honor `hiddenCommands` and `replace` (`builtIn` on the row, `menus/builtInRows.ts`); a replacement keeps the row's place, its title and icon come from the replacement, chains and unregistered targets close the item, and a third-party replacement must pass the menu's `contributions` (sidebar included). Palette rows, title bar buttons, view title actions and side bar navigation resolve and run in the mount that drew them (rule 13). Built-in navigation rows honor the product lock on the user's hides. Tests: vitest for parsing, merge, budgets, the registry, the gate and two mounts (`productMenus.test.ts`, `menuRegistryProduct.test.ts`, `embed.test.tsx`, `TitleBar.mounts.test.tsx`, `Sidebar.test.tsx`); pytest `test_server_config.py`, `test_openapi_drift.py`, `test_app.py`. Harness `--only-menus` (my-extensions `dev/verify/menus.py`): a product hides Share in the session menus and ⌘K, Fork is replaced in place in the row and header menus, a lock on `session/context` keeps the user's hide out, `contributions` denies the fixture in `view/title`, and two embeds with two policies differ. The existing screens 0 px, except `light-omni/settings-json` and `dark-omni/settings-json` (a few pixels outside the masks, identical on the pre-MN6 base: pre-existing, not MN6). Stock against upstream `8761ccdae8`: 0 px and identical accessibility snapshots on every screen both captured; 30 captures of the layout and settings screens timed out on the upstream checkout (they need fork features), so the screens baselines cover those. No new visible UI. Open: a container's `viewContainer/title` actions are still the active mount's; a command run from a non-active mount is gated by the active mount, except the rail view and title bar runs, which activate their mount first. Held back: none. |
+| MN7 to MN14 | Not started | |
 
 Paths are relative to `web/src/` unless they start with `my-extensions/`, `docs/` or `omnigent/`.
 Line numbers are from `fe8c061888`; "~" marks one read from a search offset.
@@ -346,6 +347,145 @@ interface ProductMenusConfig {
   the replacement's owner's; a replacement that isn't registered hides the item (closed).
 - `hiddenCommands` also covers built-in commands an extension would run through
   `executeCommand`.
+
+Built (MN6 part 1, config; part 2 applies it, below):
+
+- Server: `product: menus:` in the server config (`load_product_menus`, beside the layout and
+  theme blocks) is served on `/v1/info` as `product.menus`, snake_case (`hidden_commands`), in
+  `openapi.json`. The web reads the same keys camelCase from `web/product.json` and the embed prop.
+- Web: `web/src/menus/productMenus.ts` parses and budgets it (`PRODUCT_MENUS_MAX_CHARS`, UTF-16
+  units, ASCII-only ids so a lone surrogate is refused), and merges the three sources per key:
+  `hidden`, `hiddenCommands`, every `deny` and `lock` lists add up (`lock: true` wins);
+  `replace` and `order` per key by precedence; differing `allow` lists for one menu close it.
+- Fail closed (as above): a `lock` that isn't a boolean or menu ids locks every menu; a menus
+  value that isn't an object locks every menu; a malformed or over-budget `hiddenCommands` entry
+  closes every menu to third-party contributions; a malformed contributions menu key closes every
+  menu; a malformed or over-budget `allow`/`deny` entry (or an empty `allow`) closes that menu.
+  A closed menu is served as `{ deny: ["*"] }`. Other malformed entries are warned about and left
+  out. A malformed `hidden` entry (one that isn't a valid id, has no colon, or is over the budget)
+  closes the menu it names (`closed`, every menu when its menu id isn't readable), as rule 12 says.
+- Per mount: each mounted app's `ProductMenusPolicy` (`workbenchScope.productMenus`, the
+  standalone app's `standaloneProductMenus`) is built from its embed's `product.menus` over the
+  build's and the server's, with the same settled signal as the layout. `useProductMenus` reads it.
+
+Built (MN6 part 2, `web/src/menus/productMenuRules.ts`, `menuRegistry.ts`, `paletteContributions.ts`,
+`shell/TitleBar.tsx`, `vscodeExtensions/commands.ts`, `keybindings.ts`):
+
+- Layering per entry: the registry's own entries, then the configuration defaults and the product's
+  `order` (a trusted rule, so it places third-party entries too), then the user's
+  `workbench.menus.customizations`, then the product's `hidden`, `hiddenCommands`, `contributions`,
+  `replace` and `lock`. `lock` (`true`, or menu ids, `*` patterns) reads the menu's customization
+  without the user's value (`MenuRegistry.setCustomizations(all, withoutUser)`).
+- `hidden` removes an entry from its menu (`<menuId>:<id>`, patterns on both). A closed menu keeps
+  only `omnigent.openSettings`. `hiddenCommands` removes a command from every menu, its submenus
+  included, from both palettes' extension rows, and refuses to run: `CommandRegistry.execute`
+  (every extension's call, a menu's run, a keybinding) throws with a warning. The shell's own
+  built-in runs (`executeBuiltIn`) go through the same gate (part 8): a hidden built-in is refused,
+  a replaced one runs its replacement. The one exception is `setContext`, which the shell writes
+  itself and never routes. A hidden recovery command (`omnigent.openSettings`) is refused too.
+- `replace`: a built-in command's entry takes the replacement's command in its place (its group
+  and order), with the replacement owner's `when` and tooltip; the replacement's own entries in that
+  menu give way. A replacement that isn't registered, or is itself hidden, hides the entry. The
+  same mapping runs for `executeCommand` (`routeProductCommand`) and for the keybinding (the key
+  runs the replacement; a hidden command's key passes on).
+- `contributions`: a third party's entries in a menu must pass its `deny` list and, if set, its
+  `allow` list, for the menu and for `"*"`. Built-in entries and the title bar's built-in commands
+  are not filtered by it.
+- Per mount: the policy comes from the drawing mount (`useWorkbenchScope().productMenus`) for the
+  registry resolution (`MenuContext.product`), the palette rows (`useContributedPaletteCommands`,
+  `runContributedPaletteCommand(command, scope)`), and the title bar (`TitleBar`, which filters its
+  store by its own mount's policy). A run activates the drawing mount first, so the window's
+  `executeCommand` and keybindings follow the active mount (`activeProductMenus`, as
+  `ActiveProductLayoutPolicy` does for the layout).
+
+Built (MN6 part 3, `web/src/menus/builtInRows.ts`):
+
+- A palette row or ⌘K session row stands for a built-in command through its `builtIn` field, set where
+  the row is registered (`shell/appCommands.ts`: New chat, Go to Inbox, Go to Automations, Go to
+  Settings, both sidebar toggles, the View commands; `shell/quickPickAppCommands.ts`: Select theme;
+  `shell/openSessionCommands.ts`: Share and Fork as `omnigent.session.share` and `.fork`, which MN5 will
+  register; until then they are the ids the product names).
+- `hiddenCommands` removes the row from both palettes. `replace` keeps the row in place with the
+  replacement's title and icon, and runs the replacement in the mount that drew it; a replacement with
+  no declared title (not registered) removes the row.
+- The app shortcuts (new session, settings, sidebar toggles, the command palette) follow the same route
+  in the mount whose key was pressed: a hidden command's key passes on, a replaced one runs the
+  replacement. Stock: the same rows and handlers.
+
+Built (MN6 part 4, the window-level stores per mount):
+
+- The side bar's navigation and the title bar's contributed entries stay window-level, but each is a
+  `ProductKeyedEntries` (`web/src/menus/productKeyedEntries.ts`): `snapshotFor(policy)` resolves the
+  entries under a mount's own `product.menus` (one resolution per policy config, shared when the
+  config is empty). The views service sets the resolver and refreshes on context keys, menus,
+  customizations and registry changes (a product policy change included).
+- The side bar draws its mount's entries (`useContributedNavigation(policy)`), applies the mount's
+  `hidden` and `hiddenCommands` to the built-in rows (a `replace` draws the replacement in the row's place, and a
+  third-party replacement must pass the menu's `contributions`),
+  and a click resolves and runs under the mount's policy. The title bar draws and folds its mount's
+  entries; its clicks already resolved under the mount.
+- A rail view's title actions are resolved per mount when the mount's policy differs from the window's
+  active one (`ViewsService.titleActions(viewId, mount)`, set through `setMountViewActions`); a run
+  activates the drawing mount first. The active mount's snapshot is used as it is, so stock is the same.
+- Feature palette rows carry the built-in command they stand for (`FeaturePaletteRow.builtIn`), and
+  `useFeaturePaletteCommands` applies the mount's built-in row policy (hide, or replace in place).
+  Mapped: the Files tree's sort orders (`omnigent.files.sortBy*`), show or hide hidden files
+  (`omnigent.files.showHiddenFiles` or `hideHiddenFiles`, whichever the row shows now), and Reveal
+  Active File (`omnigent.revealInFiles`). Not mapped (no built-in command): the workspace's panel,
+  tab, history, side chat and full-screen commands and its shortcuts, the changes and pull request
+  commit rows, the sidebar filter and saved view rows, the diff review, file, selection and
+  code editor rows, and the files tree page's root rows.
+- Open: a container's `viewContainer/title` actions are still the active mount's; the window's command gate (`hiddenCommands` on a run from
+  a non-active mount) follows the active mount except for the rail view and title bar runs, which
+  activate their mount first.
+
+Fail-closed table (product `menus`):
+
+| Malformed or over-budget input | Effect |
+|---|---|
+| `lock` not a boolean or menu ids; a list with a bad entry | every menu locked (no user hiding or order there) |
+| `menus` not an object | every menu locked |
+| `hidden` entry with a readable menu id (`<menu>:...`) | that menu hides all but the recovery items |
+| `hidden` entry with no readable menu id, or no colon | every menu hides all but the recovery items |
+| `hiddenCommands` entry | every menu closed to third-party contributions |
+| `contributions` menu key, or a non-object menu value | every menu closed to third-party contributions (or that menu) |
+| `allow`/`deny` entry bad or over budget, or an empty `allow` | that menu closed to third-party contributions |
+| an unknown or misspelled key, or `hidden_commands` (snake_case) | every menu closed to third-party contributions |
+| `hidden` past 200 entries | the menus of the rest hide all but the recovery items |
+| `hiddenCommands` past 200 entries | every menu closed to third-party contributions |
+| `allow`/`deny` past 200 entries | that menu closed to third-party contributions |
+| `replace` past 500 entries, or over budget | the built-in command is hidden (its replacement left out) |
+| `order` past 500 items, or over budget | the item is hidden in its menu; past 500 menus, every menu hides all but the recovery items |
+| `closed` (the served form of a malformed `hidden`) | the menus it names hide all but the recovery items |
+| `order` rule (malformed), `replace` entry (malformed), other entries | left out with a warning |
+
+Built (MN6 part 8, review fixes):
+
+- A `closed` menu survives `/v1/info` and the last-known cache (the web accepts it on input).
+- The product maps are null-prototype objects: a `__proto__`, `constructor` or `toString` key is
+  data, and a menu's contributions are read with `Object.hasOwn`.
+- Replacement chains refuse: a target that is itself replaced or hidden hides the item, and the
+  router refuses the same chain for menus, palettes, keybindings and `executeCommand`. A
+  third-party replacement target must pass the menu's `contributions` filter. A replacement's
+  tone, tooltip and when come from its own registration, never the replaced built-in's.
+- The user's `sidebar/navigation` hide and order are read lock-aware (`menuCustomizationUnder`),
+  with or without an extension runtime.
+- Behavior change: third-party handlers receive frozen plain-JSON args (a deep copy), so a handler
+  that mutates its arguments no longer changes the caller's values.
+- The menus policy has no `settled()` (the last-known policy is the fail-closed baseline). The
+  keyed-entries cache keeps at most 16 resolved policies, and the side bar's navigation key includes
+  `command` and `when`.
+
+Not done in part 2 (left for the next part, or open):
+- The window-level stores (the side bar's navigation, the view title actions, the title bar's
+  store) are computed from the active mount's policy and re-computed when the active mount changes
+  (`MenuRegistry.productChanged`). A mount that isn't active draws them under the active mount's
+  hiding for the store, and each title bar filters by its own; the side bar's navigation and the
+  view titles don't yet filter by their own mount. Two mounts with different hiding of a navigation
+  item or a view title action therefore need the per-mount store (open).
+- Built-in palette rows and shortcuts: done in part 3 (below).
+- MN5 (session and project menus as built-in contributions) isn't on `extensible-ui` yet, so its
+  command surfaces are not per mount here.
 
 ### Trusted-tier seam
 

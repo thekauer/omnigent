@@ -5,6 +5,7 @@ import sessionsManifest from "@/builtinExtensions/omnigent.sessions/package.json
 import { type BuiltInMenuSource, resolveBuiltInMenu } from "@/menus/builtInMenuList";
 import { MenuIds } from "@/menus/menuItems";
 import type { ResolvedMenuItem } from "@/menus/menuRegistry";
+import type { ProductMenusConfig } from "@/menus/productMenus";
 
 const SESSIONS_SOURCE: BuiltInMenuSource = {
   extensionId: "omnigent.sessions",
@@ -12,11 +13,14 @@ const SESSIONS_SOURCE: BuiltInMenuSource = {
 };
 
 /** The `session/new` entries for the place, and the args their commands get. */
-export function resolveSessionNewMenu(facts: { projectId?: string } = {}): {
+export function resolveSessionNewMenu(
+  facts: { projectId?: string } = {},
+  product?: ProductMenusConfig,
+): {
   readonly items: readonly ResolvedMenuItem[];
   readonly args: { readonly projectId?: string };
 } {
-  const items = resolveBuiltInMenu(MenuIds.sessionNew, SESSIONS_SOURCE, {});
+  const items = resolveBuiltInMenu(MenuIds.sessionNew, SESSIONS_SOURCE, {}, product);
   const args = facts.projectId === undefined ? {} : { projectId: facts.projectId };
   return { items, args };
 }

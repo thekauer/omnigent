@@ -1,4 +1,5 @@
 import { QueryClient } from "@tanstack/react-query";
+import { standaloneWorkbenchScope } from "@/workbench/workbenchScope";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import sessionsManifest from "@/builtinExtensions/omnigent.sessions/package.json";
@@ -44,8 +45,8 @@ describe("runSessionAction", () => {
   it("runs the action the session's newest surface offers", async () => {
     const older = vi.fn();
     const newer = vi.fn();
-    const removeOlder = setSessionActions("s1", () => ({ pin: older }));
-    const removeNewer = setSessionActions("s1", () => ({ pin: newer }));
+    const removeOlder = setSessionActions("s1", standaloneWorkbenchScope, () => ({ pin: older }));
+    const removeNewer = setSessionActions("s1", standaloneWorkbenchScope, () => ({ pin: newer }));
     await runSessionAction("omnigent.session.pin", "pin", { sessionId: "s1" });
     expect(newer).toHaveBeenCalledOnce();
     expect(older).not.toHaveBeenCalled();
@@ -57,7 +58,7 @@ describe("runSessionAction", () => {
 
   it("reads the surface's current actions at run time", async () => {
     let offered: { rename?: () => void } = { rename: vi.fn() };
-    const remove = setSessionActions("s2", () => offered);
+    const remove = setSessionActions("s2", standaloneWorkbenchScope, () => offered);
     offered = {};
     const host = vi.fn(async () => {});
     const removeHost = setSessionCommandHost(host);
@@ -69,9 +70,14 @@ describe("runSessionAction", () => {
 
   it("runs the newest surface that offers the action, falling through to older ones", async () => {
     const older = vi.fn();
-    const removeOlder = setSessionActions("s3", () => ({ moveUp: older, stop: vi.fn() }));
+    const removeOlder = setSessionActions("s3", standaloneWorkbenchScope, () => ({
+      moveUp: older,
+      stop: vi.fn(),
+    }));
     const newest = vi.fn();
-    const removeNewest = setSessionActions("s3", () => ({ stop: newest }));
+    const removeNewest = setSessionActions("s3", standaloneWorkbenchScope, () => ({
+      stop: newest,
+    }));
     await runSessionAction("omnigent.session.moveUp", "moveUp", { sessionId: "s3" });
     expect(older).toHaveBeenCalledTimes(1);
     expect(newest).not.toHaveBeenCalled();
@@ -89,7 +95,7 @@ describe("runSessionAction", () => {
 
   it("refuses a session that is not open even when another session is", async () => {
     const pin = vi.fn();
-    const remove = setSessionActions("open", () => ({ pin }));
+    const remove = setSessionActions("open", standaloneWorkbenchScope, () => ({ pin }));
     await expect(
       runSessionAction("omnigent.session.pin", "pin", { sessionId: "closed" }),
     ).rejects.toThrow("not open here");
@@ -103,7 +109,7 @@ describe("registerSessionCommands", () => {
     const commands = new CommandRegistry();
     const removal = registerSessionCommands(commands);
     const archive = vi.fn();
-    const remove = setSessionActions("s3", () => ({ archive }));
+    const remove = setSessionActions("s3", standaloneWorkbenchScope, () => ({ archive }));
     for (const action of SESSION_ACTION_NAMES) {
       expect(commands.has(sessionCommandId(action))).toBe(true);
     }
@@ -135,7 +141,9 @@ describe("the host path", () => {
   it("hands an action no mounted surface offers to the host", async () => {
     const host = vi.fn(async () => {});
     const removeHost = setSessionCommandHost(host);
-    const removeSurface = setSessionActions("row", () => ({ pin: vi.fn() }));
+    const removeSurface = setSessionActions("row", standaloneWorkbenchScope, () => ({
+      pin: vi.fn(),
+    }));
     await runSessionAction("omnigent.session.stop", "stop", { sessionId: "row" });
     expect(host).toHaveBeenCalledWith("row", "stop");
     removeSurface();

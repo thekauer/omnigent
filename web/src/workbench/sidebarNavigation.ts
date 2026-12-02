@@ -21,6 +21,8 @@ import { type LayoutStateStore, layoutState } from "./layoutState";
 import { readUserViewChoices, type ViewChoices, VIEW_HIDDEN_SETTING } from "./layoutSettings";
 import { type ProductLayoutPolicy, productLayout } from "./productLayout";
 import { useWorkbenchScope } from "./workbenchScope";
+import { ProductKeyedEntries } from "@/menus/productKeyedEntries";
+import { activeProductMenus, type ProductMenusPolicy } from "@/menus/productMenus";
 
 export interface NavigationEntry {
   /** The command the entry runs (and its id for hiding). */
@@ -34,6 +36,8 @@ export interface NavigationEntry {
   readonly builtIn: boolean;
   /** The extension's name, shown as the row's tooltip (its provenance). */
   readonly provenance?: string;
+  /** The command a replaced built-in row runs (the product's), when it isn't `id`. */
+  readonly command?: string;
   /** A built-in's place in its manifest (`navigation@N`), the default order. */
   readonly order?: number;
 }
@@ -83,39 +87,52 @@ export interface ContributedNavigationEntry extends NavigationEntry {
   readonly active: boolean;
 }
 
-class ContributedNavigation {
-  private entries: readonly ContributedNavigationEntry[] = Object.freeze([]);
-  private readonly listeners = new Set<() => void>();
-
-  getSnapshot = (): readonly ContributedNavigationEntry[] => this.entries;
-
-  subscribe = (listener: () => void): (() => void) => {
-    this.listeners.add(listener);
-    return () => {
-      this.listeners.delete(listener);
-    };
-  };
-
-  set(entries: readonly ContributedNavigationEntry[]): void {
-    if (JSON.stringify(entries.map(keyOf)) === JSON.stringify(this.entries.map(keyOf))) return;
-    this.entries = Object.freeze([...entries]);
-    for (const listener of [...this.listeners]) listener();
-  }
+function keyOf(entry: ContributedNavigationEntry): unknown[] {
+  return [
+    entry.id,
+    entry.title,
+    entry.icon,
+    entry.extensionId,
+    entry.active,
+    entry.command,
+    entry.when?.source,
+  ];
 }
 
-function keyOf(entry: ContributedNavigationEntry): unknown[] {
-  return [entry.id, entry.title, entry.icon, entry.extensionId, entry.active];
+/**
+ * The window's contributed navigation entries, per mount's product policy (`snapshotFor`). The
+ * views service resolves them (`setResolver`); `set` gives the same list for every policy.
+ */
+class ContributedNavigation extends ProductKeyedEntries<ContributedNavigationEntry> {
+  constructor() {
+    super(keyOf);
+  }
+
+  set(entries: readonly ContributedNavigationEntry[]): void {
+    this.setResolver(() => entries);
+  }
 }
 
 /** The window's contributed navigation entries. */
 export const contributedNavigation = new ContributedNavigation();
 
-export function useContributedNavigation(): readonly ContributedNavigationEntry[] {
-  return useSyncExternalStore(
-    contributedNavigation.subscribe,
-    contributedNavigation.getSnapshot,
-    contributedNavigation.getSnapshot,
+/** The navigation entries under the mount's own policy (the window's active one without `policy`). */
+export function useContributedNavigation(
+  policy?: ProductMenusPolicy,
+): readonly ContributedNavigationEntry[] {
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      const stop = contributedNavigation.subscribe(listener);
+      const stopPolicy = policy?.subscribe(listener);
+      return () => {
+        stop();
+        stopPolicy?.();
+      };
+    },
+    [policy],
   );
+  const read = () => contributedNavigation.snapshotFor((policy ?? activeProductMenus).get());
+  return useSyncExternalStore(subscribe, read, read);
 }
 
 /**

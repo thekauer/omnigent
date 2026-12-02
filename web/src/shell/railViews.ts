@@ -3,7 +3,9 @@
 // the content area itself, so extension code never touches React or the DOM.
 
 import type * as omnigent from "omnigent";
-import { useMemo, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { activeProductMenus, useProductMenus } from "@/menus/productMenus";
+import type { MountActionScope } from "@/vscodeExtensions/viewsService";
 import type { WorkspaceChangedFile } from "@/hooks/useWorkspaceChangedFiles";
 import type { WhenClause } from "@/vscodeExtensions/when";
 import { RIGHT_PANEL_CONTAINER, viewContainers } from "@/workbench/viewContainers";
@@ -21,7 +23,11 @@ import {
   type ProductLayoutPolicy,
   useProductLayout,
 } from "@/workbench/productLayout";
-import { useWorkbenchScope } from "@/workbench/workbenchScope";
+import {
+  activateMountFor,
+  useWorkbenchScope,
+  type WorkbenchScope,
+} from "@/workbench/workbenchScope";
 
 /** A view's count badge on its tab, like VS Code's `ViewBadge`. */
 export interface RailViewBadge {
@@ -531,6 +537,84 @@ export function viewsOfContainer(
   return filtered;
 }
 
+/** A view's title actions under a mount's policy, from the views service (set by the extension host). */
+export interface MountViewActions {
+  actionsOf: (viewId: string, mount: MountActionScope) => RailViewTitleAction[];
+  /** A view container's title actions under a mount's policy. */
+  containerActionsOf: (containerId: string, mount: MountActionScope) => RailViewTitleAction[];
+  /** Calls `listener` when the actions may have changed (context keys, menus, settings). */
+  subscribe: (listener: () => void) => () => void;
+}
+
+let mountViewActions: MountViewActions | undefined;
+
+/** Sets (or clears, with `undefined`) the resolver of view title actions per mount. */
+export function setMountViewActions(actions: MountViewActions | undefined): void {
+  mountViewActions = actions;
+}
+
+export function currentMountViewActions(): MountViewActions | undefined {
+  return mountViewActions;
+}
+
+/**
+ * The snapshot's views with their title actions as `scope`'s own policy draws them. The window's
+ * active mount's views are drawn as the snapshot has them; another mount's are resolved again
+ * under its policy, and its runs activate it first.
+ */
+function useMountViewActions(
+  snapshot: RailViewsSnapshot,
+  scope: WorkbenchScope,
+): RailViewsSnapshot {
+  const product = useProductMenus(scope.productMenus);
+  const resolver = mountViewActions;
+  const differs = resolver !== undefined && product !== activeProductMenus.get();
+  const [revision, setRevision] = useState(0);
+  useEffect(
+    () => (differs ? resolver.subscribe(() => setRevision((count) => count + 1)) : undefined),
+    [differs, resolver],
+  );
+  return useMemo(() => {
+    // `revision` changes when the actions' inputs do: the actions are read again.
+    void revision;
+    if (!differs) return snapshot;
+    const mount: MountActionScope = { product, enter: () => activateMountFor(scope) };
+    return Object.freeze({
+      settled: snapshot.settled,
+      views: Object.freeze(
+        snapshot.views.map((view) =>
+          Object.freeze({ ...view, actions: resolver.actionsOf(view.id, mount) }),
+        ),
+      ),
+    });
+  }, [snapshot, scope, product, differs, resolver, revision]);
+}
+
+/**
+ * A view container's title actions as `scope`'s own policy draws them; `undefined` when the window's
+ * active mount's are the store's (the same policy), so the store is drawn as it is.
+ */
+export function useMountContainerTitleActions(
+  containerId: string,
+  scope: WorkbenchScope,
+): readonly RailViewTitleAction[] | undefined {
+  const product = useProductMenus(scope.productMenus);
+  const resolver = mountViewActions;
+  const differs = resolver !== undefined && product !== activeProductMenus.get();
+  const [revision, setRevision] = useState(0);
+  useEffect(
+    () => (differs ? resolver.subscribe(() => setRevision((count) => count + 1)) : undefined),
+    [differs, resolver],
+  );
+  return useMemo(() => {
+    // `revision` changes when the actions' inputs do: the actions are read again.
+    void revision;
+    if (!differs) return undefined;
+    const mount: MountActionScope = { product, enter: () => activateMountFor(scope) };
+    return Object.freeze(resolver.containerActionsOf(containerId, mount));
+  }, [containerId, scope, product, differs, resolver, revision]);
+}
+
 /** The views of `container` (the classic rail's by default; `null` for every view). */
 export function useRailViews(
   registry: RailViewRegistry = railViews,
@@ -542,10 +626,11 @@ export function useRailViews(
     registry.getSnapshot,
   );
   // This mount's product policy.
-  const { productLayout: policy } = useWorkbenchScope();
+  const scope = useWorkbenchScope();
+  const { productLayout: policy } = scope;
   const locations = useViewLocations();
   useProductLayout(policy);
-  return viewsOfContainer(snapshot, container, locations, policy);
+  return useMountViewActions(viewsOfContainer(snapshot, container, locations, policy), scope);
 }
 
 /**

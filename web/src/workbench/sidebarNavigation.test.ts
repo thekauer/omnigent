@@ -24,9 +24,11 @@ import {
   type NavigationEntry,
   NavigationEntries,
   builtInNavigationEntries,
+  contributedNavigation,
   orderNavigationEntries,
   pendingNavigationHidden,
 } from "./sidebarNavigation";
+import { activeProductMenus } from "@/menus/productMenus";
 
 const NEW_SESSION = NavigationEntries.newSession;
 const USAGE = NavigationEntries.usage;
@@ -355,5 +357,26 @@ describe("navigation order", () => {
     const customization = readMenuCustomizations(service).get(MENU);
     expect(customizedGroup(customization, USAGE, CONVERSATIONS)).toBeUndefined();
     expect(ids(orderNavigationEntries(entries, customization))).toEqual(ids(entries));
+  });
+});
+
+describe("contributed navigation keys", () => {
+  it("re-resolves a contributed row whose command changes under the same id", () => {
+    const base = {
+      id: "acme.tools.open",
+      title: "Open",
+      icon: undefined,
+      when: undefined,
+      extensionId: "acme.tools",
+      builtIn: false,
+      active: true,
+    };
+    // The window's active policy: the refresh re-resolves only the policies it has cached.
+    const active = activeProductMenus.get();
+    contributedNavigation.set([base]);
+    expect(contributedNavigation.snapshotFor(active)[0]?.command).toBeUndefined();
+    contributedNavigation.set([{ ...base, command: "acme.tools.run" }]);
+    expect(contributedNavigation.snapshotFor(active)[0]?.command).toBe("acme.tools.run");
+    contributedNavigation.set([]);
   });
 });

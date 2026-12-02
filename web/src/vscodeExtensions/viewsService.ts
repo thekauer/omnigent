@@ -35,6 +35,8 @@ import { MAX_MENU_TITLE_LENGTH, MenuIds, TITLE_BAR_MENUS } from "@/menus/menuIte
 import { MenuRegistry } from "@/menus/menuRegistry";
 import { type KeybindingSource, lookupPrimaryKeybinding } from "@/menus/keybindingLabels";
 import { runMenuEntry } from "@/menus/menuRunner";
+import type { ProductKeyedEntries } from "@/menus/productKeyedEntries";
+import type { ProductMenusConfig } from "@/menus/productMenus";
 import { plainTitle, titleSkeleton } from "@/menus/plainText";
 import type { CommandCaller } from "./commands";
 import { createTreeViewModel } from "./treeView";
@@ -122,6 +124,16 @@ interface MenuSurface {
   readonly overrides: Readonly<Record<string, string>>;
   readonly surfaceOwner: string | undefined;
   readonly args: unknown;
+  /** The product policy of the mount the surface is drawn in (the window's active one when unset). */
+  readonly product?: ProductMenusConfig;
+  /** Makes the drawing mount the one a run reaches, before the run. */
+  readonly enter?: () => void;
+}
+
+/** The mount an action set is drawn in: its product policy, and how a run reaches it. */
+export interface MountActionScope {
+  readonly product: ProductMenusConfig;
+  readonly enter: () => void;
 }
 
 /** How many inline buttons a third party draws per toolbar; the rest go to its "..." menu. */
@@ -147,7 +159,7 @@ export interface ViewsServiceOptions {
   /** Where contributed view containers go; the window's by default. */
   containers?: ViewContainerRegistry;
   /** Where other extensions' side bar navigation entries go; the window's by default. */
-  navigation?: { set: (entries: readonly ContributedNavigationEntry[]) => void };
+  navigation?: ProductKeyedEntries<ContributedNavigationEntry>;
   /** The commands and menu entries; a registry of the service's own by default. */
   menus?: MenuRegistry;
   /** The contributed keybindings, for the keys a menu entry shows. */
@@ -157,7 +169,7 @@ export interface ViewsServiceOptions {
   /** Whether the host owns `command`, so the app's shortcut for it may show (none by default). */
   isBuiltInCommand?: (command: string) => boolean;
   /** Where other extensions' `titleBar/*` entries go; the window's by default. */
-  titleBar?: { set: (entries: readonly ContributedTitleBarEntry[]) => void };
+  titleBar?: ProductKeyedEntries<ContributedTitleBarEntry>;
   contextKeys: ContextKeyService;
   /** Runs a command with JSON arguments for an extension (the window's command registry). */
   executeCommand: (
@@ -396,6 +408,8 @@ export class ViewsService {
   /** The loaded extensions' display names, for provenance. */
   private readonly displayNames = new Map<string, string>();
   private readonly unsubscribe: () => void;
+  private readonly navigation: ProductKeyedEntries<ContributedNavigationEntry>;
+  private readonly titleBar: ProductKeyedEntries<ContributedTitleBarEntry>;
   private workspaceSession: string | undefined;
 
   constructor(options: ViewsServiceOptions) {
@@ -404,6 +418,12 @@ export class ViewsService {
     // The context keys' owner check reads the loaded extensions from here.
     options.contextKeys.setExtensionIds(() => this.menuRegistry.loadedExtensions());
     const subscription = options.contextKeys.onDidChange(() => this.refreshActions());
+    // A product policy change (the active mount's) changes what the window's stores draw.
+    const registrySubscription = this.menuRegistry.onDidChange(() => this.refreshActions());
+    this.navigation = options.navigation ?? contributedNavigation;
+    this.titleBar = options.titleBar ?? contributedTitleBarEntries;
+    this.navigation.setResolver((product) => this.navigationEntries(product));
+    this.titleBar.setResolver((product) => this.titleBarEntries(product));
     // The settings' menu hiding and order changes what every menu draws.
     const customizationsSubscription = this.menuRegistry.onDidChangeCustomizations(() =>
       this.refreshActions(),
@@ -414,6 +434,7 @@ export class ViewsService {
     );
     this.unsubscribe = () => {
       subscription.dispose();
+      registrySubscription();
       customizationsSubscription();
       workspaceSubscription?.dispose();
     };
@@ -754,13 +775,15 @@ export class ViewsService {
     title: string,
     alt = false,
   ): () => Promise<void> {
-    return () =>
-      runMenuEntry(
+    return () => {
+      surface.enter?.();
+      return runMenuEntry(
         this.menuRegistry,
         { menuId: surface.menuId, path, alt },
         {
           lookup: this.options.contextKeys.lookup(surface.overrides),
           ...(surface.surfaceOwner === undefined ? {} : { surfaceOwner: surface.surfaceOwner }),
+          ...(surface.product === undefined ? {} : { product: surface.product }),
         },
         surface.args,
         this.options.executeCommand,
@@ -770,23 +793,26 @@ export class ViewsService {
           this.options.showError(`${title}: ${errorText(error)}`);
         },
       );
+    };
   }
 
-  /** The view/title actions of `viewId` under the current context keys. */
-  titleActions(viewId: string): RailViewTitleAction[] {
+  /** The view/title actions of `viewId` under the current context keys (and `mount`'s policy). */
+  titleActions(viewId: string, mount?: MountActionScope): RailViewTitleAction[] {
     return this.menuActions(
       MenuIds.viewTitle,
       { view: viewId },
       this.views.get(viewId)?.extensionId,
+      mount,
     );
   }
 
-  /** The viewContainer/title actions of `containerId` under the current context keys. */
-  containerTitleActions(containerId: string): RailViewTitleAction[] {
+  /** The viewContainer/title actions of `containerId` under the current context keys (and `mount`'s policy). */
+  containerTitleActions(containerId: string, mount?: MountActionScope): RailViewTitleAction[] {
     return this.menuActions(
       MenuIds.viewContainerTitle,
       { viewContainer: containerId },
       this.containers.get(containerId)?.extensionId,
+      mount,
     );
   }
 
@@ -794,13 +820,21 @@ export class ViewsService {
     menuId: string,
     overrides: Readonly<Record<string, string>>,
     surfaceOwner: string | undefined,
+    mount?: MountActionScope,
   ): RailViewTitleAction[] {
     const lookup = this.options.contextKeys.lookup(overrides);
-    const surface: MenuSurface = { menuId, overrides, surfaceOwner, args: undefined };
+    const surface: MenuSurface = {
+      menuId,
+      overrides,
+      surfaceOwner,
+      args: undefined,
+      ...(mount === undefined ? {} : { product: mount.product, enter: mount.enter }),
+    };
     const actions: RailViewTitleAction[] = [];
     const items = this.menuRegistry.resolve(menuId, {
       lookup,
       ...(surfaceOwner === undefined ? {} : { surfaceOwner }),
+      ...(mount === undefined ? {} : { product: mount.product }),
     });
     // A third party draws at most this many inline buttons per toolbar (security rule 6).
     const inlineCounts = new Map<string, number>();
@@ -916,6 +950,68 @@ export class ViewsService {
     return { provenance: this.displayNames.get(extensionId) ?? extensionId };
   }
 
+  /** The side bar's contributed navigation entries under `product` (a mount's policy). */
+  private navigationEntries(product: ProductMenusConfig): ContributedNavigationEntry[] {
+    const lookup = this.options.contextKeys.lookup();
+    const reserved = reservedNavigationIds();
+    return this.menuRegistry
+      .resolve(MenuIds.sidebarNavigation, { lookup, includeInactive: true, product })
+      .filter(
+        (item) => !item.builtIn && item.command !== "" && !reserved.has(item.command.toLowerCase()),
+      )
+      .map((item) => ({
+        id: item.command,
+        title: item.title,
+        icon: item.icon,
+        when: item.when,
+        extensionId: item.extensionId,
+        builtIn: false,
+        active: item.active,
+        provenance: this.provenanceOf(item.extensionId).provenance,
+        // Its own `@order` (a manifest's or the settings') orders it; none keeps the registry's.
+        order: (item.group ?? "").includes("@") ? item.order : undefined,
+      }));
+  }
+
+  /** The title bar's contributed command entries under `product` (a mount's policy). */
+  private titleBarEntries(product: ProductMenusConfig): ContributedTitleBarEntry[] {
+    const lookup = this.options.contextKeys.lookup();
+    // The title bar is a host toolbar with no "..." menu: a third party's buttons past its
+    // inline cap in a region aren't drawn (security rule 6).
+    const items = Object.entries(TITLE_BAR_MENUS).flatMap(([menuId, region]) => {
+      const drawn = new Map<string, number>();
+      return (
+        this.menuRegistry
+          .resolve(menuId, { lookup, includeInactive: true, product })
+          // A built-in command (the recovery items) draws here like a third party's, under its `when`.
+          .filter((item) => item.command !== "")
+          .filter((item) => {
+            if (!item.active) return true;
+            const count = (drawn.get(item.extensionId) ?? 0) + 1;
+            drawn.set(item.extensionId, count);
+            return count <= MAX_THIRD_PARTY_INLINE_ITEMS;
+          })
+          .map((item) => ({ extensionId: item.extensionId, item, region }))
+      );
+    });
+    return capPerExtension(items, MAX_TITLE_BAR_ITEMS_PER_EXTENSION).map(
+      ({ extensionId, item, region }) => ({
+        region,
+        command: item.command,
+        builtInItem: undefined,
+        title: item.title,
+        icon: item.icon,
+        tooltip: item.tooltip,
+        when: item.when,
+        extensionId,
+        group: item.group,
+        active: item.active,
+        builtIn: item.builtIn,
+        ...this.provenanceOf(extensionId),
+      }),
+    );
+  }
+
   private refreshActions(): void {
     const lookup = this.options.contextKeys.lookup();
     for (const [viewId, entry] of this.views) {
@@ -941,62 +1037,8 @@ export class ViewsService {
       }
       entry.handle.update({ active });
     }
-    const reserved = reservedNavigationIds();
-    (this.options.navigation ?? contributedNavigation).set(
-      this.menuRegistry
-        .resolve(MenuIds.sidebarNavigation, { lookup, includeInactive: true })
-        .filter(
-          (item) =>
-            !item.builtIn && item.command !== "" && !reserved.has(item.command.toLowerCase()),
-        )
-        .map((item) => ({
-          id: item.command,
-          title: item.title,
-          icon: item.icon,
-          when: item.when,
-          extensionId: item.extensionId,
-          builtIn: false,
-          active: item.active,
-          provenance: this.provenanceOf(item.extensionId).provenance,
-          // Its own `@order` (a manifest's or the settings') orders it; none keeps the registry's.
-          order: (item.group ?? "").includes("@") ? item.order : undefined,
-        })),
-    );
-    // The title bar is a host toolbar with no "..." menu: a third party's buttons past its
-    // inline cap in a region aren't drawn (security rule 6).
-    const titleBarItems = Object.entries(TITLE_BAR_MENUS).flatMap(([menuId, region]) => {
-      const drawn = new Map<string, number>();
-      return (
-        this.menuRegistry
-          .resolve(menuId, { lookup, includeInactive: true })
-          // A built-in command (the recovery items) draws here like a third party's, under its `when`.
-          .filter((item) => item.command !== "")
-          .filter((item) => {
-            if (!item.active) return true;
-            const count = (drawn.get(item.extensionId) ?? 0) + 1;
-            drawn.set(item.extensionId, count);
-            return count <= MAX_THIRD_PARTY_INLINE_ITEMS;
-          })
-          .map((item) => ({ extensionId: item.extensionId, item, region }))
-      );
-    });
-    (this.options.titleBar ?? contributedTitleBarEntries).set(
-      capPerExtension(titleBarItems, MAX_TITLE_BAR_ITEMS_PER_EXTENSION).map(
-        ({ extensionId, item, region }) => ({
-          region,
-          command: item.command,
-          builtInItem: undefined,
-          title: item.title,
-          icon: item.icon,
-          tooltip: item.tooltip,
-          when: item.when,
-          extensionId,
-          group: item.group,
-          active: item.active,
-          ...this.provenanceOf(extensionId),
-        }),
-      ),
-    );
+    this.navigation.refresh();
+    this.titleBar.refresh();
     const containerActions = new Map<string, readonly RailViewTitleAction[]>();
     for (const container of this.containers.getSnapshot().containers) {
       const actions = this.containerTitleActions(container.id);

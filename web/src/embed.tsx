@@ -68,6 +68,7 @@ import { resolveIdentity, setSessionHostResolver } from "./lib/identity";
 import { keepsDesktopLayout } from "./lib/desktopAppLayout";
 import type { ProductLayoutPolicy } from "./workbench/productLayout";
 import { isLayoutBreakpoints, type LayoutBreakpoints } from "./workbench/layoutViewport";
+import type { ProductMenusPolicy } from "./menus/productMenus";
 import { isMacElectronShell, isNativeShell } from "./lib/nativeBridge";
 import {
   applyStoredUiFontSize,
@@ -176,8 +177,8 @@ export interface OmnigentAppProps extends OmnigentHostConfig {
    * `product.theme`. `settings` (setting `defaults` and `locked` values, by key) merge the same
    * way across the mounts on the page, per key (`product/productConfig.ts`). `layout`
    * (`hiddenParts`, `hiddenContainers`, `hiddenViews`, `containerOrder`, `lockViewLocations`)
-   * is this mount's own: it applies to this app's workbench only, over the build's and the
-   * server's.
+   * and `menus` (`hidden`, `hiddenCommands`, `replace`, `order`, `contributions`, `lock`) are
+   * this mount's own: they apply to this app only, over the build's and the server's.
    */
   product?: ProductConfig;
   /**
@@ -443,15 +444,19 @@ function useEmbedProductTheme(product: ProductConfig | undefined) {
  * policy, over the build's and the server's. Applied before the first paint, so it already has
  * the product's defaults and hidden parts.
  */
-function useEmbedProductConfig(product: ProductConfig | undefined, layout: ProductLayoutPolicy) {
-  const key = plainDataKey([product?.settings, product?.layout]);
+function useEmbedProductConfig(
+  product: ProductConfig | undefined,
+  layout: ProductLayoutPolicy,
+  menus: ProductMenusPolicy,
+) {
+  const key = plainDataKey([product?.settings, product?.layout, product?.menus]);
   const latest = useRef(product);
   latest.current = product;
   const [source] = useState(() => {
     applyBootProductConfigs({ apply: false });
     // Set in the layout effect below (before the first paint): an initializer React discards
     // must leave nothing behind.
-    return createEmbedProductConfigSource(layout);
+    return createEmbedProductConfigSource(layout, menus);
   });
   const applied = useRef(key);
   useLayoutEffect(() => {
@@ -528,7 +533,7 @@ export function OmnigentApp({
   // shared by every OmnigentApp on the page. Dev-path extensions stay standalone only.
   useWindowExtensionHost();
   useEmbedProductTheme(product);
-  useEmbedProductConfig(product, workbench.productLayout);
+  useEmbedProductConfig(product, workbench.productLayout, workbench.productMenus);
   useEmbedBreakpoints(workbench, breakpoints);
 
   const routingApi = useMemo<RoutingApi>(() => {

@@ -4,6 +4,7 @@ import { ConfigurationService } from "@/configuration/configurationService";
 import { SettingsStore } from "@/configuration/settingsStore";
 import { FALLBACK_SERVER_INFO, type ServerInfo } from "@/lib/capabilities";
 import { setOmnigentHostConfig } from "@/lib/host";
+import { ProductMenusPolicy } from "@/menus/productMenus";
 import { ProductLayoutPolicy } from "@/workbench/productLayout";
 import {
   applyBootProductConfigs,
@@ -13,6 +14,7 @@ import {
   LAST_SERVER_PRODUCT_CONFIG_STORAGE_KEY,
   lastServerProductConfigKey,
   mergeProductConfigs,
+  mergeProductMenus,
   parseProductLayout,
   parseProductSettings,
   parseServerProductConfig,
@@ -64,6 +66,10 @@ afterEach(() => {
 
 function serverInfoLocking(key: string, value: string): ServerInfo {
   return { product: { settings: { locked: { [key]: value } } } } as unknown as ServerInfo;
+}
+
+function serverInfoWithProduct(product: Record<string, unknown>): ServerInfo {
+  return { product } as unknown as ServerInfo;
 }
 
 describe("product settings", () => {
@@ -233,7 +239,10 @@ describe("the product's sources", () => {
     expect(() => service.update("acme.layout.visible", true)).toThrow();
     expect(layout.viewLocationsLocked()).toBe(true);
     // A mounted embed's fields win over the build's.
-    const embed = createEmbedProductConfigSource(new ProductLayoutPolicy());
+    const embed = createEmbedProductConfigSource(
+      new ProductLayoutPolicy(),
+      new ProductMenusPolicy(),
+    );
     embed.set({ settings: { defaults: { "acme.layout.location": "a" } } });
     expect(service.getValue("acme.layout.location")).toBe("a");
     embed.set(undefined);
@@ -265,7 +274,7 @@ describe("the product config's settled signal", () => {
       configuration: configuration(),
       standaloneLayout: standalone,
     });
-    const embed = createEmbedProductConfigSource(mount);
+    const embed = createEmbedProductConfigSource(mount, new ProductMenusPolicy());
     embed.set({ layout: { lockViewLocations: false } });
     // Before the server answers, the mount's config is not settled.
     expect(mount.settled()).toBe(false);
@@ -292,8 +301,8 @@ describe("each mount's product layout", () => {
     setProductConfig("build", { layout: { hiddenViews: ["acme.build"] } });
     const first = new ProductLayoutPolicy();
     const second = new ProductLayoutPolicy();
-    const firstSource = createEmbedProductConfigSource(first);
-    const secondSource = createEmbedProductConfigSource(second);
+    const firstSource = createEmbedProductConfigSource(first, new ProductMenusPolicy());
+    const secondSource = createEmbedProductConfigSource(second, new ProductMenusPolicy());
     firstSource.set({ layout: { hiddenViews: ["acme.one"], containerOrder: ["omnigent.inbox"] } });
     secondSource.set({ layout: { lockViewLocations: true } });
     expect(first.get()).toEqual({
@@ -318,8 +327,14 @@ describe("each mount's product layout", () => {
       configuration: service,
       standaloneLayout: new ProductLayoutPolicy(),
     });
-    const first = createEmbedProductConfigSource(new ProductLayoutPolicy());
-    const second = createEmbedProductConfigSource(new ProductLayoutPolicy());
+    const first = createEmbedProductConfigSource(
+      new ProductLayoutPolicy(),
+      new ProductMenusPolicy(),
+    );
+    const second = createEmbedProductConfigSource(
+      new ProductLayoutPolicy(),
+      new ProductMenusPolicy(),
+    );
     first.set({ settings: { defaults: { "acme.layout.location": "a" } } });
     expect(service.getValue("acme.layout.location")).toBe("a");
     second.set({ settings: { defaults: { "acme.layout.location": "b" } } });
@@ -333,7 +348,7 @@ describe("each mount's product layout", () => {
     const standalone = new ProductLayoutPolicy();
     restore = setProductConfigSinks({ configuration: service, standaloneLayout: standalone });
     const mount = new ProductLayoutPolicy();
-    const source = createEmbedProductConfigSource(mount);
+    const source = createEmbedProductConfigSource(mount, new ProductMenusPolicy());
     source.set({
       settings: { defaults: { "acme.layout.location": "a" } },
       layout: { hiddenViews: ["acme.one"] },
@@ -479,5 +494,127 @@ describe("an embedder without a serverIdentity", () => {
     );
     expect(embedWarnings).toHaveLength(1);
     expect(String(embedWarnings[0]![0])).toContain(window.location.origin);
+  });
+});
+
+describe("each mount's product menus", () => {
+  it("is built from the mount's own product over the build's and the server's", () => {
+    const service = configuration();
+    const standaloneMenus = new ProductMenusPolicy();
+    restore = setProductConfigSinks({
+      configuration: service,
+      standaloneLayout: new ProductLayoutPolicy(),
+      standaloneMenus,
+    });
+    setProductConfig("build", { menus: { hidden: ["session/context:acme.build"] } });
+    const firstMenus = new ProductMenusPolicy();
+    const secondMenus = new ProductMenusPolicy();
+    const first = createEmbedProductConfigSource(new ProductLayoutPolicy(), firstMenus);
+    const second = createEmbedProductConfigSource(new ProductLayoutPolicy(), secondMenus);
+    first.set({ menus: { hidden: ["session/context:acme.one"], lock: ["session/context"] } });
+    second.set({ menus: { lock: true, contributions: { "*": { deny: ["acme.*"] } } } });
+    expect(firstMenus.get()).toEqual({
+      hidden: ["session/context:acme.one", "session/context:acme.build"],
+      lock: ["session/context"],
+    });
+    expect(secondMenus.get()).toEqual({
+      hidden: ["session/context:acme.build"],
+      lock: true,
+      contributions: { "*": { deny: ["acme.*"] } },
+    });
+    // The standalone app never sees a mount's product.
+    expect(standaloneMenus.get()).toEqual({ hidden: ["session/context:acme.build"] });
+    first.release();
+    second.release();
+  });
+
+  it("reads the server's snake_case block, renaming hidden_commands", () => {
+    expect(
+      parseServerProductConfig({
+        menus: {
+          hidden: ["session/context:omnigent.share"],
+          hidden_commands: ["omnigent.fork"],
+          lock: null,
+          contributions: { "*": { allow: null, deny: ["*"] } },
+        },
+      }),
+    ).toEqual({
+      menus: {
+        hidden: ["session/context:omnigent.share"],
+        hiddenCommands: ["omnigent.fork"],
+        contributions: { "*": { deny: ["*"] } },
+      },
+    });
+  });
+
+  it("merges the sources per field: the server's menus are the lowest", () => {
+    expect(
+      mergeProductMenus([
+        { menus: { hidden: ["a:one"] } },
+        undefined,
+        { menus: { hidden: ["a:one", "a:two"], lock: true } },
+      ]),
+    ).toEqual({ hidden: ["a:one", "a:two"], lock: true });
+  });
+
+  it("keeps the last-known menus when the server's probe fails", () => {
+    const service = configuration();
+    const standaloneMenus = new ProductMenusPolicy();
+    restore = setProductConfigSinks({
+      configuration: service,
+      standaloneLayout: new ProductLayoutPolicy(),
+      standaloneMenus,
+    });
+    setOmnigentHostConfig({ serverIdentity: "server-menus" });
+    applyServerProductConfig(
+      serverInfoWithProduct({ menus: { lock: true, hidden_commands: ["omnigent.fork"] } }),
+    );
+    expect(standaloneMenus.get()).toEqual({ lock: true, hiddenCommands: ["omnigent.fork"] });
+    resetProductConfigsForTests();
+    applyServerProductConfig(FALLBACK_SERVER_INFO);
+    expect(standaloneMenus.get()).toEqual({ lock: true, hiddenCommands: ["omnigent.fork"] });
+  });
+
+  it("takes the server's menus from the real /v1/info probe into the standalone policy", async () => {
+    // The probe's parse keeps only the fields it names: `menus` must be one of them.
+    vi.resetModules();
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      statusText: "OK",
+      json: async () => ({
+        product: {
+          menus: {
+            hiddenCommands: ["omnigent.session.share"],
+            replace: { "omnigent.session.fork": "acme.fixture.run" },
+            lock: ["session/context"],
+          },
+        },
+      }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const { resolveServerInfo } = await import("@/lib/capabilities");
+      const fresh = await import("./productConfig");
+      const standaloneMenus = new ProductMenusPolicy();
+      const service = configuration();
+      const restoreSinks = fresh.setProductConfigSinks({
+        configuration: service,
+        standaloneLayout: new ProductLayoutPolicy(),
+        standaloneMenus,
+      });
+      try {
+        fresh.applyServerProductConfig(await resolveServerInfo());
+        expect(standaloneMenus.get()).toEqual({
+          hiddenCommands: ["omnigent.session.share"],
+          replace: { "omnigent.session.fork": "acme.fixture.run" },
+          lock: ["session/context"],
+        });
+      } finally {
+        restoreSinks();
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

@@ -15,6 +15,7 @@ import { useEffect, useRef } from "react";
 
 import { isMacPlatform } from "@/lib/hotkeys";
 import { matchesShortcut } from "@/lib/shortcuts/registry";
+import { builtInRouteIn, runReplacementCommand, SHOW_COMMANDS_COMMAND } from "@/menus/builtInRows";
 import { isActiveWorkbenchScopeForEvent, useWorkbenchScope } from "@/workbench/workbenchScope";
 
 /** Monaco: ⌘K and Ctrl+K are both chord prefixes, on every platform. */
@@ -79,12 +80,17 @@ export function useCommandPaletteHotkey(
       if (!sessionSearch && !isCommandPaletteHotkey(e, isMac)) return;
       // Leave the chord to a surface that actually consumes it.
       if (focusOwnsHotkey(e) || latest.current.isActive?.() === false) return;
+      // The product may hide the palette's built-in command (the chord passes on) or replace it.
+      const route = sessionSearch ? undefined : builtInRouteIn(SHOW_COMMANDS_COMMAND, scope);
+      if (route && "passOn" in route) return;
       // Claim the chord: preventDefault drops the browser default (Ctrl+K
       // focuses the address bar). stopPropagation mirrors the sibling hotkey
       // hooks; no other listener binds ⌘K, so it's belt-and-suspenders.
       e.preventDefault();
       e.stopPropagation();
       if (sessionSearch) latest.current.onSessionSearch?.();
+      else if (route && route.command !== SHOW_COMMANDS_COMMAND)
+        runReplacementCommand(route.command, scope);
       else latest.current.onToggle();
     };
     // Capture phase: the desktop shell renders the embed build over a

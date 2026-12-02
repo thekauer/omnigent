@@ -3,6 +3,12 @@
 import { useMemo, useRef, useSyncExternalStore } from "react";
 import { DEFAULT_RAIL_VIEW_ICON, railViewIcon } from "@/shell/railViewIcons";
 import {
+  activateWorkbenchScope,
+  activeWorkbenchScope,
+  useWorkbenchScope,
+  type WorkbenchScope,
+} from "@/workbench/workbenchScope";
+import {
   AVAILABLE,
   type PaletteCommand,
   unavailableBecause,
@@ -17,6 +23,7 @@ import {
   contributedPaletteCommands,
   runnablePaletteCommand,
 } from "./paletteContributions";
+import { type ProductMenusConfig, useProductMenus } from "./productMenus";
 
 /** The palette group's heading and its rows' id prefix. */
 export const EXTENSION_COMMANDS_HEADING = "Extensions";
@@ -57,16 +64,23 @@ function paletteOptionsOf(runtime: ExtensionRuntime): ContributedPaletteOptions 
   return { displayName: (extensionId) => runtime.displayNameOf(extensionId), builtInLabels };
 }
 
-/** Runs a row's command if the palette still lists it and it is enabled, for its owner. */
-export function runContributedPaletteCommand(command: string): void {
+/**
+ * Runs a row's command if the palette still lists it and it is enabled, for its owner, in the mount
+ * that drew the row (`scope`, which activates first): its product policy decides the row.
+ */
+export function runContributedPaletteCommand(
+  command: string,
+  scope: WorkbenchScope = activeWorkbenchScope(),
+): void {
   const runtime = currentExtensionHost();
   if (!runtime) return;
+  activateWorkbenchScope(scope);
   const row = runnablePaletteCommand(
     runtime.menus,
     runtime.contextKeys.lookup(),
     command,
     (id) => runtime.commands.has(id),
-    paletteOptionsOf(runtime),
+    { ...paletteOptionsOf(runtime), product: scope.productMenus.get() },
   );
   if (!row) return;
   runtime.commands
@@ -79,18 +93,24 @@ export function runContributedPaletteCommand(command: string): void {
 }
 
 /** The palette rows of the window's extensions' commands now (also after the palette closed). */
-export function currentContributedPaletteCommands(): PaletteCommand[] {
+export function currentContributedPaletteCommands(
+  scope: WorkbenchScope = activeWorkbenchScope(),
+): PaletteCommand[] {
   const runtime = currentExtensionHost();
-  return runtime ? paletteCommandsOf(runtime) : NO_COMMANDS;
+  return runtime ? paletteCommandsOf(runtime, scope.productMenus.get(), scope) : NO_COMMANDS;
 }
 
-function paletteCommandsOf(runtime: ExtensionRuntime): PaletteCommand[] {
+function paletteCommandsOf(
+  runtime: ExtensionRuntime,
+  product: ProductMenusConfig,
+  scope: WorkbenchScope,
+): PaletteCommand[] {
   const rows = contributedPaletteCommands(
     runtime.menus,
     runtime.contextKeys.lookup(),
     runtime.keybindings,
     (command) => runtime.commands.has(command),
-    paletteOptionsOf(runtime),
+    { ...paletteOptionsOf(runtime), product },
   );
   if (rows.length === 0) return NO_COMMANDS;
   return rows.map((row): PaletteCommand => ({
@@ -103,12 +123,15 @@ function paletteCommandsOf(runtime: ExtensionRuntime): PaletteCommand[] {
     availability: row.enabled ? AVAILABLE : NOT_ENABLED,
     // Run once the palette closed and gave focus back, so the command may move it.
     movesFocus: true,
-    run: () => runContributedPaletteCommand(row.command),
+    run: () => runContributedPaletteCommand(row.command, scope),
   }));
 }
 
 /** The rows of the extensions' commands while `open`; none while closed. */
 export function useContributedPaletteCommands(open: boolean): PaletteCommand[] {
+  // The rows of the mount that draws the palette, under its own product policy.
+  const scope = useWorkbenchScope();
+  const product = useProductMenus(scope.productMenus);
   const runtime = open ? currentExtensionHost() : undefined;
   const lastRows = useRef<{ digest: string; commands: PaletteCommand[] }>({
     digest: "",
@@ -120,11 +143,11 @@ export function useContributedPaletteCommands(open: boolean): PaletteCommand[] {
   );
   return useMemo(() => {
     if (!runtime || version === "") return NO_COMMANDS;
-    const commands = paletteCommandsOf(runtime);
+    const commands = paletteCommandsOf(runtime, product, scope);
     // The same array while the rows read the same: a context key write elsewhere re-renders nothing.
     const digest = JSON.stringify(commands.map(({ run: _run, icon: _icon, ...row }) => row));
     if (digest === lastRows.current.digest) return lastRows.current.commands;
     lastRows.current = { digest, commands };
     return commands;
-  }, [runtime, version]);
+  }, [runtime, version, product, scope]);
 }

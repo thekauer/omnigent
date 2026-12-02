@@ -14,7 +14,10 @@ import { themeService } from "./theme/themeService";
 import { colorThemes } from "./theme/colorThemes";
 import { getEmbedRoot, getEmbedScopeRoot } from "./lib/host";
 import { productLayout, standaloneProductLayout } from "./workbench/productLayout";
-import { activeWorkbenchScope } from "./workbench/workbenchScope";
+import { activateWorkbenchScope, activeWorkbenchScope } from "./workbench/workbenchScope";
+import { parseContributions } from "./vscodeExtensions/contributions";
+import { currentExtensionHost } from "./vscodeExtensions/extensionHost";
+import { runContributedPaletteCommand } from "./menus/useContributedPaletteCommands";
 
 // Exercise the embed's real providers and native detection without loading
 // routed pages, editors, or terminals unrelated to the window chrome.
@@ -387,6 +390,71 @@ describe("embed workbenches", () => {
       false,
       false,
     ]);
+    second.unmount();
+    first.unmount();
+    await act(async () => {});
+  });
+
+  it("apply each mount's product menus: hidden in one, shown in the other, and a run never crosses", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const first = render(
+      embedApp({
+        basename: "/menus-a",
+        workbenchId: "menus-a",
+        product: {
+          menus: { hidden: ["view/title:acme.menus.run"], hiddenCommands: ["acme.menus.stop"] },
+        },
+      }),
+    );
+    const firstScope = activeWorkbenchScope();
+    const second = render(
+      embedApp({ basename: "/menus-b", workbenchId: "menus-b", product: { menus: {} } }),
+    );
+    const secondScope = activeWorkbenchScope();
+    const runtime = currentExtensionHost();
+    expect(runtime).toBeDefined();
+    const host = runtime!;
+    const stopped = vi.fn(() => "stopped");
+    const { contributions } = parseContributions("acme.menus", {
+      commands: [
+        { command: "acme.menus.run", title: "Run" },
+        { command: "acme.menus.stop", title: "Stop" },
+      ],
+      menus: { "view/title": [{ command: "acme.menus.run" }, { command: "acme.menus.stop" }] },
+    });
+    const removeExtension = host.menus.addExtension("acme.menus", contributions);
+    const removeCommand = host.commands.register("acme.menus", "acme.menus.stop", stopped);
+    const drawn = (scope: typeof firstScope) =>
+      host.menus
+        .resolve("view/title", {
+          lookup: host.contextKeys.lookup(),
+          product: scope.productMenus.get(),
+        })
+        .map((item) => item.id);
+    // Each mount draws its own menu.
+    expect(drawn(firstScope)).not.toContain("acme.menus.run");
+    expect(drawn(secondScope)).toContain("acme.menus.run");
+    // A run through the window's commands follows the active mount's policy.
+    activateWorkbenchScope(firstScope);
+    await expect(host.commands.execute("acme.menus.stop", [], () => {})).rejects.toThrow(
+      /hidden by the product/,
+    );
+    expect(stopped).not.toHaveBeenCalled();
+    activateWorkbenchScope(secondScope);
+    await expect(host.commands.execute("acme.menus.stop", [], () => {})).resolves.toBe("stopped");
+    expect(stopped).toHaveBeenCalledTimes(1);
+    // A palette row runs in the mount that drew it: the first mount hides the command, so its row
+    // runs nothing, and the second's row runs the command in the second mount.
+    activateWorkbenchScope(secondScope);
+    runContributedPaletteCommand("acme.menus.stop", firstScope);
+    expect(activeWorkbenchScope()).toBe(firstScope);
+    expect(stopped).toHaveBeenCalledTimes(1);
+    runContributedPaletteCommand("acme.menus.stop", secondScope);
+    expect(activeWorkbenchScope()).toBe(secondScope);
+    await act(async () => {});
+    expect(stopped).toHaveBeenCalledTimes(2);
+    removeCommand.dispose();
+    removeExtension();
     second.unmount();
     first.unmount();
     await act(async () => {});

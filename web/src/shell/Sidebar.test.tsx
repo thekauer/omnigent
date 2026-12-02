@@ -4,6 +4,7 @@ import { contributedNavigation } from "@/workbench/sidebarNavigation";
 import { configurationService } from "@/configuration/configurationService";
 import { MENU_CUSTOMIZATIONS_SETTING, readMenuCustomizations } from "@/menus/menuCustomizations";
 import { MenuRegistry } from "@/menus/menuRegistry";
+import { standaloneProductMenus } from "@/menus/productMenus";
 import { CommandRegistry } from "@/vscodeExtensions/commands";
 import { ContextKeyService } from "@/vscodeExtensions/contextKeys";
 import { parseContributions } from "@/vscodeExtensions/contributions";
@@ -1229,6 +1230,103 @@ describe("Sidebar session list", () => {
     expect(within(primaryNav).getByTestId("inbox-button")).toBeInTheDocument();
     act(() => configurationService.update(MENU_CUSTOMIZATIONS_SETTING, undefined));
     expect(within(primaryNav).getByTestId("new-chat-button")).toBeInTheDocument();
+  });
+
+  it("draws the built-in navigation rows a product locks, whatever the user hid", () => {
+    standaloneProductMenus.set({ lock: ["sidebar/navigation"] });
+    try {
+      mockConversations(THREE_TYPE_CONVERSATIONS);
+      renderSidebar();
+      const primaryNav = screen.getByTestId("sidebar-primary-nav");
+      act(() =>
+        configurationService.update(MENU_CUSTOMIZATIONS_SETTING, {
+          "sidebar/navigation": { hidden: ["omnigent.newSession"] },
+        }),
+      );
+      // The user's hide is not read under the product's lock: the row still draws.
+      expect(within(primaryNav).getByTestId("new-chat-button")).toBeInTheDocument();
+    } finally {
+      standaloneProductMenus.set(null);
+      act(() => configurationService.update(MENU_CUSTOMIZATIONS_SETTING, undefined));
+    }
+  });
+
+  it("closes a built-in navigation row whose third-party replacement the product's contributions deny", () => {
+    const menus = new MenuRegistry();
+    menus.addExtension(
+      "acme.tools",
+      parseContributions("acme.tools", {
+        commands: [{ command: "acme.tools.open", title: "Acme tools" }],
+        menus: { "sidebar/navigation": [{ command: "acme.tools.open" }] },
+      }).contributions,
+    );
+    extensionRuntime.current = {
+      menus,
+      commands: new CommandRegistry(),
+      contextKeys: new ContextKeyService(),
+      isCommandEnabled: () => true,
+    };
+    try {
+      mockConversations(THREE_TYPE_CONVERSATIONS);
+      // The views service leaves a denied entry out of the contributed list; the registry still
+      // knows the command, so only the replacement's owner check closes the row.
+      contributedNavigation.set([]);
+      standaloneProductMenus.set({
+        replace: { "omnigent.newSession": "acme.tools.open" },
+        contributions: { "sidebar/navigation": { deny: ["acme.*"] } },
+      });
+      renderSidebar();
+      const primaryNav = screen.getByTestId("sidebar-primary-nav");
+      // The denied replacement takes the row's place with it: neither the built-in nor the third party draws.
+      expect(within(primaryNav).queryByTestId("new-chat-button")).toBeNull();
+      expect(within(primaryNav).queryByRole("button", { name: "Acme tools" })).toBeNull();
+    } finally {
+      standaloneProductMenus.set(null);
+      extensionRuntime.current = undefined;
+      contributedNavigation.set([]);
+    }
+  });
+
+  it("draws a built-in navigation row's third-party replacement the product's contributions allow", () => {
+    const menus = new MenuRegistry();
+    menus.addExtension(
+      "acme.tools",
+      parseContributions("acme.tools", {
+        commands: [{ command: "acme.tools.open", title: "Acme tools" }],
+        menus: { "sidebar/navigation": [{ command: "acme.tools.open" }] },
+      }).contributions,
+    );
+    extensionRuntime.current = {
+      menus,
+      commands: new CommandRegistry(),
+      contextKeys: new ContextKeyService(),
+      isCommandEnabled: () => true,
+    };
+    try {
+      mockConversations(THREE_TYPE_CONVERSATIONS);
+      contributedNavigation.set([
+        {
+          id: "acme.tools.open",
+          title: "Acme tools",
+          icon: "workflow",
+          when: undefined,
+          extensionId: "acme.tools",
+          builtIn: false,
+          active: true,
+        },
+      ]);
+      standaloneProductMenus.set({
+        replace: { "omnigent.newSession": "acme.tools.open" },
+        contributions: { "sidebar/navigation": { deny: ["other.*"] } },
+      });
+      renderSidebar();
+      const primaryNav = screen.getByTestId("sidebar-primary-nav");
+      expect(within(primaryNav).getByRole("button", { name: "Acme tools" })).toBeInTheDocument();
+    } finally {
+      standaloneProductMenus.set(null);
+      extensionRuntime.current = undefined;
+      contributedNavigation.set([]);
+    }
   });
 
   it("runs a contributed navigation row only while the menus still draw it, checked at the click", () => {

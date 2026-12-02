@@ -54,6 +54,11 @@ export interface PaletteCommand {
    * place, such as the session switcher; it returns focus where the palette would.
    */
   continuesAs?: string;
+  /**
+   * The built-in command this row stands for (`omnigent.newSession` for New chat). The product's
+   * `hiddenCommands` removes the row, and its `replace` runs the replacement in its place.
+   */
+  builtIn?: string;
   /** The shortcut that runs it outside the palette; its active chord shows at the row's end. */
   shortcut?: ShortcutId;
   /**

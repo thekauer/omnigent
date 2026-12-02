@@ -32,12 +32,21 @@ export interface FilesTreeOptions {
   onShowHiddenChange: (showHidden: boolean) => void;
 }
 
+/** The built-in command each sort order is (the Files views' "Sort by" commands). */
+const FILES_SORT_BUILT_INS: Readonly<Record<ChangedSort, string>> = {
+  alpha: "omnigent.files.sortByName",
+  recent: "omnigent.files.sortByRecent",
+  size: "omnigent.files.sortBySize",
+  type: "omnigent.files.sortByType",
+};
+
 /** ⌘K's rows: a sort order other than the current one, and showing or hiding hidden files. */
 export function filesTreeOptionCommands(options: FilesTreeOptions): PaletteCommand[] {
   const { sort, onSortChange, showHidden, onShowHiddenChange } = options;
   return [
     ...CHANGED_SORT_OPTIONS.map(({ value, label, Icon }) => ({
       id: `files-tree-sort:${value}`,
+      builtIn: FILES_SORT_BUILT_INS[value],
       label: `Sort Files Tree by ${label}`,
       icon: Icon,
       keywords: ["sort", "order", "files", "tree", label.toLowerCase()],
@@ -46,6 +55,7 @@ export function filesTreeOptionCommands(options: FilesTreeOptions): PaletteComma
     })),
     {
       id: "files-tree-hidden",
+      builtIn: showHidden ? "omnigent.files.hideHiddenFiles" : "omnigent.files.showHiddenFiles",
       label: showHidden ? HIDE_HIDDEN_FILES_LABEL : SHOW_HIDDEN_FILES_LABEL,
       icon: showHidden ? EyeOffIcon : EyeIcon,
       keywords: ["hidden", "dotfiles", "files", "tree", "ignored"],

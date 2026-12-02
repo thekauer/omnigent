@@ -16,8 +16,18 @@ import { cn } from "@/lib/utils";
 import type { TitleBarItemKind } from "@/vscodeExtensions/contributions";
 import { currentExtensionHost } from "@/vscodeExtensions/extensionHost";
 import { type LayoutService, Parts, partHook } from "@/workbench/layoutService";
-import { useWorkbenchScope } from "@/workbench/workbenchScope";
+import {
+  activateWorkbenchScope,
+  useWorkbenchScope,
+  type WorkbenchScope,
+} from "@/workbench/workbenchScope";
 import { customizedGroup, isHiddenByCustomization } from "@/menus/menuCustomizations";
+import {
+  productAllowsContribution,
+  productHidesCommand,
+  productHidesEntry,
+} from "@/menus/productMenuRules";
+import { type ProductMenusConfig, useProductMenus } from "@/menus/productMenus";
 import {
   builtInTitleBarEntries,
   compareTitleBarEntries,
@@ -39,10 +49,12 @@ const ITEM_BUTTON =
   "inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-(--radius-otto-button) px-2 text-ui text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring";
 
 /**
- * Runs an extension's entry or item command, for that extension. A menu entry (`target`) runs
- * only while it is still drawn under its `when` and customizations, and its command enabled.
+ * Runs an extension's entry or item command, for that extension, in the mount that drew it
+ * (`scope` activates first). A menu entry (`target`) runs only while it is still drawn under its
+ * `when`, the mount's product policy and customizations, and its command enabled.
  */
 function runCommand(
+  scope: WorkbenchScope,
   command: string,
   extensionId: string,
   args: readonly unknown[] = [],
@@ -50,11 +62,12 @@ function runCommand(
 ): void {
   const runtime = currentExtensionHost();
   if (!runtime) return;
+  activateWorkbenchScope(scope);
   if (target) {
     const run = menuEntryCommand(
       runtime.menus,
       { menuId: target.menuId, path: [target.id] },
-      { lookup: runtime.contextKeys.lookup() },
+      { lookup: runtime.contextKeys.lookup(), product: scope.productMenus.get() },
     );
     if ("refused" in run) return;
     void runtime.commands
@@ -62,8 +75,13 @@ function runCommand(
       .catch((error: unknown) => console.error(`[titlebar] ${run.command} failed`, error));
     return;
   }
-  // A command whose `enablement` doesn't hold runs from no button.
-  if (!runtime.isCommandEnabled(command)) return;
+  // A command whose `enablement` doesn't hold, or the product hides, runs from no button.
+  if (
+    !runtime.isCommandEnabled(command) ||
+    productHidesCommand(scope.productMenus.get(), command)
+  ) {
+    return;
+  }
   void runtime.commands
     .execute(command, [...args], () => {}, { extensionId })
     .catch((error: unknown) => console.error(`[titlebar] ${command} failed`, error));
@@ -97,9 +115,37 @@ function builtInItemId(entry: TitleBarMenuEntry): string {
   return entry.builtInItem === undefined ? entry.command : `builtInItem:${entry.builtInItem}`;
 }
 
+/**
+ * Whether the product's menus policy of this mount removes a title bar entry: its command (`hiddenCommands`,
+ * the hidden rules, a closed menu) or its extension's contributions. A built-in item only by its rules.
+ */
+function productHidesTitleBarEntry(
+  product: ProductMenusConfig,
+  menuId: string,
+  id: string,
+  extensionId: string,
+  builtIn: boolean,
+): boolean {
+  if (productHidesCommand(product, id) || productHidesEntry(product, menuId, id)) return true;
+  return !builtIn && !productAllowsContribution(product, menuId, extensionId);
+}
+
 export function TitleBar({ onOpenCommandCenter }: { onOpenCommandCenter: () => void }) {
   useConfigurationVersion();
-  const contributed = useContributedTitleBarEntries();
+  // This mount's product policy: the window's title bar store is the active mount's, so each
+  // mount's own rules apply here, as its menus do.
+  const scope = useWorkbenchScope();
+  const product = useProductMenus(scope.productMenus);
+  const contributed = useContributedTitleBarEntries(scope.productMenus).filter(
+    (entry) =>
+      !productHidesTitleBarEntry(
+        product,
+        titleBarMenuOf(entry.region),
+        entry.command,
+        entry.extensionId,
+        entry.builtIn === true,
+      ),
+  );
   const items = useTitleBarItems();
   // The settings' hiding and order of the built-in items (`workbench.menus.customizations`).
   const menus = currentExtensionHost()?.menus;
@@ -110,14 +156,14 @@ export function TitleBar({ onOpenCommandCenter }: { onOpenCommandCenter: () => v
     .filter(
       (entry) =>
         !isHiddenByCustomization(
-          menus?.customizationOf(titleBarMenuOf(entry.region)),
+          menus?.customizationOf(titleBarMenuOf(entry.region), product),
           builtInItemId(entry),
           entry.extensionId,
-        ),
+        ) && !productHidesEntry(product, titleBarMenuOf(entry.region), builtInItemId(entry)),
     )
     .map((entry) => {
       const group = customizedGroup(
-        menus?.customizationOf(titleBarMenuOf(entry.region)),
+        menus?.customizationOf(titleBarMenuOf(entry.region), product),
         builtInItemId(entry),
         entry.extensionId,
       );
@@ -300,6 +346,7 @@ function LayoutControls() {
 }
 
 function CommandButton({ entry }: { entry: TitleBarMenuEntry }) {
+  const scope = useWorkbenchScope();
   const Icon = entry.icon ? (railViewIcon(entry.icon) ?? DEFAULT_RAIL_VIEW_ICON) : undefined;
   const label = entry.tooltip ?? entry.title;
   return (
@@ -309,7 +356,7 @@ function CommandButton({ entry }: { entry: TitleBarMenuEntry }) {
         aria-label={label}
         data-titlebar-command={entry.command}
         onClick={() =>
-          runCommand(entry.command, entry.extensionId, [], {
+          runCommand(scope, entry.command, entry.extensionId, [], {
             menuId: titleBarMenuOf(entry.region),
             id: entry.command,
           })
@@ -327,13 +374,16 @@ function CommandButton({ entry }: { entry: TitleBarMenuEntry }) {
 }
 
 function TextItem({ item }: { item: TitleBarItemSnapshot }) {
+  const scope = useWorkbenchScope();
   const style = item.color ? { color: item.color } : undefined;
   const body = item.command ? (
     <button
       type="button"
       data-titlebar-text-item={item.key}
       style={style}
-      onClick={() => runCommand(item.command!.command, item.extensionId, item.command!.arguments)}
+      onClick={() =>
+        runCommand(scope, item.command!.command, item.extensionId, item.command!.arguments)
+      }
       className={ITEM_BUTTON}
     >
       <span className="max-w-48 truncate">{item.text}</span>
@@ -362,20 +412,33 @@ function TextItem({ item }: { item: TitleBarItemSnapshot }) {
  */
 export function useFoldedTitleBarItems(): readonly FoldedTitleBarItem[] {
   const on = useTitleBarSetting();
-  const removed = useProductHidesPart(Parts.TITLEBAR_PART, useWorkbenchScope().productLayout);
-  const contributed = useContributedTitleBarEntries();
+  const scope = useWorkbenchScope();
+  const product = useProductMenus(scope.productMenus);
+  const removed = useProductHidesPart(Parts.TITLEBAR_PART, scope.productLayout);
+  const contributed = useContributedTitleBarEntries(scope.productMenus);
   const items = useTitleBarItems();
   if (!on || removed) return [];
   const folded: FoldedTitleBarItem[] = [];
   for (const region of TITLE_BAR_REGIONS) {
     for (const entry of contributed) {
       if (entry.region !== region || !entry.active) continue;
+      if (
+        productHidesTitleBarEntry(
+          product,
+          titleBarMenuOf(entry.region),
+          entry.command,
+          entry.extensionId,
+          entry.builtIn === true,
+        )
+      ) {
+        continue;
+      }
       folded.push({
         key: `command ${entry.extensionId} ${entry.command}`,
         label: entry.title,
         icon: entry.icon,
         run: () =>
-          runCommand(entry.command, entry.extensionId, [], {
+          runCommand(scope, entry.command, entry.extensionId, [], {
             menuId: titleBarMenuOf(entry.region),
             id: entry.command,
           }),
@@ -387,7 +450,7 @@ export function useFoldedTitleBarItems(): readonly FoldedTitleBarItem[] {
       folded.push({
         key: `text ${item.key}`,
         label: item.text,
-        run: () => runCommand(command.command, item.extensionId, command.arguments),
+        run: () => runCommand(scope, command.command, item.extensionId, command.arguments),
       });
     }
   }

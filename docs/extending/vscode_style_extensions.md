@@ -605,6 +605,16 @@ sandboxProvider, resumable }`.
       menu. A product's malformed value fails closed for its menu and a malformed order rule is
       warned about and left out; the user's value overrides a product default, and a product lock
       fixes the value (`docs/extending/menus_plan.md`, "Validation 1 rules").
+The product's `menus` (`product.menus`, from the embed's `product` prop, `web/product.json` or the
+server's `product: menus:`) adds `hidden`, `hiddenCommands` (gone everywhere, refused), `replace`,
+`order`, `contributions` (per menu `allow` and `deny` extension id patterns; `"*"` covers every
+menu) and `lock` (`true`, or menu ids). Each mount has its own policy, built from its own prop over
+the build's and the server's. The menus apply it per mount: a hidden entry is gone from that mount's
+menus and palette, `hiddenCommands` refuse to run (`executeCommand` included), `replace` puts the
+product's command in a built-in's place, `lock` leaves the user's hiding and order unread for the
+menu, and a malformed `hidden` entry closes its menu to everything but the recovery items. The keys
+and the fail-closed table are in `docs/extending/menus_plan.md`, "Product control"; the parts still
+to come (the shell's own built-in shortcuts, and the window-level stores) are listed there too.
 15. **`when` clauses and context keys** (`when.ts`, `contextKeys.ts`). `key`,
     `!`, `==`/`===`, `!=`/`!==`, `&&`, `||`, parentheses, `true`/`false`,
     quoted or bare values; precedence `!`, then comparisons, `&&`, `||`. Values

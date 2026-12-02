@@ -5,6 +5,7 @@ import { isMacPlatform } from "@/lib/hotkeys";
 import { isNativeShell } from "@/lib/nativeBridge";
 import { useNavigate } from "@/lib/routing";
 import { matchesShortcut } from "@/lib/shortcuts/registry";
+import { builtInRouteIn, NEW_SESSION_COMMAND, runReplacementCommand } from "@/menus/builtInRows";
 import { isActiveWorkbenchScopeForEvent, useWorkbenchScope } from "@/workbench/workbenchScope";
 
 /** Browser Cmd/Ctrl+Shift+O; native shells Cmd/Ctrl+N. */
@@ -29,9 +30,13 @@ export function useNewSessionHotkey(enabled = true, isMac = isMacPlatform()): vo
       if (e.repeat || !isNewSessionHotkey(e, isMac)) return;
       const embedRoot = scope.layout.getRoot();
       if (isEmbedded && (!embedRoot || !e.composedPath().includes(embedRoot))) return;
+      // The product may hide the built-in command (the key passes on) or replace it.
+      const route = builtInRouteIn(NEW_SESSION_COMMAND, scope);
+      if ("passOn" in route) return;
       e.preventDefault();
       e.stopPropagation();
-      navigate("/");
+      if (route.command !== NEW_SESSION_COMMAND) runReplacementCommand(route.command, scope);
+      else navigate("/");
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);

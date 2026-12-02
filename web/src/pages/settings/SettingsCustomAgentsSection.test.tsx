@@ -28,6 +28,8 @@ vi.mock("@/lib/agentLabels", () => ({
   useAcpHarnessIds: () => new Set(["jcode"]),
   useHarnessLabels: () => ({ "claude-sdk": "Claude SDK" }),
   useBrainHarnessLabels: () => ({ "claude-sdk": "Claude SDK" }),
+  // The app shell's command rows now reach the window's extension host, which reads this at load.
+  fetchHarnessCatalog: vi.fn(),
 }));
 vi.mock("@/lib/identity", () => ({ authenticatedFetch: vi.fn() }));
 vi.mock("@/lib/agentBundle", () => ({ buildAgentBundle: vi.fn() }));

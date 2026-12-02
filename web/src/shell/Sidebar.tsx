@@ -26,13 +26,9 @@ import { ActivityBar } from "./ActivityBar";
 import { useInboxCount } from "./sideBarListViews";
 import { useActiveViewContainer } from "./useWorkbenchParts";
 import { useActivityBarLocation } from "@/workbench/activityBar";
-import {
-  customizationOfMenu,
-  isHiddenByCustomization,
-  MENU_CUSTOMIZATIONS_SETTING,
-  readMenuCustomizations,
-} from "@/menus/menuCustomizations";
+import { isHiddenByCustomization, MENU_CUSTOMIZATIONS_SETTING } from "@/menus/menuCustomizations";
 import { MenuIds, PROJECT_MOVE_SUBMENU } from "@/menus/menuItems";
+import { menuCustomizationUnder, useMountProductMenus } from "@/menus/builtInMenuList";
 import { sessionForkRefusal } from "@/workbench/sessionCommands";
 import { useSectionCommandActions } from "@/workbench/sectionCommands";
 import { resolveSessionNewMenu } from "@/shell/sessionNewMenu";
@@ -46,6 +42,13 @@ import {
   resolveProjectMenu,
   useProjectCommandActions,
 } from "@/shell/projectMenuList";
+import {
+  productAllowsContribution,
+  productHidesCommand,
+  productHidesEntry,
+  productReplacementOf,
+} from "@/menus/productMenuRules";
+import { type ProductMenusConfig, useProductMenus } from "@/menus/productMenus";
 import { menuEntryCommand } from "@/menus/menuRunner";
 import type { ResolvedMenuItem } from "@/menus/menuRegistry";
 import {
@@ -308,7 +311,7 @@ import {
 import { cn } from "@/lib/utils";
 import { useOmnigentAnalytics } from "@/lib/analytics";
 import { isDesktopLayout, useIsMobileViewport } from "@/hooks/useIsMobileViewport";
-import { useOverlayRoot, useWorkbenchScope } from "@/workbench/workbenchScope";
+import { activateMountFor, useOverlayRoot, useWorkbenchScope } from "@/workbench/workbenchScope";
 import {
   isSideBySideSidebarViewport,
   useIsSideBySideSidebarViewport,
@@ -1948,7 +1951,7 @@ function SidebarNavigationView({ view }: BuiltInViewProps) {
               className="mx-2 my-1 h-px shrink-0 bg-border"
             />
           )}
-          {entry.builtIn ? (
+          {entry.builtIn && entry.command === undefined ? (
             (rows[entry.id] ?? null)
           ) : (
             <CommandNavigationRow entry={entry} lookup={navigationLookup} />
@@ -1961,15 +1964,17 @@ function SidebarNavigationView({ view }: BuiltInViewProps) {
 
 /** The navigation entries drawn now: the built-ins whose `when` holds, then others', unhidden. */
 function useNavigationEntries(keys: Readonly<Record<string, boolean>>): readonly NavigationEntry[] {
-  const contributed = useContributedNavigation();
+  const { productLayout: policy, productMenus } = useWorkbenchScope();
+  // The contributed entries under this mount's own product menus policy.
+  const contributed = useContributedNavigation(productMenus);
   // A hide the settings JSON's `workbench.view.hidden` still holds, until its id moves (menus key).
   const pending = useNavigationPendingHidden();
-  const { productLayout: policy } = useWorkbenchScope();
   useProductLayout(policy);
+  const product = useProductMenus(productMenus);
   const lookup = useContextKeyLookup(keys);
   // Re-rendered as the settings' hiding and order change.
   useConfigurationValue(MENU_CUSTOMIZATIONS_SETTING);
-  return allNavigationEntries(lookup, contributed, policy).filter(
+  return allNavigationEntries(lookup, contributed, policy, product).filter(
     (entry) => pending[entry.id] !== true,
   );
 }
@@ -1982,18 +1987,57 @@ function allNavigationEntries(
   lookup: (key: string) => unknown,
   contributed: readonly NavigationEntry[],
   policy: ProductLayoutPolicy,
+  product: ProductMenusConfig,
 ): readonly NavigationEntry[] {
   const holds = (entry: NavigationEntry) => !entry.when || entry.when.evaluate(lookup);
   // An entry the product removed (`layout.hiddenViews`) is neither drawn nor offered; an entry the
   // settings hide (`workbench.menus.customizations`, `sidebar/navigation`) isn't drawn either,
   // and the settings' order places the rest.
-  const customization = customizationOfMenu(readMenuCustomizations(), MenuIds.sidebarNavigation);
-  const builtIns = builtInNavigationEntries().filter(
-    (entry) => !isHiddenByCustomization(customization, entry.id, entry.extensionId),
-  );
-  const drawn = [...builtIns.filter(holds), ...contributed.filter(holds)].filter(
-    (entry) => !isViewHiddenByProduct(entry.id, policy),
-  );
+  const customization = menuCustomizationUnder(MenuIds.sidebarNavigation, product);
+  const runtime = currentExtensionHost();
+  const builtIns = builtInNavigationEntries()
+    .filter(
+      (entry) =>
+        !isHiddenByCustomization(customization, entry.id, entry.extensionId) &&
+        // The product's hiding of this mount (`hidden`, `hiddenCommands`).
+        !productHidesEntry(product, MenuIds.sidebarNavigation, entry.id) &&
+        !productHidesCommand(product, entry.id),
+    )
+    .flatMap((entry): NavigationEntry[] => {
+      // A replaced row keeps its place and draws the replacement's title and icon; a replacement
+      // that isn't registered (or is hidden) closes the row.
+      const target = productReplacementOf(product, entry.id);
+      if (target === undefined) return [entry];
+      const listed = contributed.find((other) => other.id === target);
+      const info = runtime?.menus.commandInfo(target);
+      if (listed === undefined && info === undefined) return [];
+      // A third-party replacement the product's `contributions` refuse for this menu closes the row.
+      const targetOwner = listed?.extensionId ?? runtime?.menus.thirdPartyOwnerOf(target);
+      if (
+        productHidesCommand(product, target) ||
+        productHidesEntry(product, MenuIds.sidebarNavigation, target) ||
+        (targetOwner !== undefined &&
+          !productAllowsContribution(product, MenuIds.sidebarNavigation, targetOwner))
+      ) {
+        return [];
+      }
+      return [
+        {
+          ...entry,
+          command: target,
+          title: listed?.title ?? info?.title ?? entry.title,
+          icon: listed?.icon ?? info?.icon,
+          when: listed?.when,
+          extensionId: listed?.extensionId ?? entry.extensionId,
+        },
+      ];
+    });
+  // The replacement's own navigation row (if it is listed) gives way to the replaced row's place.
+  const replacementIds = new Set(builtIns.map((entry) => entry.command).filter(Boolean));
+  const drawn = [
+    ...builtIns.filter(holds),
+    ...contributed.filter((entry) => !replacementIds.has(entry.id)).filter(holds),
+  ].filter((entry) => !isViewHiddenByProduct(entry.id, policy));
   return orderNavigationEntries(drawn, customization);
 }
 
@@ -2007,6 +2051,7 @@ function CommandNavigationRow({
   lookup: (key: string) => unknown;
 }) {
   const Icon = railViewIcon(entry.icon) ?? DEFAULT_RAIL_VIEW_ICON;
+  const scope = useWorkbenchScope();
   return (
     <Button
       type="button"
@@ -2021,11 +2066,13 @@ function CommandNavigationRow({
       onClick={() => {
         const runtime = currentExtensionHost();
         if (!runtime) return;
-        // Runs only while its entry is still drawn and its command enabled (menu rules).
+        // Runs only while its entry is still drawn and its command enabled, under this mount's
+        // policy (menu rules); the mount is the one that runs it.
+        activateMountFor(scope);
         const run = menuEntryCommand(
           runtime.menus,
-          { menuId: MenuIds.sidebarNavigation, path: [entry.id] },
-          { lookup },
+          { menuId: MenuIds.sidebarNavigation, path: [entry.command ?? entry.id] },
+          { lookup, product: scope.productMenus.get() },
         );
         if ("refused" in run) return;
         runtime.commands
@@ -3917,7 +3964,8 @@ function ConversationList({
   );
   // The "+" draws the plain link while no `session/new` entries resolve. A contributed entry would
   // need a split button, which is held back for the user (menus plan MN5), so only the marker shows.
-  const sessionNewContributed = resolveSessionNewMenu().items.length > 0;
+  const mountProduct = useMountProductMenus();
+  const sessionNewContributed = resolveSessionNewMenu({}, mountProduct).items.length > 0;
   // A unified selection puts "Select sessions" on the Projects header instead.
   const sessionsHeaderActions = !selectionMode ? (
     <div className="flex items-center gap-0.5">
@@ -5072,6 +5120,7 @@ function ProjectHeaderActions({
   onProjectCreated: (projectName: string) => void;
   onEnterSelectionMode: () => void;
 }) {
+  const mountProduct = useMountProductMenus();
   const showExpandControls = !collapsed && projectNames.length > 0;
   const allExpanded =
     projectNames.length > 0 && projectNames.every((name) => expandedProjects.includes(name));
@@ -5085,7 +5134,7 @@ function ProjectHeaderActions({
     canCollapseAll: showExpandControls && anyExpanded,
     canSelect: hasProjectSessions,
   };
-  const { inline, overflow } = resolveProjectSectionMenu(facts);
+  const { inline, overflow } = resolveProjectSectionMenu(facts, mountProduct);
   const newProjectOpenRef = useRef<(() => void) | null>(null);
   const showNewProject = inline.some((item) => item.id === SECTION_ITEM_IDS.newProject);
   // The header's latest actions, as the section commands run them: only what the menu offers.
@@ -5672,6 +5721,7 @@ export function ConversationMenuItems({
   /** The neighbours Move up/down swap with in the Custom order. */
   reorder?: { previousId?: string; nextId?: string };
 }) {
+  const mountProduct = useMountProductMenus();
   const info = useServerInfo();
   const isMuted = isConversationMuted(conversation);
   const setMuted = useSetConversationMuted();
@@ -5817,7 +5867,7 @@ export function ConversationMenuItems({
     viewItems: false,
     workspaceItems: false,
   };
-  const sessionItems = resolveSessionMenu(sessionFacts);
+  const sessionItems = resolveSessionMenu(sessionFacts, mountProduct);
   const renderBuiltIn = (item: ResolvedMenuItem): ReactNode => {
     switch (item.id) {
       case "omnigent.session.addNestedAgent":
@@ -7795,13 +7845,14 @@ function ProjectFolderMenuItems({
   actions: ProjectFolderMenuActions;
   hideNewSessionOnDesktop?: boolean;
 }) {
+  const mountProduct = useMountProductMenus();
   const { onMenuOpen, onMenuClose } = actions;
   useEffect(() => {
     onMenuOpen();
     return onMenuClose;
   }, [onMenuOpen, onMenuClose]);
 
-  const items = resolveProjectMenu({ custom: projectId !== null });
+  const items = resolveProjectMenu({ custom: projectId !== null }, mountProduct);
   const renderBuiltIn = (item: ResolvedMenuItem): ReactNode => {
     switch (item.id) {
       case "omnigent.project.newSession":

@@ -29,6 +29,10 @@ export interface FeaturePaletteRow {
   shortcut?: readonly string[];
   /** Set when it can't run now: the row stays listed and says why. */
   disabledReason?: string;
+  /** The built-in command the row stands for, which the product's policy can hide or replace. */
+  builtIn?: string;
+  /** Set on a built-in row the product replaces: what it runs in its mount instead. */
+  run?: () => void;
 }
 
 export interface FeaturePaletteSource {
@@ -56,6 +60,7 @@ function rowFor(source: string, heading: string, command: PaletteCommand): Featu
     keywords: command.keywords,
     shortcut: keys.length > 0 ? keys : undefined,
     disabledReason: availability?.available === false ? availability.reason : undefined,
+    ...(command.builtIn === undefined ? {} : { builtIn: command.builtIn }),
   };
 }
 

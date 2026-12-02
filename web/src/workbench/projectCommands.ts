@@ -7,6 +7,8 @@
 import { Disposable } from "@/vscodeExtensions/base";
 import { BUILT_IN_COMMAND_OWNER } from "@/vscodeExtensions/builtinCommands";
 import type { CommandRegistry } from "@/vscodeExtensions/commands";
+import { activeWorkbenchScope } from "@/workbench/workbenchScope";
+import { MountedSurfaces } from "@/workbench/mountedSurfaces";
 
 /** The actions a project row offers, by the plan's names; each is optional. */
 export interface ProjectActions {
@@ -40,31 +42,26 @@ export function projectCommandId(action: ProjectActionName): string {
 
 const MAX_PROJECT_ID = 500;
 
-/** The rows offering actions for each project, read at run time; the newest mounted wins. */
-const surfaces = new Map<string, (() => ProjectActions)[]>();
+/** The rows offering actions for each project, per mount, read at run time. */
+const surfaces = new MountedSurfaces<ProjectActions>();
 
-/** Offers the actions `current` returns for `projectId` while the row is mounted. */
-export function setProjectActions(projectId: string, current: () => ProjectActions): () => void {
-  const stack = surfaces.get(projectId) ?? [];
-  stack.push(current);
-  surfaces.set(projectId, stack);
-  return () => {
-    const list = surfaces.get(projectId);
-    if (!list) return;
-    const index = list.indexOf(current);
-    if (index >= 0) list.splice(index, 1);
-    if (list.length === 0) surfaces.delete(projectId);
-  };
+/** Offers the actions `current` returns for `projectId` while the row drawn in `mount` is mounted. */
+export function setProjectActions(
+  projectId: string,
+  mount: object,
+  current: () => ProjectActions,
+): () => void {
+  return surfaces.register(projectId, mount, current);
 }
 
-/** The run for `action` from the newest mounted row that offers it, read now (see sessions). */
+/** The run for `action` from the newest row of `mount` that offers it, read now (see sessions). */
 export function offeredProjectAction(
   projectId: string,
   action: ProjectActionName,
+  mount: object = activeWorkbenchScope(),
 ): (() => void | Promise<void>) | undefined {
-  const stack = surfaces.get(projectId);
-  for (let index = (stack?.length ?? 0) - 1; index >= 0; index -= 1) {
-    const run = stack?.[index]?.()[action];
+  for (const current of surfaces.offering(projectId, mount)) {
+    const run = current()[action];
     if (run) return run;
   }
   return undefined;
@@ -106,7 +103,7 @@ export async function runProjectAction(
   args: unknown,
 ): Promise<void> {
   const projectId = projectIdArg(command, args);
-  const run = offeredProjectAction(projectId, action);
+  const run = offeredProjectAction(projectId, action, activeWorkbenchScope());
   if (run) {
     await run();
     return;

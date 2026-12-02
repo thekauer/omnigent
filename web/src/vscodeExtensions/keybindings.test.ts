@@ -497,3 +497,45 @@ describe("KeybindingService scope", () => {
     }
   });
 });
+
+describe("keybindings and the product's routing", () => {
+  it("passes a key on when its command is routed to nothing, and runs the routed command", () => {
+    const contextKeys = new ContextKeyService();
+    const executeCommand = vi.fn(() => Promise.resolve(undefined));
+    const target = new EventTarget() as unknown as Window;
+    const routes: Record<string, string | undefined> = {
+      "pub.ext.hidden": undefined,
+      "pub.ext.replaced": "pub.ext.other",
+    };
+    const keybindings = new KeybindingService({
+      contextKeys,
+      executeCommand,
+      logError: vi.fn(),
+      isMac: false,
+      target,
+      route: (command) => (command in routes ? routes[command] : command),
+    });
+    const { contributions } = parseContributions("pub.ext", {
+      keybindings: [
+        { command: "pub.ext.hidden", key: "ctrl+shift+1" },
+        { command: "pub.ext.replaced", key: "ctrl+shift+2" },
+      ],
+    });
+    keybindings.add("pub.ext", contributions.keybindings);
+    const press = (code: string) => {
+      const event = new KeyboardEvent("keydown", {
+        cancelable: true,
+        code,
+        ctrlKey: true,
+        shiftKey: true,
+      });
+      target.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(press("Digit1")).toBe(false);
+    expect(executeCommand).not.toHaveBeenCalled();
+    expect(press("Digit2")).toBe(true);
+    expect(executeCommand).toHaveBeenCalledWith("pub.ext.other");
+    keybindings.dispose();
+  });
+});

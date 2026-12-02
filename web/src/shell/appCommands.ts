@@ -20,6 +20,7 @@ import {
   sidebarToggleShortcutKeys,
 } from "@/components/KeyboardShortcut";
 import { useIsMobileViewport } from "@/hooks/useIsMobileViewport";
+import { applyBuiltInRows, useBuiltInRowPolicy } from "@/menus/builtInRows";
 import { useLocation, useNavigate } from "@/lib/routing";
 import { useSettingsRoute } from "@/shell/settingsNav";
 import { settingsSearchCommand } from "@/shell/settingsSearch/settingsSearchCommand";
@@ -48,6 +49,8 @@ export interface ActionCommand {
   run: () => void;
   /** Chord shown beside the row when the same action has a shortcut. */
   shortcut?: readonly string[];
+  /** The built-in command the row runs (the product's `hiddenCommands` and `replace` apply). */
+  builtIn?: string;
 }
 
 export interface AppCommandOptions {
@@ -74,7 +77,7 @@ export function useAppCommands({
   // "hidden"), as a product or an extension sets it. Upstream had none of them.
   const activityBarLocation = useConfigurationValue<string>(ACTIVITY_BAR_LOCATION_SETTING);
   const layoutRows = activityBarLocation !== undefined && activityBarLocation !== "hidden";
-  return useMemo<ActionCommand[]>(
+  const rows = useMemo<ActionCommand[]>(
     () => [
       {
         id: "new-chat",
@@ -83,6 +86,7 @@ export function useAppCommands({
         keywords: ["compose", "start", "new session"],
         run: () => navigate("/"),
         shortcut: newSessionShortcutKeys(),
+        builtIn: "omnigent.newSession",
       },
       {
         id: "go-inbox",
@@ -90,6 +94,7 @@ export function useAppCommands({
         icon: InboxIcon,
         keywords: ["notifications", "comments", "needs response"],
         run: () => navigate("/inbox"),
+        builtIn: "omnigent.openInbox",
       },
       {
         id: "go-tasks",
@@ -97,6 +102,7 @@ export function useAppCommands({
         icon: CalendarClockIcon,
         keywords: ["scheduled", "recurring", "cron", "automation", "schedule"],
         run: () => navigate("/tasks"),
+        builtIn: "omnigent.openAutomations",
       },
       {
         id: "go-settings",
@@ -105,6 +111,7 @@ export function useAppCommands({
         keywords: ["preferences", "configuration", "account"],
         run: () => navigate("/settings"),
         shortcut: settingsShortcutKeys(),
+        builtIn: "omnigent.openSettings",
       },
       settingsSearchCommand({
         settingsLocation: inSettings ? { pathname, search } : null,
@@ -118,6 +125,7 @@ export function useAppCommands({
         keywords: ["panel", "left", "sessions list", "workbench.action.toggleSidebarVisibility"],
         run: onToggleLeftSidebar,
         shortcut: sidebarToggleShortcutKeys(),
+        builtIn: "workbench.action.toggleSidebarVisibility",
       },
       {
         id: "toggle-right-sidebar",
@@ -126,6 +134,7 @@ export function useAppCommands({
         keywords: ["panel", "right", "files", "terminal", "workbench.action.toggleAuxiliaryBar"],
         run: onToggleRightSidebar,
         shortcut: rightSidebarShortcutEnabled ? rightSidebarToggleShortcutKeys() : undefined,
+        builtIn: "workbench.action.toggleAuxiliaryBar",
       },
       ...(layoutRows ? layoutCommands() : []),
     ],
@@ -141,6 +150,9 @@ export function useAppCommands({
       rightSidebarShortcutEnabled,
     ],
   );
+  // The product's `hiddenCommands` and `replace` for the rows this mount lists.
+  const policy = useBuiltInRowPolicy();
+  return useMemo(() => applyBuiltInRows(rows, policy), [rows, policy]);
 }
 
 /** The layout commands' rows. */
@@ -152,6 +164,7 @@ function layoutCommands(): ActionCommand[] {
       icon: LayoutTemplateIcon,
       keywords: ["layout", "reset", "side bar", "activity bar", "widths", RESET_LAYOUT_COMMAND],
       run: () => resetLayout(layoutService),
+      builtIn: RESET_LAYOUT_COMMAND,
     },
     {
       id: TOGGLE_ACTIVITY_BAR_COMMAND,
@@ -159,6 +172,7 @@ function layoutCommands(): ActionCommand[] {
       icon: PanelLeftIcon,
       keywords: ["activity bar", "icons", "rail", TOGGLE_ACTIVITY_BAR_COMMAND],
       run: () => toggleActivityBarVisibility(),
+      builtIn: TOGGLE_ACTIVITY_BAR_COMMAND,
     },
     {
       id: RESET_VIEW_LOCATIONS_COMMAND,
@@ -166,6 +180,7 @@ function layoutCommands(): ActionCommand[] {
       icon: LayoutTemplateIcon,
       keywords: ["move", "view", "reset", "locations", RESET_VIEW_LOCATIONS_COMMAND],
       run: () => resetViewLocations(layoutState),
+      builtIn: RESET_VIEW_LOCATIONS_COMMAND,
     },
   ];
 }

@@ -10,6 +10,8 @@ import { Disposable } from "@/vscodeExtensions/base";
 import { BUILT_IN_COMMAND_OWNER } from "@/vscodeExtensions/builtinCommands";
 import type { CommandRegistry } from "@/vscodeExtensions/commands";
 import { SESSION_ACTIONS_LOADING, SESSION_ACTIONS_UNAVAILABLE } from "@/lib/sessionCapabilities";
+import { activeWorkbenchScope } from "@/workbench/workbenchScope";
+import { MountedSurfaces } from "@/workbench/mountedSurfaces";
 
 /** The actions a session's surface offers, by the plan's names; each is optional. */
 export interface SessionActions {
@@ -81,34 +83,32 @@ export function sessionCommandId(action: SessionActionName): string {
 
 const MAX_SESSION_ID = 500;
 
-/** The surfaces offering actions for each session, read at run time; the newest mounted wins. */
-const surfaces = new Map<string, (() => SessionActions)[]>();
+/** The surfaces offering actions for each session, per mount, read at run time. */
+const surfaces = new MountedSurfaces<SessionActions>();
 
-/** Offers the actions `current` returns for `sessionId` while the surface is mounted. */
-export function setSessionActions(sessionId: string, current: () => SessionActions): () => void {
-  const stack = surfaces.get(sessionId) ?? [];
-  stack.push(current);
-  surfaces.set(sessionId, stack);
-  return () => {
-    const list = surfaces.get(sessionId);
-    if (!list) return;
-    const index = list.indexOf(current);
-    if (index >= 0) list.splice(index, 1);
-    if (list.length === 0) surfaces.delete(sessionId);
-  };
+/**
+ * Offers the actions `current` returns for `sessionId` while the surface drawn in `mount` is
+ * mounted; a run from another mount never reaches it.
+ */
+export function setSessionActions(
+  sessionId: string,
+  mount: object,
+  current: () => SessionActions,
+): () => void {
+  return surfaces.register(sessionId, mount, current);
 }
 
 /**
- * The run for `action` from the newest mounted surface that offers it, read now; a surface that
- * doesn't offer it (a header without "Move up") doesn't hide the row below it.
+ * The run for `action` from the newest surface of `mount` that offers it, read now; a surface
+ * that doesn't offer it (a header without "Move up") doesn't hide the row below it.
  */
 export function offeredSessionAction(
   sessionId: string,
   action: SessionActionName,
+  mount: object = activeWorkbenchScope(),
 ): (() => void | Promise<void>) | undefined {
-  const stack = surfaces.get(sessionId);
-  for (let index = (stack?.length ?? 0) - 1; index >= 0; index -= 1) {
-    const run = stack?.[index]?.()[action];
+  for (const current of surfaces.offering(sessionId, mount)) {
+    const run = current()[action];
     if (run) return run;
   }
   return undefined;
@@ -150,7 +150,7 @@ export async function runSessionAction(
   args: unknown,
 ): Promise<void> {
   const sessionId = sessionIdArg(command, args);
-  const run = offeredSessionAction(sessionId, action);
+  const run = offeredSessionAction(sessionId, action, activeWorkbenchScope());
   if (run) {
     await run();
     return;

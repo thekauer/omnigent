@@ -16,6 +16,12 @@ import { useEffect, useRef } from "react";
 import { isMacPlatform } from "@/lib/hotkeys";
 import { isNativeShell } from "@/lib/nativeBridge";
 import { matchesShortcut } from "@/lib/shortcuts/registry";
+import {
+  builtInRouteIn,
+  runReplacementCommand,
+  TOGGLE_LEFT_SIDEBAR_COMMAND,
+  TOGGLE_RIGHT_SIDEBAR_COMMAND,
+} from "@/menus/builtInRows";
 import { isActiveWorkbenchScopeForEvent, useWorkbenchScope } from "@/workbench/workbenchScope";
 
 export interface SidebarToggleHandlers {
@@ -79,13 +85,18 @@ export function useSidebarToggleHotkeys(
             ? latest.current.onToggleRight
             : undefined;
       if (!toggle || latest.current.isActive?.() === false) return;
+      // The product may hide the side's built-in command (the chord passes on) or replace it.
+      const builtIn = side === "left" ? TOGGLE_LEFT_SIDEBAR_COMMAND : TOGGLE_RIGHT_SIDEBAR_COMMAND;
+      const route = builtInRouteIn(builtIn, scope);
+      if ("passOn" in route) return;
       // Claim the chord: preventDefault drops any default action and
       // stopPropagation keeps it from reaching other keydown listeners.
       e.preventDefault();
       e.stopPropagation();
       // Claim auto-repeat too, but act once: holding the chord would flap the panel.
       if (e.repeat) return;
-      toggle();
+      if (route.command !== builtIn) runReplacementCommand(route.command, scope);
+      else toggle();
     };
 
     // Capture before a focused xterm encodes Ctrl+Alt+[ / ] for its PTY.

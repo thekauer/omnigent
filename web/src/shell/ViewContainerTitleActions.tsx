@@ -4,6 +4,8 @@
 
 import { cn } from "@/lib/utils";
 import { useViewContainers } from "@/workbench/viewContainers";
+import { useWorkbenchScope } from "@/workbench/workbenchScope";
+import { useMountContainerTitleActions } from "./railViews";
 import { OverflowMenu } from "@/menus/MenuView";
 import { ActionList, overflowEntries } from "./extensionViews/ExtensionRailView";
 
@@ -15,7 +17,9 @@ export function ViewContainerTitleActions({
   className?: string;
 }) {
   const { titleActions } = useViewContainers();
-  const all = titleActions.get(containerId) ?? [];
+  // The mount's own policy draws its actions; the window's store otherwise.
+  const mountActions = useMountContainerTitleActions(containerId, useWorkbenchScope());
+  const all = mountActions ?? titleActions.get(containerId) ?? [];
   // The header row has room for icon buttons only: an action without an icon draws the
   // generic one, its title its tooltip and name, never text over the host's buttons.
   const actions = all

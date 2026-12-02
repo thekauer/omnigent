@@ -28,6 +28,13 @@ import {
   type ProductLayoutPolicy,
   standaloneProductLayout,
 } from "@/workbench/productLayout";
+import {
+  mergeProductMenuConfigs,
+  parseProductMenus,
+  type ProductMenusConfig,
+  type ProductMenusPolicy,
+  standaloneProductMenus,
+} from "@/menus/productMenus";
 
 /** `product.settings`: setting keys to values. Every field is optional. */
 export interface ProductSettingsConfig {
@@ -39,10 +46,17 @@ export interface ProductSettingsConfig {
   readonly lockedInvalid?: readonly string[];
 }
 
-/** What `product.settings` and `product.layout` carry, from one source. */
+/** What `product.settings`, `product.layout` and `product.menus` carry, from one source. */
 export interface ProductSettingsAndLayout {
   readonly settings?: ProductSettingsConfig;
   readonly layout?: ProductLayoutConfig;
+  readonly menus?: ProductMenusConfig;
+}
+
+function hasProductConfig(
+  config: ProductSettingsAndLayout | undefined,
+): config is ProductSettingsAndLayout {
+  return Boolean(config && (config.settings || config.layout || config.menus));
 }
 
 /**
@@ -364,7 +378,23 @@ export function parseServerProductConfig(product: unknown): ProductSettingsAndLa
   };
   const settings = parseProductSettings(camel(product.settings), "server");
   const layout = parseProductLayout(camel(product.layout), "server");
-  return { ...(settings ? { settings } : {}), ...(layout ? { layout } : {}) };
+  const menus = parseProductMenus(serverMenus(product.menus), "server");
+  return {
+    ...(settings ? { settings } : {}),
+    ...(layout ? { layout } : {}),
+    ...(menus ? { menus } : {}),
+  };
+}
+
+/** The server's `product.menus` (snake_case: `hidden_commands`), as the web's camelCase. */
+function serverMenus(menus: unknown): unknown {
+  if (!isRecord(menus)) return menus === null ? undefined : menus;
+  const out: Record<string, unknown> = { ...menus };
+  if ("hidden_commands" in out) {
+    out.hiddenCommands = out.hidden_commands;
+    delete out.hidden_commands;
+  }
+  return out;
 }
 
 /**
@@ -419,6 +449,13 @@ export function mergeProductConfigs(configs: readonly (ProductSettingsAndLayout 
   };
 }
 
+/** The product's menus merged from the sources, highest first (see `mergeProductMenuConfigs`). */
+export function mergeProductMenus(
+  configs: readonly (ProductSettingsAndLayout | undefined)[],
+): ProductMenusConfig | null {
+  return mergeProductMenuConfigs(configs.map((config) => config?.menus));
+}
+
 // --- the sources -----------------------------------------------------------------------
 
 /** The sources the window shares: every mount's layout policy is built over them (the server's are in `serverConfigs`). */
@@ -435,6 +472,7 @@ const serverConfigs = new Map<string, ProductSettingsAndLayout>();
 interface MountedProduct {
   readonly config: ProductSettingsAndLayout | undefined;
   readonly layout: ProductLayoutPolicy;
+  readonly menus: ProductMenusPolicy;
 }
 const mounted = new Map<number, MountedProduct>();
 let mounts = 0;
@@ -446,11 +484,14 @@ interface Sinks {
   configuration: ConfigurationService;
   /** The standalone app's layout policy: the build's and the server's. */
   standaloneLayout: ProductLayoutPolicy;
+  /** The standalone app's menus policy: the build's and the server's. */
+  standaloneMenus: ProductMenusPolicy;
 }
 
 let sinks: Sinks = {
   configuration: configurationService,
   standaloneLayout: standaloneProductLayout,
+  standaloneMenus: standaloneProductMenus,
 };
 
 /** Where the merged configuration goes (tests); returns the previous sinks' restore. */
@@ -470,9 +511,11 @@ function applyMerged(): void {
   // Each layout is its own policy: the standalone app's, then each mount's over the shared sources.
   sinks.standaloneLayout.set(mergeProductConfigs(shared).layout);
   sinks.standaloneLayout.setSettled(serverAnswered);
+  sinks.standaloneMenus.set(mergeProductMenus(shared));
   for (const mount of mounted.values()) {
     mount.layout.set(mergeProductConfigs([mount.config, ...shared]).layout);
     mount.layout.setSettled(serverAnswered);
+    mount.menus.set(mergeProductMenus([mount.config, ...shared]));
   }
   const settings = mergeProductConfigs([...embeds, ...shared]).settings;
   // `lockViewLocations` locks the user's view keys too ("Set by product"): the settings are
@@ -510,7 +553,7 @@ export function setProductConfig(
   config: ProductSettingsAndLayout | undefined,
   options: { apply?: boolean } = {},
 ): void {
-  if (config && (config.settings || config.layout)) configured.set(source, config);
+  if (hasProductConfig(config)) configured.set(source, config);
   else configured.delete(source);
   if (options.apply !== false) applyMerged();
 }
@@ -525,7 +568,12 @@ export function parseProductConfig(raw: unknown, origin: string): ProductSetting
   if (!isRecord(raw)) return {};
   const settings = parseProductSettings(raw.settings, origin);
   const layout = parseProductLayout(raw.layout, origin);
-  return { ...(settings ? { settings } : {}), ...(layout ? { layout } : {}) };
+  const menus = parseProductMenus(raw.menus, origin);
+  return {
+    ...(settings ? { settings } : {}),
+    ...(layout ? { layout } : {}),
+    ...(menus ? { menus } : {}),
+  };
 }
 
 /**
@@ -543,14 +591,15 @@ export interface EmbedProductConfigSource {
 
 export function createEmbedProductConfigSource(
   layout: ProductLayoutPolicy,
+  menus: ProductMenusPolicy,
 ): EmbedProductConfigSource {
   const order = mounts++;
   let releasing = false;
   return {
     set(config, options = {}) {
       releasing = false;
-      const own = config && (config.settings || config.layout) ? config : undefined;
-      mounted.set(order, { config: own, layout });
+      const own = hasProductConfig(config) ? config : undefined;
+      mounted.set(order, { config: own, layout, menus });
       if (options.apply !== false) applyMerged();
     },
     release() {
@@ -623,7 +672,7 @@ function setServerConfig(
   config: ProductSettingsAndLayout | undefined,
   options: { apply?: boolean } = {},
 ): void {
-  if (config && (config.settings || config.layout)) serverConfigs.set(slot, config);
+  if (hasProductConfig(config)) serverConfigs.set(slot, config);
   else serverConfigs.delete(slot);
   if (options.apply !== false) applyMerged();
 }
@@ -687,7 +736,7 @@ export function applyServerProductConfig(
   }
   try {
     const key = `${LAST_SERVER_PRODUCT_CONFIG_STORAGE_KEY}@${identity}`;
-    if (config.settings || config.layout) window.localStorage.setItem(key, JSON.stringify(config));
+    if (hasProductConfig(config)) window.localStorage.setItem(key, JSON.stringify(config));
     else window.localStorage.removeItem(key);
     // The unkeyed entry is the same-origin server's only by assumption: its answer replaces it.
     if (key === sameOriginLegacyKey()) {

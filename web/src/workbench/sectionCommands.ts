@@ -7,6 +7,8 @@ import { useLayoutEffect, useRef } from "react";
 import { Disposable } from "@/vscodeExtensions/base";
 import { BUILT_IN_COMMAND_OWNER } from "@/vscodeExtensions/builtinCommands";
 import type { CommandRegistry } from "@/vscodeExtensions/commands";
+import { MountedSurfaces } from "@/workbench/mountedSurfaces";
+import { activeWorkbenchScope, useWorkbenchScope } from "@/workbench/workbenchScope";
 
 export type ProjectSortOrder = "alphabetical" | "manual";
 
@@ -38,16 +40,12 @@ export function sectionCommandId(action: SectionActionName): string {
   return `omnigent.project.${action}`;
 }
 
-/** The headers offering actions, newest last; the newest mounted one runs. */
-const surfaces: (() => SectionActions)[] = [];
+/** The headers offering actions, per mount. */
+const surfaces = new MountedSurfaces<SectionActions>();
 
-/** Offers the actions `current` returns while the Projects header is mounted. */
-export function setSectionActions(current: () => SectionActions): () => void {
-  surfaces.push(current);
-  return () => {
-    const index = surfaces.indexOf(current);
-    if (index >= 0) surfaces.splice(index, 1);
-  };
+/** Offers the actions `current` returns while the Projects header drawn in `mount` is mounted. */
+export function setSectionActions(mount: object, current: () => SectionActions): () => void {
+  return surfaces.registerSingle(mount, current);
 }
 
 /** The `{ order }` a sort command gets: a sort order, or a refusal. */
@@ -63,27 +61,28 @@ export function sortOrderArg(command: string, args: unknown): ProjectSortOrder {
 }
 
 /**
- * Runs `action` on the newest mounted header that offers it; refuses when none does (or none is
- * mounted).
+ * Runs `action` on the newest header of the active mount that offers it; refuses when none does
+ * (or none is mounted there).
  */
 export async function runSectionAction(
   command: string,
   action: SectionActionName,
   args: unknown,
 ): Promise<void> {
-  if (surfaces.length === 0) throw new Error(`${command}: the projects section is not shown here`);
+  const mounted = surfaces.ofMount(activeWorkbenchScope());
+  if (mounted.length === 0) throw new Error(`${command}: the projects section is not shown here`);
   if (action === "sortBy") {
     const order = sortOrderArg(command, args);
-    for (let index = surfaces.length - 1; index >= 0; index -= 1) {
-      const sortBy = surfaces[index]?.().sortBy;
+    for (const current of mounted) {
+      const sortBy = current().sortBy;
       if (sortBy) {
         sortBy(order);
         return;
       }
     }
   } else {
-    for (let index = surfaces.length - 1; index >= 0; index -= 1) {
-      const run = surfaces[index]?.()[action] as (() => void) | undefined;
+    for (const current of mounted) {
+      const run = current()[action] as (() => void) | undefined;
       if (run) {
         run();
         return;
@@ -112,5 +111,6 @@ export function registerSectionCommands(commands: CommandRegistry): Disposable {
 export function useSectionCommandActions(actions: SectionActions): void {
   const latest = useRef(actions);
   latest.current = actions;
-  useLayoutEffect(() => setSectionActions(() => latest.current), []);
+  const mount = useWorkbenchScope();
+  useLayoutEffect(() => setSectionActions(mount, () => latest.current), [mount]);
 }

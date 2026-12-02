@@ -27,6 +27,12 @@ import {
   standaloneLayoutService,
 } from "./layoutService";
 import {
+  announceActiveProductMenus,
+  assignActiveProductMenus,
+  ProductMenusPolicy,
+  standaloneProductMenus,
+} from "@/menus/productMenus";
+import {
   announceActiveProductLayout,
   assignActiveProductLayout,
   ProductLayoutPolicy,
@@ -43,6 +49,8 @@ export interface WorkbenchScope {
   readonly state: LayoutStateStore;
   /** The product's layout policy built for this mount (`productLayout` is the active mount's). */
   readonly productLayout: ProductLayoutPolicy;
+  /** The product's menus policy built for this mount. */
+  readonly productMenus: ProductMenusPolicy;
   /** The element the mount's overlays portal into (null: the document body). */
   readonly overlayRoot: OverlayRoot;
 }
@@ -81,6 +89,7 @@ const WINDOW_SCOPE: WorkbenchScope = Object.freeze({
   layout: standaloneLayoutService,
   state: standaloneLayoutState,
   productLayout: standaloneProductLayout,
+  productMenus: standaloneProductMenus,
   overlayRoot: new OverlayRoot(),
 });
 
@@ -145,6 +154,7 @@ export function createWorkbenchScope(
     state,
     layout: new LayoutService(state),
     productLayout,
+    productMenus: new ProductMenusPolicy(),
     overlayRoot: new OverlayRoot(),
   });
   scopesByState.set(state, scope);
@@ -221,9 +231,11 @@ function publish(): void {
   // new mount's service, product layout and layout state together.
   const serviceSwitched = assignActiveLayoutService(top?.layout ?? null);
   const policySwitched = assignActiveProductLayout(top?.productLayout ?? null);
+  const menusSwitched = assignActiveProductMenus(top?.productMenus ?? null);
   const stateSwitched = assignActiveLayoutState(top?.state ?? null);
   if (serviceSwitched) announceActiveLayoutService();
   if (policySwitched) announceActiveProductLayout();
+  if (menusSwitched) announceActiveProductMenus();
   if (stateSwitched) announceActiveLayoutState();
   for (const listener of [...activationListeners]) listener();
 }
@@ -250,6 +262,11 @@ export function activateWorkbenchScope(scope: WorkbenchScope): void {
   if (index >= 0) active.splice(index, 1);
   active.push(scope);
   publish();
+}
+
+/** Makes `scope` the active mount unless it is, so a run from its tree reaches its own policy. */
+export function activateMountFor(scope: WorkbenchScope): void {
+  if (activeWorkbenchScope() !== scope) activateWorkbenchScope(scope);
 }
 
 /** Whether the window's keybindings reach `scope` (the standalone app's while no mount is). */

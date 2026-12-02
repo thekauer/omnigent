@@ -30,7 +30,13 @@ import { refreshRunnerHealth } from "@/hooks/useRunnerHealth";
 import { type GitHostProviderRegistry, gitHostProviders } from "@/lib/gitHostProviders";
 import { hostProgress } from "@/lib/hostProgress";
 import { hostReconnectProviders } from "@/lib/hostReconnectProviders";
-import { type RailViewRegistry, railViews } from "@/shell/railViews";
+import {
+  currentMountViewActions,
+  type MountViewActions,
+  type RailViewRegistry,
+  railViews,
+  setMountViewActions,
+} from "@/shell/railViews";
 import { type WorkspaceBridge, workspaceBridge } from "@/shell/workspaceBridge";
 import { type ThemeContributionSink, themeService } from "@/theme/themeService";
 import { registerBuiltInCommands } from "./builtinCommands";
@@ -54,6 +60,8 @@ import {
 } from "@/menus/menuCustomizations";
 import { brandNamesNow } from "@/lib/branding";
 import { MenuRegistry } from "@/menus/menuRegistry";
+import { routeProductCommand } from "@/menus/productMenuRules";
+import { activeProductMenus } from "@/menus/productMenus";
 import { WorkspaceService } from "./workspaceService";
 
 export interface ExtensionRuntime {
@@ -169,17 +177,19 @@ export function createExtensionRuntime(options: ExtensionRuntimeOptions = {}): E
   const menuSettings = options.configuration ?? configurationService;
   const syncMenuCustomizations = () => {
     const next = readMenuCustomizations(menuSettings);
-    const text = menuCustomizationsKey(next);
+    // A product lock reads the value without the user's (per mount, see the registry).
+    const withoutUser = readMenuCustomizations(menuSettings, { user: false });
+    const text = `${menuCustomizationsKey(next)}|${menuCustomizationsKey(withoutUser)}`;
     if (text === menuCustomizationsText) return;
     menuCustomizationsText = text;
-    menus.setCustomizations(next);
+    menus.setCustomizations(next, withoutUser);
     // A product's value that fails closed shows the recovery items (`omnigent.menus.recovery`).
     contextKeys.setHost(
       MENU_RECOVERY_CONTEXT_KEY,
       [...next.values()].some((menu) => menu.keep !== undefined),
     );
   };
-  let menuCustomizationsText = menuCustomizationsKey(NO_MENU_CUSTOMIZATIONS);
+  let menuCustomizationsText = `${menuCustomizationsKey(NO_MENU_CUSTOMIZATIONS)}|${menuCustomizationsKey(NO_MENU_CUSTOMIZATIONS)}`;
   syncMenuCustomizations();
   const menuCustomizationsSubscription = new Disposable(
     menuSettings.onDidChangeConfiguration((event) => {
@@ -189,6 +199,9 @@ export function createExtensionRuntime(options: ExtensionRuntimeOptions = {}): E
   const menuDefaultsSubscription = new Disposable(
     menuSettings.onDidChangeSchema(syncMenuCustomizations),
   );
+  // The product's `hiddenCommands` (refused) and `replace` apply to the window's runs, under the
+  // active mount's policy (menus plan, "Product control").
+  commands.setGate((id) => routeProductCommand(activeProductMenus.get(), id));
   const keybindings = new KeybindingService({
     contextKeys,
     executeCommand: (command) => commands.execute(command, [], () => {}),
@@ -197,7 +210,15 @@ export function createExtensionRuntime(options: ExtensionRuntimeOptions = {}): E
     logError: (message, error) => console.error(`[omnigent-extensions] ${message}`, error),
     scope: options.keybindingScope,
     isEnabled: (command) => menus.isEnabled(command, contextKeys.lookup()),
+    // A key of a command the product hides passes on, as a disabled one does.
+    route: (command) => {
+      const route = routeProductCommand(activeProductMenus.get(), command);
+      return "command" in route ? route.command : undefined;
+    },
   });
+  const productMenusSubscription = new Disposable(
+    activeProductMenus.subscribe(() => menus.productChanged()),
+  );
   const containerRegistry = options.containers ?? viewContainers;
   const views = new ViewsService({
     registry,
@@ -246,6 +267,22 @@ export function createExtensionRuntime(options: ExtensionRuntimeOptions = {}): E
         { builtIn },
       ),
   });
+  // A view's title actions under each mount's own policy (the rail's per-mount draw).
+  const mountActions: MountViewActions = {
+    actionsOf: (viewId, mount) => views.titleActions(viewId, mount),
+    containerActionsOf: (containerId, mount) => views.containerTitleActions(containerId, mount),
+    subscribe: (listener) => {
+      const keySubscription = contextKeys.onDidChange(listener);
+      const removeMenus = menus.onDidChange(listener);
+      const removeCustomizations = menus.onDidChangeCustomizations(listener);
+      return () => {
+        keySubscription.dispose();
+        removeMenus();
+        removeCustomizations();
+      };
+    },
+  };
+  setMountViewActions(mountActions);
   // `view.<id>.available` while the workspace on screen can show that view's tab.
   let availableViews = new Set<string>();
   const syncAvailableViews = () => {
@@ -317,10 +354,12 @@ export function createExtensionRuntime(options: ExtensionRuntimeOptions = {}): E
       settingsSubscription.dispose();
       shellContextSubscription.dispose();
       menuCustomizationsSubscription.dispose();
+      productMenusSubscription.dispose();
       menuDefaultsSubscription.dispose();
       railSubscription.dispose();
       keybindings.dispose();
       views.dispose();
+      if (currentMountViewActions() === mountActions) setMountViewActions(undefined);
       workspace.dispose();
       sessionTree.dispose();
       tasks.dispose();
@@ -334,6 +373,14 @@ export function createExtensionRuntime(options: ExtensionRuntimeOptions = {}): E
 // OmnigentApp on the page. The standalone app keeps it for the page's lifetime;
 // embeds hold it while mounted, and the last one to unmount disposes it.
 let runtime: ExtensionRuntime | undefined;
+const hostChangeListeners = new Set<() => void>();
+
+/** Sets the window's runtime (or clears it) and tells the host's listeners. */
+function setRuntime(next: ExtensionRuntime | undefined): void {
+  if (runtime === next) return;
+  runtime = next;
+  for (const listener of [...hostChangeListeners]) listener();
+}
 /** Set once a caller keeps the runtime for the page's lifetime. */
 let pinned = false;
 /** Mounted embeds holding the runtime. */
@@ -360,7 +407,7 @@ const EMBED_KEYBINDING_SCOPE = "appRoot" satisfies KeybindingScope;
 function ensureRuntime(): void {
   if (runtime || restarting) return;
   if (!disposing) {
-    runtime = createExtensionRuntime({ keybindingScope: EMBED_KEYBINDING_SCOPE });
+    setRuntime(createExtensionRuntime({ keybindingScope: EMBED_KEYBINDING_SCOPE }));
     return;
   }
   // The previous runtime's views keep their ids until its disposal finishes, so
@@ -370,7 +417,7 @@ function ensureRuntime(): void {
   void disposing.finally(() => {
     restarting = false;
     if (holds > 0 || pinned) {
-      runtime ??= createExtensionRuntime({ keybindingScope: EMBED_KEYBINDING_SCOPE });
+      if (!runtime) setRuntime(createExtensionRuntime({ keybindingScope: EMBED_KEYBINDING_SCOPE }));
     }
     viewsLoaded();
   });
@@ -389,7 +436,7 @@ function scheduleDispose(delayMs: number): void {
     disposeTimer = undefined;
     if (holds > 0 || pinned || !runtime) return;
     const current = runtime;
-    runtime = undefined;
+    setRuntime(undefined);
     const done = current.dispose().catch((error: unknown) => {
       console.error("[omnigent-extensions] could not dispose the extension host", error);
     });
@@ -410,7 +457,9 @@ export function startExtensionHost(): ExtensionRuntime {
   cancelScheduledDispose();
   if (!runtime) {
     if (disposing) throw new Error("the extension host is still being disposed");
-    runtime = createExtensionRuntime();
+    const created = createExtensionRuntime();
+    setRuntime(created);
+    return created;
   }
   return runtime;
 }
@@ -451,4 +500,12 @@ export function retainExtensionHost(): () => void {
 /** The window's runtime, if one runs. */
 export function currentExtensionHost(): ExtensionRuntime | undefined {
   return runtime;
+}
+
+/** Tells `listener` when the window's runtime starts or is disposed (see {@link currentExtensionHost}). */
+export function onExtensionHostChange(listener: () => void): () => void {
+  hostChangeListeners.add(listener);
+  return () => {
+    hostChangeListeners.delete(listener);
+  };
 }

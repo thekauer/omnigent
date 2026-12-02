@@ -6,17 +6,22 @@ import { Fragment, type ReactNode } from "react";
 
 import { showToast } from "@/components/ui/toast";
 import { configurationService } from "@/configuration/configurationService";
+import { useWorkbenchScope } from "@/workbench/workbenchScope";
 import { parseContributions } from "@/vscodeExtensions/contributions";
 import { currentExtensionHost } from "@/vscodeExtensions/extensionHost";
 import type { ContextKeyValue } from "@/vscodeExtensions/contextKeys";
 
 import {
+  customizationOfMenu,
+  type MenuCustomization,
   menuCustomizationsKey,
   MENU_CUSTOMIZATIONS_SETTING,
   readMenuCustomizations,
   RECOVERY_ENTRIES,
 } from "./menuCustomizations";
 import { MenuRegistry, type ResolvedMenuItem } from "./menuRegistry";
+import { productLocksMenu } from "./productMenuRules";
+import { type ProductMenusConfig, useProductMenus } from "./productMenus";
 import { runMenuEntry } from "./menuRunner";
 import { MENU_BUNDLES, MenuEntries, type MenuViewEntry, useAltKey } from "./MenuView";
 
@@ -54,21 +59,48 @@ export function resolveBuiltInMenu(
   menuId: string,
   source: BuiltInMenuSource,
   keys: Readonly<Record<string, ContextKeyValue>>,
+  product?: ProductMenusConfig,
 ): readonly ResolvedMenuItem[] {
   const runtime = currentExtensionHost();
   if (runtime) {
-    return runtime.menus.resolve(menuId, { lookup: runtime.contextKeys.lookup(keys) });
+    return runtime.menus.resolve(menuId, {
+      lookup: runtime.contextKeys.lookup(keys),
+      product,
+    });
   }
   const registry = builtInOnlyRegistry(source);
-  const customizations = readMenuCustomizations();
+  const customizations = readMenuCustomizations(configurationService, {
+    user: !productLocksMenu(product, menuId),
+  });
   const key = menuCustomizationsKey(customizations);
   if (builtInOnlyKeys.get(source.extensionId) !== key) {
     builtInOnlyKeys.set(source.extensionId, key);
     registry.setCustomizations(customizations);
   }
-  const items = registry.resolve(menuId, { lookup: (name: string) => keys[name] });
+  const items = registry.resolve(menuId, { lookup: (name: string) => keys[name], product });
   if (!configurationService.isLocked(MENU_CUSTOMIZATIONS_SETTING)) return items;
   return items.filter((item) => RECOVERY_ENTRIES.includes(item.command));
+}
+
+/**
+ * `menuId`'s settings hide and order under the product's policy: a menu the product locks reads
+ * no user value, with or without an extension runtime (the registry's `customizationOf`).
+ */
+export function menuCustomizationUnder(
+  menuId: string,
+  product: ProductMenusConfig | undefined,
+): MenuCustomization | undefined {
+  const runtime = currentExtensionHost();
+  if (runtime) return runtime.menus.customizationOf(menuId, product);
+  const customizations = readMenuCustomizations(configurationService, {
+    user: !productLocksMenu(product, menuId),
+  });
+  return customizationOfMenu(customizations, menuId);
+}
+
+/** The product menus policy of the mount being drawn (its entries resolve under it). */
+export function useMountProductMenus(): ProductMenusConfig {
+  return useProductMenus(useWorkbenchScope().productMenus);
 }
 
 /** The third-party entries as the shared renderer draws them; each runs with `args`. */
@@ -128,12 +160,21 @@ export function BuiltInMenuRows({
 }): ReactNode {
   const bundle = MENU_BUNDLES[family];
   const altHeld = useAltKey();
-  const hostItems = items.filter((item) => item.builtIn);
-  const contributed = items.filter((item) => !item.builtIn);
+  // A built-in the product replaced draws in its place, as a third party's entry runs.
+  const hostItems = items.filter((item) => item.builtIn || item.replacesBuiltIn === true);
+  const contributed = items.filter((item) => !item.builtIn && item.replacesBuiltIn !== true);
   const rows = hostItems.map((item, index) => (
     <Fragment key={item.id}>
       {index > 0 && hostItems[index - 1]!.groupName !== item.groupName && <bundle.Separator />}
-      {renderBuiltIn(item)}
+      {item.builtIn ? (
+        renderBuiltIn(item)
+      ) : (
+        <MenuEntries
+          entries={thirdPartyEntries(menuId, [item], args, overrides)}
+          bundle={bundle}
+          altHeld={altHeld}
+        />
+      )}
     </Fragment>
   ));
   if (contributed.length > 0) {

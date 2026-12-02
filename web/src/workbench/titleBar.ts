@@ -5,7 +5,7 @@
 // entries, and the text items extensions create (`window.createTitleBarItem`). Hidden by default
 // (`window.titleBar.visible`); never on phones. Plain data, plus the React reads.
 
-import { useSyncExternalStore } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 import workbenchManifest from "@/builtinExtensions/omnigent.workbench/package.json";
 import {
   type ConfigurationService,
@@ -22,6 +22,8 @@ import {
   SessionHeaderItemRegistry,
 } from "@/vscodeExtensions/sessionHeaderItems";
 import type { WhenClause } from "@/vscodeExtensions/when";
+import { ProductKeyedEntries } from "@/menus/productKeyedEntries";
+import { activeProductMenus, type ProductMenusPolicy } from "@/menus/productMenus";
 import type * as omnigent from "omnigent";
 
 export const TITLE_BAR_VISIBLE_SETTING = "window.titleBar.visible";
@@ -88,39 +90,33 @@ export function builtInTitleBarEntries(): readonly TitleBarMenuEntry[] {
 export interface ContributedTitleBarEntry extends TitleBarMenuEntry {
   /** Whether its `when` holds now. */
   readonly active: boolean;
+  /** A built-in command's entry (the product's contributions filter doesn't apply to it). */
+  readonly builtIn?: boolean;
 }
 
-class ContributedTitleBarEntries {
-  private entries: readonly ContributedTitleBarEntry[] = Object.freeze([]);
-  private readonly listeners = new Set<() => void>();
+const titleBarEntryKey = (entry: ContributedTitleBarEntry): unknown[] => [
+  entry.region,
+  entry.command,
+  entry.title,
+  entry.icon,
+  entry.tooltip,
+  entry.extensionId,
+  entry.active,
+  entry.group,
+  entry.provenance,
+];
 
-  getSnapshot = (): readonly ContributedTitleBarEntry[] => this.entries;
-
-  subscribe = (listener: () => void): (() => void) => {
-    this.listeners.add(listener);
-    return () => {
-      this.listeners.delete(listener);
-    };
-  };
+/**
+ * The window's contributed title bar entries, per mount's product policy (`snapshotFor`). The
+ * views service resolves them (`setResolver`); `set` gives the same list for every policy.
+ */
+class ContributedTitleBarEntries extends ProductKeyedEntries<ContributedTitleBarEntry> {
+  constructor() {
+    super(titleBarEntryKey);
+  }
 
   set(entries: readonly ContributedTitleBarEntry[]): void {
-    const key = (list: readonly ContributedTitleBarEntry[]) =>
-      JSON.stringify(
-        list.map((entry) => [
-          entry.region,
-          entry.command,
-          entry.title,
-          entry.icon,
-          entry.tooltip,
-          entry.extensionId,
-          entry.active,
-          entry.group,
-          entry.provenance,
-        ]),
-      );
-    if (key(entries) === key(this.entries)) return;
-    this.entries = Object.freeze([...entries]);
-    for (const listener of [...this.listeners]) listener();
+    this.setResolver(() => entries);
   }
 }
 
@@ -142,11 +138,25 @@ export function compareTitleBarEntries(
 /** The window's contributed `titleBar/*` entries. */
 export const contributedTitleBarEntries = new ContributedTitleBarEntries();
 
-export function useContributedTitleBarEntries(): readonly ContributedTitleBarEntry[] {
+/** The title bar entries under the mount's own policy (the window's active one without `policy`). */
+export function useContributedTitleBarEntries(
+  policy?: ProductMenusPolicy,
+): readonly ContributedTitleBarEntry[] {
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      const stop = contributedTitleBarEntries.subscribe(listener);
+      const stopPolicy = policy?.subscribe(listener);
+      return () => {
+        stop();
+        stopPolicy?.();
+      };
+    },
+    [policy],
+  );
   return useSyncExternalStore(
-    contributedTitleBarEntries.subscribe,
-    contributedTitleBarEntries.getSnapshot,
-    contributedTitleBarEntries.getSnapshot,
+    subscribe,
+    () => contributedTitleBarEntries.snapshotFor((policy ?? activeProductMenus).get()),
+    () => contributedTitleBarEntries.snapshotFor((policy ?? activeProductMenus).get()),
   );
 }
 

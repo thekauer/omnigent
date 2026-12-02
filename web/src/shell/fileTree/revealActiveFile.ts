@@ -68,6 +68,8 @@ export function revealActiveFilePaletteCommand(
 ): PaletteCommand {
   return {
     id: "files.reveal-active-file",
+    // The built-in command "Reveal in Files", which the product's policy can hide or replace.
+    builtIn: "omnigent.revealInFiles",
     label: REVEAL_ACTIVE_FILE_PALETTE_LABEL,
     icon: LocateFixedIcon,
     keywords: ["files", "tree", "reveal", "locate", "focus", "current", "open file"],

@@ -14,6 +14,7 @@ import {
   setProductConfigSinks,
 } from "@/product/productConfig";
 import { MENU_CUSTOMIZATIONS_SETTING } from "@/menus/menuCustomizations";
+import { ProductMenusPolicy } from "@/menus/productMenus";
 import { resetViewLocations } from "./layoutCommands";
 import { LAYOUT_SLOTS, LayoutStateStore } from "./layoutState";
 import {
@@ -284,7 +285,7 @@ describe("the product's lockViewLocations", () => {
     const standaloneLayout = new ProductLayoutPolicy();
     const restore = setProductConfigSinks({ configuration: service, standaloneLayout });
     const mountLayout = new ProductLayoutPolicy();
-    const source = createEmbedProductConfigSource(mountLayout);
+    const source = createEmbedProductConfigSource(mountLayout, new ProductMenusPolicy());
     try {
       source.set({ layout: { lockViewLocations: true } });
       expect(service.isLocked(VIEW_HIDDEN_SETTING)).toBe(true);
@@ -314,7 +315,10 @@ describe("the product's lockViewLocations", () => {
       configuration: service,
       standaloneLayout: new ProductLayoutPolicy(),
     });
-    const source = createEmbedProductConfigSource(new ProductLayoutPolicy());
+    const source = createEmbedProductConfigSource(
+      new ProductLayoutPolicy(),
+      new ProductMenusPolicy(),
+    );
     try {
       source.set({
         layout: { lockViewLocations: true },

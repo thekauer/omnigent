@@ -14,6 +14,8 @@ import { MenuIds } from "@/menus/menuItems";
 import type { ResolvedMenuItem } from "@/menus/menuRegistry";
 import type { ContextKeyValue } from "@/vscodeExtensions/contextKeys";
 import { type SessionActions, setSessionActions } from "@/workbench/sessionCommands";
+import type { ProductMenusConfig } from "@/menus/productMenus";
+import { useWorkbenchScope } from "@/workbench/workbenchScope";
 
 /** Where a session's menu is drawn: `omnigent.sessionMenu`. */
 export type SessionMenuPlace = "sidebar" | "header" | "kanban";
@@ -95,8 +97,16 @@ const SESSIONS_SOURCE: BuiltInMenuSource = {
 };
 
 /** The session menu's entries for one surface, resolved: built-in and third-party, in order. */
-export function resolveSessionMenu(facts: SessionMenuFacts): readonly ResolvedMenuItem[] {
-  return resolveBuiltInMenu(MenuIds.sessionContext, SESSIONS_SOURCE, sessionMenuKeys(facts));
+export function resolveSessionMenu(
+  facts: SessionMenuFacts,
+  product?: ProductMenusConfig,
+): readonly ResolvedMenuItem[] {
+  return resolveBuiltInMenu(
+    MenuIds.sessionContext,
+    SESSIONS_SOURCE,
+    sessionMenuKeys(facts),
+    product,
+  );
 }
 
 /**
@@ -136,5 +146,9 @@ export function SessionMenuRows({
 export function useSessionCommandActions(sessionId: string, actions: SessionActions): void {
   const latest = useRef(actions);
   latest.current = actions;
-  useLayoutEffect(() => setSessionActions(sessionId, () => latest.current), [sessionId]);
+  const mount = useWorkbenchScope();
+  useLayoutEffect(
+    () => setSessionActions(sessionId, mount, () => latest.current),
+    [sessionId, mount],
+  );
 }

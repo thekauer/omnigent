@@ -3,20 +3,12 @@
 // command's `enablement` doesn't hold, or whose `alt` is gone runs nothing; the menu's args
 // go as the command's first argument, a frozen JSON copy, and the surface's keys are
 // overrides of that evaluation only, never written to the window's store.
-import { toPlainJson } from "@/vscodeExtensions/commands";
+import { frozenPlainJson } from "@/vscodeExtensions/commands";
 import type { MenuContext, MenuRegistry, ResolvedMenuItem } from "./menuRegistry";
 
 /** A frozen JSON copy of `value`: what a command gets from a menu. */
 export function frozenArgs(value: unknown): unknown {
-  return deepFreeze(toPlainJson(value, "menu arguments"));
-}
-
-function deepFreeze(value: unknown): unknown {
-  if (value !== null && typeof value === "object") {
-    for (const child of Object.values(value)) deepFreeze(child);
-    Object.freeze(value);
-  }
-  return value;
+  return frozenPlainJson(value, "menu arguments");
 }
 
 /** Which entry to run: its path of ids (a submenu's id, then the entry's), and the `alt`. */

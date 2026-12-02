@@ -7,6 +7,7 @@ import { KeyboardIcon, MessagesSquareIcon, PaletteIcon, SearchIcon } from "lucid
 
 import { openKeyboardShortcuts } from "@/components/KeyboardShortcutsDialog";
 import { openFindFromCommand, useCanOpenFindFromCommand } from "@/lib/findRouting";
+import { applyBuiltInRows, useBuiltInRowPolicy } from "@/menus/builtInRows";
 import { AVAILABLE, HIDDEN, type PaletteCommand } from "@/store/paletteCommands";
 import { openThemePicker, SELECT_THEME_COMMAND } from "@/store/themePicker";
 import { useThemePickerHidden } from "@/theme/themeService";
@@ -32,7 +33,7 @@ export function useQuickPickAppCommands({
   const themePickerHidden = useThemePickerHidden();
   // The picker opens in the mount this palette is open in.
   const mount = useWorkbenchScope().id;
-  return useMemo<PaletteCommand[]>(
+  const rows = useMemo<PaletteCommand[]>(
     () => [
       ...(onGoToSession
         ? [
@@ -72,6 +73,7 @@ export function useQuickPickAppCommands({
       },
       {
         ...SELECT_THEME_COMMAND,
+        builtIn: "workbench.action.selectTheme",
         icon: PaletteIcon,
         // Opens the picker once the palette has closed, so it keeps focus.
         movesFocus: true,
@@ -84,4 +86,6 @@ export function useQuickPickAppCommands({
     ],
     [canOpenFind, onGoToSession, settingsCommands, themeSettingsCommands, themePickerHidden, mount],
   );
+  const policy = useBuiltInRowPolicy();
+  return useMemo(() => applyBuiltInRows(rows, policy), [rows, policy]);
 }

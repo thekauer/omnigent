@@ -34,6 +34,7 @@ import json
 import logging
 import math
 import os
+import re
 import warnings
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -754,6 +755,406 @@ def load_product_layout(config: Mapping[str, Any]) -> dict[str, Any] | None:
             logger.warning(
                 "server config product.layout.lock_view_locations must be true or false"
             )
+    return out or None
+
+
+# The product's menus (menus plan, "Product control"), budgeted as the web counts them
+# (``PRODUCT_MENUS_MAX_CHARS`` in ``web/src/menus/productMenus.ts``).
+PRODUCT_MENUS_MAX_CHARS = 131_072
+#: The menu key that covers every menu: a closed contributions entry, or a rule every menu gets.
+PRODUCT_MENUS_ALL = "*"
+_PRODUCT_MENUS_LIST_LIMIT = 200
+_PRODUCT_MENUS_MAP_LIMIT = 500
+# ASCII only, as the web reads them: a lone surrogate can't match, so it is refused.
+_PRODUCT_MENUS_ID = re.compile(r"[A-Za-z0-9._*/:-]{1,200}")
+_PRODUCT_MENUS_MENU = re.compile(r"[A-Za-z0-9._*/-]{1,200}")
+_PRODUCT_MENUS_EXTENSION = re.compile(r"[A-Za-z0-9._*-]{1,200}")
+_PRODUCT_MENUS_RULE = re.compile(
+    r"(?:[A-Za-z0-9_.:/-]{1,64}(?:@-?[0-9]{1,6}(?:\.[0-9]{1,6})?)?"
+    r"|@-?[0-9]{1,6}(?:\.[0-9]{1,6})?)"
+)
+_PRODUCT_MENUS_CAMEL_KEYS = {"hidden_commands": "hiddenCommands"}
+# The keys ``product: menus:`` takes; any other may be a lost hide, so every menu closes.
+_PRODUCT_MENUS_KEYS = frozenset(
+    {"hidden", "closed", "hiddenCommands", "replace", "order", "contributions", "lock"}
+)
+
+
+def _menus_text(text: Any, pattern: re.Pattern[str]) -> bool:
+    """Return whether *text* is a string that fully matches *pattern*."""
+    return isinstance(text, str) and pattern.fullmatch(text) is not None
+
+
+def _menus_rule(text: Any) -> bool:
+    """Return whether *text* is a well-formed ``group@order`` rule (the menus' customizations)."""
+    return _menus_text(text, _PRODUCT_MENUS_RULE)
+
+
+def _as_list(value: Any) -> list[Any]:
+    """A menus list as a list: none is empty, a single scalar is a one-entry list."""
+    if value is None:
+        return []
+    return value if isinstance(value, list) else [value]
+
+
+class _MenusBudget:
+    """What is left of :data:`PRODUCT_MENUS_MAX_CHARS`, spent in the order the entries are read."""
+
+    def __init__(self) -> None:
+        self.left = PRODUCT_MENUS_MAX_CHARS
+
+    def take(self, cost: int) -> bool:
+        """Spend *cost* if it fits; False (and nothing spent) when it doesn't."""
+        if cost > self.left:
+            return False
+        self.left -= cost
+        return True
+
+
+def load_product_menus(config: Mapping[str, Any]) -> dict[str, Any] | None:
+    """Read the product's menus (``product: menus:``) from the server config.
+
+    The keys are the web's (camelCase): ``hidden`` (``<menuId>:<id>`` entries or patterns),
+    ``hiddenCommands`` (ids or patterns: gone from every menu and refused), ``replace``
+    (built-in command to product command), ``order`` (menu, then id, then ``group@order``),
+    ``contributions`` (per menu ``allow`` and ``deny`` extension id patterns) and ``lock``
+    (``true``, or menu ids). Served with snake_case keys, as ``GET /v1/info`` does.
+
+    Fail closed where a hide or a lock could be lost: a ``lock`` that is neither a boolean
+    nor a list of menu ids, or a list with a malformed entry, locks every menu; a menus block
+    that isn't a mapping locks every menu; a malformed or over-budget ``hiddenCommands``
+    entry closes every menu to third-party contributions; a contributions menu key that is
+    malformed closes every menu, and a malformed or over-budget ``allow`` or ``deny`` entry
+    (or an empty ``allow``) closes that menu. Past a list or map limit, the entries left out
+    fail closed the same way: a ``hidden`` entry closes its menu, ``hiddenCommands`` closes
+    every menu, a ``deny`` list closes its menu, and a ``replace`` or ``order`` entry past the
+    limit (or over the budget) hides its built-in command or item. A closed menu is served as
+    ``{"deny": ["*"]}`` under its id, ``"*"`` for every menu, and a menu whose entries are all
+    hidden but the recovery items is served under ``closed``. Other malformed entries are
+    logged and left out.
+
+    :param config: Loaded server config carrying the optional ``product`` mapping.
+    :returns: The block as ``GET /v1/info`` serves it, or ``None`` when nothing is configured.
+    """
+    product = config.get(PRODUCT_KEY)
+    if not isinstance(product, Mapping):
+        return None
+    menus = product.get("menus")
+    if menus is None:
+        return None
+    if not isinstance(menus, Mapping):
+        logger.warning("server config product.menus must be a mapping; locking every menu")
+        return {"lock": True}
+    budget = _MenusBudget()
+    out: dict[str, Any] = {}
+    closed: set[str] = set()
+    for key in menus:
+        if key in _PRODUCT_MENUS_KEYS:
+            continue
+        if key in _PRODUCT_MENUS_CAMEL_KEYS:
+            logger.warning(
+                "server config product.menus.%s is not a key; did you mean %s?"
+                " closing every menu to third-party contributions",
+                key,
+                _PRODUCT_MENUS_CAMEL_KEYS[key],
+            )
+        else:
+            logger.warning(
+                "server config product.menus.%s is not a key;"
+                " closing every menu to third-party contributions",
+                _shown_key(key),
+            )
+        closed.add(PRODUCT_MENUS_ALL)
+    # The menus a malformed or over-budget ``hidden`` entry names (every menu when unreadable).
+    closed_hidden: set[str] = set()
+    # Built-ins and items a replacement or order rule couldn't keep: hidden (ordered sets).
+    hidden_extra: dict[str, None] = {}
+    hidden_commands_extra: dict[str, None] = {}
+
+    def hidden_menu_of(entry: Any) -> str:
+        if not isinstance(entry, str) or ":" not in entry:
+            return PRODUCT_MENUS_ALL
+        menu = entry.split(":", 1)[0]
+        return menu if _menus_text(menu, _PRODUCT_MENUS_MENU) else PRODUCT_MENUS_ALL
+
+    def hide_command(command: Any) -> None:
+        if _menus_text(command, _PRODUCT_MENUS_ID):
+            hidden_commands_extra[command] = None
+        else:
+            closed_hidden.add(PRODUCT_MENUS_ALL)
+
+    def hide_item(menu: Any, item: Any) -> None:
+        if _menus_text(menu, _PRODUCT_MENUS_MENU) and _menus_text(item, _PRODUCT_MENUS_ID):
+            hidden_extra[f"{menu}:{item}"] = None
+        else:
+            closed_hidden.add(PRODUCT_MENUS_ALL)
+
+    lock = menus.get("lock")
+    lock_all = False
+    locks: list[str] = []
+    if isinstance(lock, bool):
+        lock_all = lock
+    elif isinstance(lock, list):
+        for entry in lock:
+            if not _menus_text(entry, _PRODUCT_MENUS_ID):
+                logger.warning("server config product.menus.lock is malformed; locking every menu")
+                lock_all = True
+            elif not budget.take(product_theme_cost(entry) + 1):
+                logger.warning(
+                    "server config product.menus.lock is over the budget; locking every menu"
+                )
+                lock_all = True
+            else:
+                locks.append(entry)
+    elif lock is not None:
+        logger.warning("server config product.menus.lock is malformed; locking every menu")
+        lock_all = True
+    if lock_all:
+        out["lock"] = True
+    elif locks:
+        out["lock"] = list(dict.fromkeys(locks))
+
+    hidden: list[str] = []
+    hidden_entries = _as_list(menus.get("hidden"))
+    if len(hidden_entries) > _PRODUCT_MENUS_LIST_LIMIT:
+        logger.warning(
+            "server config product.menus.hidden has more than %d entries;"
+            " the menus of the rest hide all but the recovery items",
+            _PRODUCT_MENUS_LIST_LIMIT,
+        )
+        for entry in hidden_entries[_PRODUCT_MENUS_LIST_LIMIT:]:
+            closed_hidden.add(hidden_menu_of(entry))
+    for entry in hidden_entries[:_PRODUCT_MENUS_LIST_LIMIT]:
+        # A ``hidden`` entry names its menu (``<menuId>:<id>``): one without a colon is malformed.
+        if not _menus_text(entry, _PRODUCT_MENUS_ID) or ":" not in entry:
+            logger.warning(
+                "server config product.menus.hidden has a malformed entry;"
+                " its menu hides all but the recovery items"
+            )
+            closed_hidden.add(hidden_menu_of(entry))
+        elif budget.take(product_theme_cost(entry) + 1):
+            hidden.append(entry)
+        else:
+            logger.warning(
+                "server config product.menus.hidden is over the budget;"
+                " its menu hides all but the recovery items"
+            )
+            closed_hidden.add(hidden_menu_of(entry))
+    if hidden:
+        out["hidden"] = list(dict.fromkeys(hidden))
+    for menu in _as_list(menus.get("closed")):
+        if not _menus_text(menu, _PRODUCT_MENUS_MENU):
+            logger.warning(
+                "server config product.menus.closed has a malformed entry; closing every menu"
+            )
+            closed_hidden.add(PRODUCT_MENUS_ALL)
+        elif budget.take(product_theme_cost(menu) + 1):
+            closed_hidden.add(menu)
+        else:
+            logger.warning(
+                "server config product.menus.closed is over the budget; closing every menu"
+            )
+            closed_hidden.add(PRODUCT_MENUS_ALL)
+
+    hidden_commands: list[str] = []
+    hidden_command_entries = _as_list(menus.get("hiddenCommands"))
+    if len(hidden_command_entries) > _PRODUCT_MENUS_LIST_LIMIT:
+        logger.warning(
+            "server config product.menus.hiddenCommands has more than %d entries;"
+            " closing every menu to third-party contributions",
+            _PRODUCT_MENUS_LIST_LIMIT,
+        )
+        closed.add(PRODUCT_MENUS_ALL)
+    for entry in hidden_command_entries[:_PRODUCT_MENUS_LIST_LIMIT]:
+        if not _menus_text(entry, _PRODUCT_MENUS_ID):
+            logger.warning(
+                "server config product.menus.hiddenCommands has a malformed entry;"
+                " closing every menu to third-party contributions"
+            )
+            closed.add(PRODUCT_MENUS_ALL)
+        elif budget.take(product_theme_cost(entry) + 1):
+            hidden_commands.append(entry)
+        else:
+            logger.warning(
+                "server config product.menus.hiddenCommands is over the budget;"
+                " closing every menu to third-party contributions"
+            )
+            closed.add(PRODUCT_MENUS_ALL)
+    if hidden_commands:
+        out["hidden_commands"] = list(dict.fromkeys(hidden_commands))
+
+    replace = menus.get("replace")
+    if replace is not None and not isinstance(replace, Mapping):
+        logger.warning("server config product.menus.replace must be a mapping; ignoring it")
+    elif replace:
+        pairs: dict[str, str] = {}
+        replace_entries = list(replace.items())
+        if len(replace_entries) > _PRODUCT_MENUS_MAP_LIMIT:
+            logger.warning(
+                "server config product.menus.replace has more than %d entries;"
+                " the built-ins past them are hidden",
+                _PRODUCT_MENUS_MAP_LIMIT,
+            )
+        for index, (command, product_command) in enumerate(replace_entries):
+            if index >= _PRODUCT_MENUS_MAP_LIMIT:
+                hide_command(command)
+            elif not (
+                _menus_text(command, _PRODUCT_MENUS_ID)
+                and _menus_text(product_command, _PRODUCT_MENUS_ID)
+            ):
+                logger.warning(
+                    "server config product.menus.replace has a malformed entry; left out"
+                )
+            elif budget.take(
+                product_theme_cost(command) + product_theme_cost(product_command) + 2
+            ):
+                pairs[command] = product_command
+            else:
+                logger.warning(
+                    "server config product.menus.replace is over the budget;"
+                    " the built-in is hidden"
+                )
+                hide_command(command)
+        if pairs:
+            out["replace"] = pairs
+
+    order = menus.get("order")
+    if order is not None and not isinstance(order, Mapping):
+        logger.warning("server config product.menus.order must be a mapping; ignoring it")
+    elif order:
+        rules: dict[str, dict[str, str]] = {}
+        order_menus = list(order.items())
+        if len(order_menus) > _PRODUCT_MENUS_MAP_LIMIT:
+            logger.warning(
+                "server config product.menus.order has more than %d menus;"
+                " every menu hides all but the recovery items",
+                _PRODUCT_MENUS_MAP_LIMIT,
+            )
+            closed_hidden.add(PRODUCT_MENUS_ALL)
+        for menu, ids in order_menus[:_PRODUCT_MENUS_MAP_LIMIT]:
+            if not (_menus_text(menu, _PRODUCT_MENUS_ID) and isinstance(ids, Mapping)):
+                logger.warning("server config product.menus.order has a malformed menu; left out")
+                continue
+            for index, (item, rule) in enumerate(list(ids.items())):
+                if index >= _PRODUCT_MENUS_MAP_LIMIT:
+                    hide_item(menu, item)
+                elif not (_menus_text(item, _PRODUCT_MENUS_ID) and _menus_rule(rule)):
+                    logger.warning(
+                        "server config product.menus.order has a malformed rule; left out"
+                    )
+                elif budget.take(
+                    product_theme_cost(menu)
+                    + product_theme_cost(item)
+                    + product_theme_cost(rule)
+                    + 3
+                ):
+                    rules.setdefault(menu, {})[item] = rule
+                else:
+                    logger.warning(
+                        "server config product.menus.order is over the budget; the item is hidden"
+                    )
+                    hide_item(menu, item)
+        if rules:
+            out["order"] = rules
+
+    contributions = menus.get("contributions")
+    allowed: dict[str, list[str]] = {}
+    denied: dict[str, list[str]] = {}
+    if contributions is not None and not isinstance(contributions, Mapping):
+        logger.warning(
+            "server config product.menus.contributions must be a mapping; closing every menu"
+        )
+        closed.add(PRODUCT_MENUS_ALL)
+    elif contributions:
+        contribution_menus = list(contributions.items())
+        if len(contribution_menus) > _PRODUCT_MENUS_MAP_LIMIT:
+            logger.warning(
+                "server config product.menus.contributions has more than %d menus;"
+                " closing every menu",
+                _PRODUCT_MENUS_MAP_LIMIT,
+            )
+            closed.add(PRODUCT_MENUS_ALL)
+        for menu, rule in contribution_menus[:_PRODUCT_MENUS_MAP_LIMIT]:
+            if not _menus_text(menu, _PRODUCT_MENUS_ID):
+                logger.warning(
+                    "server config product.menus.contributions has a malformed menu;"
+                    " closing every menu"
+                )
+                closed.add(PRODUCT_MENUS_ALL)
+                continue
+            if not isinstance(rule, Mapping):
+                logger.warning(
+                    "server config product.menus.contributions.%s is malformed; closing it",
+                    _shown_key(menu),
+                )
+                closed.add(menu)
+                continue
+            for field in ("allow", "deny"):
+                raw = rule.get(field)
+                if raw is None:
+                    continue
+                patterns = _as_list(raw)
+                if len(patterns) > _PRODUCT_MENUS_LIST_LIMIT:
+                    logger.warning(
+                        "server config product.menus.contributions.%s.%s has more than %d entries;"
+                        " closing the menu to third-party contributions",
+                        _shown_key(menu),
+                        field,
+                        _PRODUCT_MENUS_LIST_LIMIT,
+                    )
+                    closed.add(menu)
+                kept: list[str] = []
+                for pattern in patterns[:_PRODUCT_MENUS_LIST_LIMIT]:
+                    if not _menus_text(pattern, _PRODUCT_MENUS_EXTENSION):
+                        logger.warning(
+                            "server config product.menus.contributions.%s.%s has a malformed"
+                            " entry;"
+                            " closing the menu to third-party contributions",
+                            _shown_key(menu),
+                            field,
+                        )
+                        closed.add(menu)
+                    elif budget.take(product_theme_cost(pattern) + 1):
+                        kept.append(pattern)
+                    elif menu not in closed:
+                        logger.warning(
+                            "server config product.menus.contributions is over the budget;"
+                            " closing %s to third-party contributions",
+                            _shown_key(menu),
+                        )
+                        closed.add(menu)
+                if field == "allow" and not kept:
+                    # An allowlist with nothing in it allows nothing.
+                    closed.add(menu)
+                if kept:
+                    (allowed if field == "allow" else denied)[menu] = list(dict.fromkeys(kept))
+            for unknown in sorted(set(rule) - {"allow", "deny"}):
+                logger.warning(
+                    "server config product.menus.contributions.%s.%s is not a key; left out",
+                    _shown_key(menu),
+                    _shown_key(unknown),
+                )
+    contributions_out: dict[str, dict[str, list[str]]] = {
+        menu: {"deny": [PRODUCT_MENUS_ALL]} for menu in sorted(closed)
+    }
+    for menu in sorted((set(allowed) | set(denied)) - closed):
+        menu_filter: dict[str, list[str]] = {}
+        if menu in allowed:
+            menu_filter["allow"] = allowed[menu]
+        if menu in denied:
+            menu_filter["deny"] = denied[menu]
+        contributions_out[menu] = menu_filter
+    if contributions_out:
+        out["contributions"] = contributions_out
+    # The built-ins and items the replacement and order rules couldn't keep are hidden too.
+    if hidden_extra:
+        out["hidden"] = list(dict.fromkeys([*out.get("hidden", []), *hidden_extra]))
+    if hidden_commands_extra:
+        out["hidden_commands"] = list(
+            dict.fromkeys([*out.get("hidden_commands", []), *hidden_commands_extra])
+        )
+    if closed_hidden:
+        out["closed"] = sorted(closed_hidden)
     return out or None
 
 

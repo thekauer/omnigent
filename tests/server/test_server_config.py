@@ -8,6 +8,7 @@ for ``admins`` / ``allowed_domains``.
 
 from __future__ import annotations
 
+import json
 import logging
 from collections.abc import Callable
 from io import BytesIO
@@ -25,6 +26,7 @@ from omnigent.server.server_config import (
     BRANDING_ASSET_MAX_FRAMES,
     BRANDING_ASSETS_DIRNAME,
     PRODUCT_LAYOUT_MAX_CHARS,
+    PRODUCT_MENUS_MAX_CHARS,
     PRODUCT_NUMBER_COST,
     PRODUCT_SETTINGS_MAX_CHARS,
     PRODUCT_THEME_MAX_CHARS,
@@ -37,6 +39,7 @@ from omnigent.server.server_config import (
     load_branding_snapshot,
     load_picker_curation,
     load_product_layout,
+    load_product_menus,
     load_product_settings,
     load_product_theme,
     load_server_config,
@@ -1147,3 +1150,125 @@ def test_product_layout_strips_ascii_whitespace_only() -> None:
     assert load_product_layout({"product": {"layout": {"hidden_views": [" a ", "\x1cb"]}}}) == {
         "hidden_views": ["a"]
     }
+
+
+_MENUS_PARITY_PATH = (
+    Path(__file__).resolve().parents[2] / "web" / "src" / "menus" / "productMenusParity.json"
+)
+_LONE_SURROGATE_PLACEHOLDER = "<LONE_SURROGATE>"
+
+
+def _with_lone_surrogate(value: object) -> object:
+    """The fixture's lone surrogate placeholder, as the character (JSON files can't carry it)."""
+    return json.loads(json.dumps(value).replace(_LONE_SURROGATE_PLACEHOLDER, "\\ud800"))
+
+
+def _web_menus_shape(served: dict[str, object] | None) -> dict[str, object] | None:
+    """What the server serves, as the web's camelCase (the fixture's form)."""
+    if served is None:
+        return None
+    return {
+        ("hiddenCommands" if key == "hidden_commands" else key): value
+        for key, value in served.items()
+    }
+
+
+def _menus_parity_fixture() -> dict[str, object]:
+    return json.loads(_MENUS_PARITY_PATH.read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize(
+    "case",
+    _menus_parity_fixture()["cases"],  # type: ignore[index]
+    ids=lambda case: case["name"],  # type: ignore[index]
+)
+def test_product_menus_match_the_shared_fixture(case: dict[str, object]) -> None:
+    """The server and the web accept, reject and fail closed the same way (the fixture)."""
+    served = load_product_menus({"product": {"menus": _with_lone_surrogate(case["input"])}})
+    assert _web_menus_shape(served) == _with_lone_surrogate(case["expected"])
+
+
+def test_product_menus_costs_match_the_web() -> None:
+    for entry in _menus_parity_fixture()["costs"]:  # type: ignore[attr-defined]
+        assert product_theme_cost(entry["text"]) == entry["cost"]
+
+
+def test_product_menus_limit_matches_the_web() -> None:
+    source = (
+        Path(__file__).resolve().parents[2] / "web" / "src" / "menus" / "productMenus.ts"
+    ).read_text(encoding="utf-8")
+    assert f"PRODUCT_MENUS_MAX_CHARS = {PRODUCT_MENUS_MAX_CHARS:_};" in source
+
+
+@pytest.mark.parametrize("config", [{}, {"product": {}}, {"product": {"menus": None}}])
+def test_product_menus_are_none_without_config(config: dict[str, object]) -> None:
+    assert load_product_menus(config) is None
+
+
+def test_product_menus_snake_case_hidden_commands_closes_every_menu(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    with caplog.at_level(logging.WARNING, logger="omnigent.server.server_config"):
+        served = load_product_menus({"product": {"menus": {"hidden_commands": ["a.b"]}}})
+    assert served == {"contributions": {"*": {"deny": ["*"]}}}
+    assert (
+        "product.menus.hidden_commands is not a key; did you mean hiddenCommands?" in caplog.text
+    )
+
+
+def test_product_menus_unknown_key_closes_every_menu(caplog: pytest.LogCaptureFixture) -> None:
+    """A misspelled key may be a lost hide, so it fails closed like a malformed entry."""
+    with caplog.at_level(logging.WARNING, logger="omnigent.server.server_config"):
+        served = load_product_menus({"product": {"menus": {"hiddn": ["session/context:a.b"]}}})
+    assert served == {"contributions": {"*": {"deny": ["*"]}}}
+    assert "product.menus.hiddn is not a key" in caplog.text
+
+
+def test_product_menus_over_budget_close_the_menus_past_it() -> None:
+    """Same numbers as the web test: 645 patterns of 203 fit; the menus past them are closed."""
+    contributions = {
+        f"menu/{menu}": {"deny": [f"e{index}".ljust(200, "x") for index in range(200)]}
+        for menu in range(500)
+    }
+    served = load_product_menus({"product": {"menus": {"contributions": contributions}}})
+    assert served is not None
+    contributions_out = served["contributions"]
+    assert len(contributions_out["menu/0"]["deny"]) == 200  # type: ignore[index]
+    assert contributions_out["menu/3"] == {"deny": ["*"]}  # type: ignore[index]
+    assert contributions_out["menu/499"] == {"deny": ["*"]}  # type: ignore[index]
+
+
+def test_product_menus_locks_past_the_budget_lock_every_menu() -> None:
+    entries = [f"menu/{index}".ljust(200, "x") for index in range(700)]
+    assert load_product_menus({"product": {"menus": {"lock": entries}}}) == {"lock": True}
+
+
+def test_product_menus_malformed_hidden_commands_closes_every_menu() -> None:
+    assert load_product_menus({"product": {"menus": {"hiddenCommands": ["bad id"]}}}) == {
+        "contributions": {"*": {"deny": ["*"]}}
+    }
+
+
+def test_product_menus_closed_menu_is_served_for_the_web_to_keep() -> None:
+    """A malformed ``hidden`` entry's menu is served as ``closed`` (the answer's form)."""
+    served = load_product_menus({"product": {"menus": {"hidden": ["session/context:a b"]}}})
+    assert served == {"closed": ["session/context"]}
+
+
+def test_product_menus_hide_the_replaced_built_ins_past_the_map_limit() -> None:
+    """Past the map limit the built-in is hidden (its replacement is left out)."""
+    replace = {f"omnigent.cmd{index}": f"acme.cmd{index}" for index in range(501)}
+    served = load_product_menus({"product": {"menus": {"replace": replace}}})
+    assert served is not None
+    assert len(served["replace"]) == 500  # type: ignore[arg-type]
+    assert served["replace"]["omnigent.cmd499"] == "acme.cmd499"  # type: ignore[index]
+    assert served["hidden_commands"] == ["omnigent.cmd500"]
+
+
+def test_product_menus_hide_the_order_items_past_the_map_limit() -> None:
+    """Past the map limit the order item is hidden in its menu, the rest stay ordered."""
+    items = {f"acme.i{index}": "navigation@1" for index in range(501)}
+    served = load_product_menus({"product": {"menus": {"order": {"session/context": items}}}})
+    assert served is not None
+    assert len(served["order"]["session/context"]) == 500  # type: ignore[index]
+    assert served["hidden"] == ["session/context:acme.i500"]

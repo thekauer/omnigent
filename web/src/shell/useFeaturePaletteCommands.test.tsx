@@ -10,6 +10,11 @@ import type { FeaturePaletteRow } from "./featurePaletteRows";
 
 // The extensions' rows are their own tests' (CommandPalette.extensionCommands.test.tsx); here the
 // hook loads without the extension runtime.
+// The product's built-in row policy has its own tests; this file is about when the rows load.
+vi.mock("@/menus/builtInRows", () => ({
+  applyBuiltInRows: <Row,>(rows: Row[]) => rows,
+  useBuiltInRowPolicy: () => ({}),
+}));
 vi.mock("@/menus/useContributedPaletteCommands", () => ({
   EXTENSION_COMMANDS_HEADING: "Extensions",
   EXTENSION_COMMANDS_SOURCE: "omnigent.extensionCommands",

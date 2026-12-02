@@ -11,6 +11,7 @@ import {
 } from "@/menus/builtInMenuList";
 import { MenuIds } from "@/menus/menuItems";
 import type { ResolvedMenuItem } from "@/menus/menuRegistry";
+import type { ProductMenusConfig } from "@/menus/productMenus";
 import type { ContextKeyValue } from "@/vscodeExtensions/contextKeys";
 import { sectionCommandId } from "@/workbench/sectionCommands";
 
@@ -44,7 +45,10 @@ const PROJECTS_SOURCE: BuiltInMenuSource = {
 };
 
 /** The header's entries, resolved: its inline navigation items and the "..." items, in order. */
-export function resolveProjectSectionMenu(facts: ProjectSectionFacts): {
+export function resolveProjectSectionMenu(
+  facts: ProjectSectionFacts,
+  product?: ProductMenusConfig,
+): {
   readonly inline: readonly ResolvedMenuItem[];
   readonly overflow: readonly ResolvedMenuItem[];
 } {
@@ -52,6 +56,7 @@ export function resolveProjectSectionMenu(facts: ProjectSectionFacts): {
     MenuIds.conversationSectionTitle,
     PROJECTS_SOURCE,
     projectSectionKeys(facts),
+    product,
   );
   // The navigation group is the header's own inline buttons; third-party entries stay in "...".
   const isInline = (item: ResolvedMenuItem) => item.builtIn && item.groupName === "navigation";

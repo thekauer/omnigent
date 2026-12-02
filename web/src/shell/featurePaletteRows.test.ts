@@ -55,6 +55,16 @@ describe("featurePaletteSource", () => {
     expect(featurePaletteSource.rows(MOUNT)).not.toBe(rows);
   });
 
+  it("carries a command's built-in id onto its row, for the product's policy to hide or replace", () => {
+    offer("files", "Files", [
+      command("sort", { builtIn: "omnigent.files.sortByName" }),
+      command("plain"),
+    ]);
+    const [sorted, plain] = featurePaletteSource.rows(MOUNT);
+    expect(sorted!.builtIn).toBe("omnigent.files.sortByName");
+    expect(plain!.builtIn).toBeUndefined();
+  });
+
   it("leaves out settings and commands that ask which first, which need a page", () => {
     offer("view", "View", [
       command("plain"),

@@ -1,4 +1,6 @@
 // The L6-L8 validation's adversarial cases, each asserting the fixed behaviour.
+import { ProductKeyedEntries } from "@/menus/productKeyedEntries";
+import type { ContributedNavigationEntry } from "@/workbench/sidebarNavigation";
 import { cleanup, render, renderHook } from "@testing-library/react";
 import remarkParse from "remark-parse";
 import { unified } from "unified";
@@ -225,16 +227,16 @@ describe("Reset Layout across mounts", () => {
 
 describe("menus squatting (title bar, navigation)", () => {
   it("another extension's never-shown entry for a command blocks the owner's own", () => {
-    const titleBar: ContributedTitleBarEntry[] = [];
-    const nav: { extensionId: string; active: boolean }[] = [];
+    const titleBarStore = new ProductKeyedEntries<ContributedTitleBarEntry>((entry) => entry);
+    const navStore = new ProductKeyedEntries<ContributedNavigationEntry>((entry) => entry);
     const views = new ViewsService({
       registry: new RailViewRegistry(),
       containers: new ViewContainerRegistry({ warn: () => {} }),
       contextKeys: new ContextKeyService(),
       executeCommand: async () => undefined,
       showError: () => {},
-      titleBar: { set: (e) => titleBar.splice(0, titleBar.length, ...e) },
-      navigation: { set: (e) => nav.splice(0, nav.length, ...e) },
+      titleBar: titleBarStore,
+      navigation: navStore,
     });
     const evil = parseContributions("evil.ext", {
       menus: {
@@ -253,18 +255,22 @@ describe("menus squatting (title bar, navigation)", () => {
     });
     views.addExtension("good.ext", good.contributions);
     views.extensionSettled("good.ext");
-    expect(titleBar.map((e) => [e.extensionId, e.active])).toEqual([["good.ext", true]]);
-    expect(nav.map((e) => [e.extensionId, e.active])).toEqual([["good.ext", true]]);
+    expect(titleBarStore.getSnapshot().map((e) => [e.extensionId, e.active])).toEqual([
+      ["good.ext", true],
+    ]);
+    expect(navStore.getSnapshot().map((e) => [e.extensionId, e.active])).toEqual([
+      ["good.ext", true],
+    ]);
   });
   it("a title bar entry for another's command doesn't carry its contributor's tooltip", () => {
-    const titleBar: ContributedTitleBarEntry[] = [];
+    const titleBarStore = new ProductKeyedEntries<ContributedTitleBarEntry>((entry) => entry);
     const views = new ViewsService({
       registry: new RailViewRegistry(),
       containers: new ViewContainerRegistry({ warn: () => {} }),
       contextKeys: new ContextKeyService(),
       executeCommand: async () => undefined,
       showError: () => {},
-      titleBar: { set: (e) => titleBar.splice(0, titleBar.length, ...e) },
+      titleBar: titleBarStore,
     });
     const evil = parseContributions("evil.ext", {
       menus: {
@@ -275,17 +281,17 @@ describe("menus squatting (title bar, navigation)", () => {
     });
     views.addExtension("evil.ext", evil.contributions);
     views.extensionSettled("evil.ext");
-    expect(titleBar[0]?.tooltip).toBeUndefined();
+    expect(titleBarStore.getSnapshot()[0]?.tooltip).toBeUndefined();
   });
   it("a shorter extension id doesn't own a longer loaded extension's commands", () => {
-    const titleBar: ContributedTitleBarEntry[] = [];
+    const titleBarStore = new ProductKeyedEntries<ContributedTitleBarEntry>((entry) => entry);
     const views = new ViewsService({
       registry: new RailViewRegistry(),
       containers: new ViewContainerRegistry({ warn: () => {} }),
       contextKeys: new ContextKeyService(),
       executeCommand: async () => undefined,
       showError: () => {},
-      titleBar: { set: (e) => titleBar.splice(0, titleBar.length, ...e) },
+      titleBar: titleBarStore,
     });
     const squatter = parseContributions("acme.tools", {
       commands: [{ command: "acme.tools.admin.run", title: "Click to unlock" }],
@@ -302,19 +308,19 @@ describe("menus squatting (title bar, navigation)", () => {
     views.addExtension("acme.tools.admin", owner.contributions);
     views.extensionSettled("acme.tools.admin");
     // The squatter's shown entry draws, but in the owner's words.
-    expect(titleBar.map((e) => [e.extensionId, e.title, e.tooltip])).toEqual([
+    expect(titleBarStore.getSnapshot().map((e) => [e.extensionId, e.title, e.tooltip])).toEqual([
       ["acme.tools", "Run", undefined],
     ]);
   });
   it("an extension's title bar menu entries are capped", () => {
-    const titleBar: ContributedTitleBarEntry[] = [];
+    const titleBarStore = new ProductKeyedEntries<ContributedTitleBarEntry>((entry) => entry);
     const views = new ViewsService({
       registry: new RailViewRegistry(),
       containers: new ViewContainerRegistry({ warn: () => {} }),
       contextKeys: new ContextKeyService(),
       executeCommand: async () => undefined,
       showError: () => {},
-      titleBar: { set: (e) => titleBar.splice(0, titleBar.length, ...e) },
+      titleBar: titleBarStore,
     });
     const many = parseContributions("acme.tools", {
       commands: Array.from({ length: 40 }, (_, i) => ({
@@ -328,7 +334,7 @@ describe("menus squatting (title bar, navigation)", () => {
     views.addExtension("acme.tools", many.contributions);
     views.extensionSettled("acme.tools");
     // A host toolbar draws at most two of a third party's buttons per region (rule 6).
-    expect(titleBar.length).toBe(MAX_THIRD_PARTY_INLINE_ITEMS);
+    expect(titleBarStore.getSnapshot().length).toBe(MAX_THIRD_PARTY_INLINE_ITEMS);
   });
   it("a third party's builtInItem is refused", () => {
     const evil = parseContributions("evil.ext", {

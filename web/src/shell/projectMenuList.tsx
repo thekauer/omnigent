@@ -13,6 +13,8 @@ import { MenuIds } from "@/menus/menuItems";
 import type { ResolvedMenuItem } from "@/menus/menuRegistry";
 import type { ContextKeyValue } from "@/vscodeExtensions/contextKeys";
 import { type ProjectActions, setProjectActions } from "@/workbench/projectCommands";
+import type { ProductMenusConfig } from "@/menus/productMenus";
+import { useWorkbenchScope } from "@/workbench/workbenchScope";
 
 /**
  * The facts a project row's menu reads: `omnigent.project.custom`, true for a first-class project
@@ -35,8 +37,16 @@ const PROJECTS_SOURCE: BuiltInMenuSource = {
 };
 
 /** The project menu's entries for one row, resolved: built-in and third-party, in order. */
-export function resolveProjectMenu(facts: ProjectMenuFacts): readonly ResolvedMenuItem[] {
-  return resolveBuiltInMenu(MenuIds.projectContext, PROJECTS_SOURCE, projectMenuKeys(facts));
+export function resolveProjectMenu(
+  facts: ProjectMenuFacts,
+  product?: ProductMenusConfig,
+): readonly ResolvedMenuItem[] {
+  return resolveBuiltInMenu(
+    MenuIds.projectContext,
+    PROJECTS_SOURCE,
+    projectMenuKeys(facts),
+    product,
+  );
 }
 
 /**
@@ -75,8 +85,10 @@ export function ProjectMenuRows({
 export function useProjectCommandActions(projectId: string | null, actions: ProjectActions): void {
   const latest = useRef(actions);
   latest.current = actions;
+  const mount = useWorkbenchScope();
   useLayoutEffect(
-    () => (projectId === null ? undefined : setProjectActions(projectId, () => latest.current)),
-    [projectId],
+    () =>
+      projectId === null ? undefined : setProjectActions(projectId, mount, () => latest.current),
+    [projectId, mount],
   );
 }

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { MenuIds } from "@/menus/menuItems";
 import { MenuRegistry } from "@/menus/menuRegistry";
 import { parseContributions } from "@/vscodeExtensions/contributions";
-import { type SessionMenuFacts, sessionMenuKeys } from "./sessionMenuList";
+import { type SessionMenuFacts, resolveSessionMenu, sessionMenuKeys } from "./sessionMenuList";
 
 /** Every fact off; a test turns on the ones it reads. */
 const FACTS_OFF: Omit<SessionMenuFacts, "place"> = {
@@ -109,6 +109,33 @@ describe("session/context contributions", () => {
     expect(registry.resolve(MenuIds.sessionNew, { lookup: () => undefined })).toEqual([]);
     expect(registry.resolve(MenuIds.conversationSectionTitle, { lookup: () => undefined })).toEqual(
       [],
+    );
+  });
+});
+
+describe("resolveSessionMenu under the drawing mount's product policy", () => {
+  const SIDEBAR_FACTS: SessionMenuFacts = {
+    ...FACTS_OFF,
+    place: "sidebar",
+    owner: true,
+    canShare: true,
+    canFork: true,
+  };
+
+  it("hides Share for the mount whose policy hides it, and leaves other mounts alone", () => {
+    const hidden = { hiddenCommands: ["omnigent.session.share"] };
+    expect(resolveSessionMenu(SIDEBAR_FACTS, hidden).map((item) => item.id)).not.toContain(
+      "omnigent.session.share",
+    );
+    expect(resolveSessionMenu(SIDEBAR_FACTS).map((item) => item.id)).toContain(
+      "omnigent.session.share",
+    );
+  });
+
+  it("closes Fork when its replacement is not registered", () => {
+    const replaced = { replace: { "omnigent.session.fork": "acme.sessions.missing" } };
+    expect(resolveSessionMenu(SIDEBAR_FACTS, replaced).map((item) => item.id)).not.toContain(
+      "omnigent.session.fork",
     );
   });
 });

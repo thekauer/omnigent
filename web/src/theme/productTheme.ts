@@ -8,6 +8,7 @@ import { SERVER_INFO_OFFLINE_FALLBACK } from "@/lib/bootCapabilities";
 import { BUILD_PRODUCT_FILE } from "@/product/buildProductFile";
 import type { ProductSettingsConfig } from "@/product/productConfig";
 import type { ProductLayoutConfig } from "@/workbench/productLayout";
+import type { ProductMenusConfig } from "@/menus/productMenus";
 import { FALLBACK_SERVER_INFO, type ServerInfo } from "@/lib/capabilities";
 import { isContributedThemeId, isThemeSelection } from "@/lib/themePalette";
 import type { UiTheme } from "./themeContributions";
@@ -45,6 +46,8 @@ export interface ProductConfig {
   readonly settings?: ProductSettingsConfig;
   /** Parts, containers and views hidden, the activity bar's order, `lockViewLocations`. */
   readonly layout?: ProductLayoutConfig;
+  /** Menus hidden, replaced and ordered, extensions filtered per menu, and menus locked. */
+  readonly menus?: ProductMenusConfig;
 }
 
 /** Where a product theme configuration comes from, highest precedence first. */

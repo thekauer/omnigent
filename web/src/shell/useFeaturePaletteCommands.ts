@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
+import { applyBuiltInRows, useBuiltInRowPolicy } from "@/menus/builtInRows";
 import {
   EXTENSION_COMMANDS_HEADING,
   EXTENSION_COMMANDS_SOURCE,
@@ -91,17 +92,28 @@ export function useFeaturePaletteCommands(open: boolean): FeaturePaletteCommands
   );
   // Extensions' commands (menus plan MN4), wherever the sidebar shows.
   const extensionCommands = useContributedPaletteCommands(open);
+  // The product's hiding and replacement of the built-in commands these rows stand for.
+  const policy = useBuiltInRowPolicy();
   const rows = useMemo(
     () =>
-      extensionCommands.length === 0
-        ? featureRows
-        : [...featureRows, ...extensionCommands.map(extensionRow)],
-    [featureRows, extensionCommands],
+      applyBuiltInRows(
+        extensionCommands.length === 0
+          ? featureRows
+          : [...featureRows, ...extensionCommands.map(extensionRow)],
+        policy,
+      ),
+    [featureRows, extensionCommands, policy],
   );
 
   const runAfterClose = useRef<(() => void) | null>(null);
   const accept = useCallback(
     (row: FeaturePaletteRow, close: () => void) => {
+      // A built-in row the product replaces runs its replacement in this mount.
+      if (row.run !== undefined) {
+        close();
+        row.run();
+        return;
+      }
       if (row.id.startsWith(EXTENSION_ROW_PREFIX)) {
         // Run once the palette closed and gave focus back, so the command may move it.
         const command = row.id.slice(EXTENSION_ROW_PREFIX.length);

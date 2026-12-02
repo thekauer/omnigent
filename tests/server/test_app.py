@@ -3327,6 +3327,66 @@ async def test_info_publishes_the_product_settings_and_layout(
 
 
 @pytest.mark.asyncio
+async def test_info_publishes_the_product_menus(
+    db_uri: str,
+    runtime_init: None,
+    tmp_path: Path,
+) -> None:
+    """``GET /v1/info`` carries ``product.menus`` in snake_case, null when unset."""
+    app = _build_branding_app(
+        db_uri,
+        tmp_path,
+        "product-menus",
+        server_config={
+            "product": {
+                "menus": {
+                    "hidden": ["session/context:omnigent.share"],
+                    "hiddenCommands": ["omnigent.fork"],
+                    "contributions": {"session/context": {"deny": ["acme.*"]}},
+                    "lock": ["project/context"],
+                },
+            }
+        },
+    )
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as c:
+        resp = await c.get("/v1/info")
+
+    assert resp.status_code == 200
+    menus = resp.json()["product"]["menus"]
+    assert {key: value for key, value in menus.items() if value is not None} == {
+        "hidden": ["session/context:omnigent.share"],
+        "hidden_commands": ["omnigent.fork"],
+        "contributions": {"session/context": {"allow": None, "deny": ["acme.*"]}},
+        "lock": ["project/context"],
+    }
+    assert resp.json()["product"]["layout"] is None
+
+
+@pytest.mark.asyncio
+async def test_info_keeps_the_closed_menus_of_a_malformed_hidden_entry(
+    db_uri: str,
+    runtime_init: None,
+    tmp_path: Path,
+) -> None:
+    """A malformed ``hidden`` entry closes its menu, and ``GET /v1/info`` serves ``closed``."""
+    app = _build_branding_app(
+        db_uri,
+        tmp_path,
+        "product-menus-closed",
+        server_config={"product": {"menus": {"hidden": ["session/context:a b"]}}},
+    )
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as c:
+        resp = await c.get("/v1/info")
+
+    assert resp.status_code == 200
+    assert resp.json()["product"]["menus"]["closed"] == ["session/context"]
+
+
+@pytest.mark.asyncio
 async def test_server_starts_with_a_lone_surrogate_in_the_product_theme(
     db_uri: str,
     runtime_init: None,

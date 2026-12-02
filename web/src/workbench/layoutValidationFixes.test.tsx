@@ -1,3 +1,4 @@
+import { ProductKeyedEntries } from "@/menus/productKeyedEntries";
 // The L3 to L5 validation's findings, each held by a test.
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -21,7 +22,7 @@ afterEach(() => {
 });
 
 function service() {
-  let entries: readonly ContributedNavigationEntry[] = [];
+  const navigation = new ProductKeyedEntries<ContributedNavigationEntry>((entry) => entry);
   const containers = new ViewContainerRegistry({ warn: () => {} });
   const views = new ViewsService({
     registry: new RailViewRegistry(),
@@ -29,11 +30,11 @@ function service() {
     contextKeys: new ContextKeyService(),
     executeCommand: (command, args) => new CommandRegistry().execute(command, args, () => {}),
     showError: () => {},
-    navigation: { set: (next) => (entries = next) },
+    navigation,
   });
   const add = (extensionId: string, contributes: unknown) =>
     views.addExtension(extensionId, parseContributions(extensionId, contributes).contributions);
-  return { add, entries: () => entries, containers };
+  return { add, entries: () => navigation.getSnapshot(), containers };
 }
 
 describe("navigation entries from other extensions", () => {

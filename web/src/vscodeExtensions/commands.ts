@@ -21,6 +21,22 @@ export function toPlainJson(value: unknown, what: string): unknown {
   return json === undefined ? undefined : (JSON.parse(json) as unknown);
 }
 
+/**
+ * A deep-frozen plain-JSON copy of `value`: the arguments a command gets (rule 10), so a handler
+ * can't change the caller's values or another handler's.
+ */
+export function frozenPlainJson(value: unknown, what: string): unknown {
+  return deepFreeze(toPlainJson(value, what));
+}
+
+function deepFreeze(value: unknown): unknown {
+  if (value !== null && typeof value === "object") {
+    for (const child of Object.values(value)) deepFreeze(child);
+    Object.freeze(value);
+  }
+  return value;
+}
+
 /** Command namespaces only built-in owners may register: the host's and VS Code's. */
 export const RESERVED_COMMAND_PREFIXES: readonly string[] = ["omnigent.", "workbench."];
 
@@ -52,12 +68,23 @@ export interface CommandCaller {
   readonly extensionId: string;
 }
 
+/** Where a command runs under the product's policy: the command it runs instead, or a refusal. */
+export type CommandGate = (
+  id: string,
+) => { readonly command: string } | { readonly refused: string };
+
 export class CommandRegistry {
   private readonly handlers = new Map<
     string,
     { owner: string; handler: CommandHandler; builtIn: boolean; receivesCaller: boolean }
   >();
   private node: NodeCommandRoute | undefined;
+  private gate: CommandGate | undefined;
+
+  /** Routes `execute` (not the shell's built-in runs) through the product's policy. */
+  setGate(gate: CommandGate | undefined): void {
+    this.gate = gate;
+  }
 
   constructor(node?: NodeCommandRoute) {
     this.node = node;
@@ -107,7 +134,8 @@ export class CommandRegistry {
     if (!this.isBuiltIn(id)) {
       return Promise.reject(new Error(`command '${id}' is not a built-in command`));
     }
-    return this.execute(id, args, () => {});
+    // Gated like an extension's run: the product hides or replaces a built-in here too.
+    return this.run(id, args, () => {}, undefined, true);
   }
 
   has(id: string): boolean {
@@ -124,7 +152,27 @@ export class CommandRegistry {
     onNodeProgress: NodeProgressListener,
     caller?: CommandCaller,
   ): Promise<unknown> {
-    const plainArgs = toPlainJson([...args], "command arguments") as unknown[];
+    return this.run(id, args, onNodeProgress, caller, true);
+  }
+
+  /** {@link execute}; `gated` runs it through the product's gate (the extensions' runs). */
+  private async run(
+    requested: string,
+    args: readonly unknown[],
+    onNodeProgress: NodeProgressListener,
+    caller: CommandCaller | undefined,
+    gated: boolean,
+  ): Promise<unknown> {
+    let id = requested;
+    if (gated && this.gate) {
+      const route = this.gate(requested);
+      if ("refused" in route) {
+        console.warn(`[omnigent-extensions] ${route.refused}; not running it`);
+        throw new Error(route.refused);
+      }
+      id = route.command;
+    }
+    const plainArgs = frozenPlainJson([...args], "command arguments") as unknown[];
     const entry = this.handlers.get(id);
     if (entry) {
       const result = entry.receivesCaller

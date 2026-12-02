@@ -425,12 +425,13 @@ export interface ServerInfo {
   /**
    * The operator's product configuration (server config `product:`), or null. Its
    * `theme` is checked by `theme/productTheme.ts`, its `settings` and `layout` by
-   * `product/productConfig.ts`, each below an embed's and a build's.
+   * `product/productConfig.ts`, its `menus` by `menus/productMenus.ts`, each below an embed's and a build's.
    */
   product?: {
     readonly theme?: unknown;
     readonly settings?: unknown;
     readonly layout?: unknown;
+    readonly menus?: unknown;
   } | null;
   /**
    * How the deployment curates the New Chat picker. Display only: it narrows
@@ -824,6 +825,7 @@ export async function resolveServerInfo(): Promise<ServerInfo> {
                   theme: (data.product as { theme?: unknown }).theme,
                   settings: (data.product as { settings?: unknown }).settings,
                   layout: (data.product as { layout?: unknown }).layout,
+                  menus: (data.product as { menus?: unknown }).menus,
                 }
               : null,
         };

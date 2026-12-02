@@ -1,8 +1,9 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
-import { CommandRegistry, commandIdProblem, toPlainJson } from "./commands";
+import { CommandRegistry, commandIdProblem, frozenPlainJson, toPlainJson } from "./commands";
 import { createNodeCommandRoute } from "./nodeCommands";
 import type { NodeCommandRoute } from "./nodeCommands";
+import { routeProductCommand } from "@/menus/productMenuRules";
 
 function nodeRoute(owners: Record<string, string>): NodeCommandRoute & {
   execute: ReturnType<typeof vi.fn>;
@@ -14,19 +15,25 @@ function nodeRoute(owners: Record<string, string>): NodeCommandRoute & {
 }
 
 describe("CommandRegistry", () => {
-  it("runs a registered command with JSON copies of its arguments and result", async () => {
+  it("runs a registered command with frozen JSON copies of its arguments and a copy of its result", async () => {
     const registry = new CommandRegistry();
     const result = { nested: { value: 1 } };
-    let received: unknown;
+    let received: { input: number[] } | undefined;
     const handler = vi.fn((...args: unknown[]) => {
-      received = structuredClone(args[0]);
-      (args[0] as { mutated?: boolean }).mutated = true;
+      received = args[0] as { input: number[] };
       return result;
     });
     registry.register("pub.a", "pub.a.run", handler);
     const argument = { input: [1, 2] };
     const answer = await registry.execute("pub.a.run", [argument], vi.fn());
     expect(received).toEqual({ input: [1, 2] });
+    expect(received).not.toBe(argument);
+    expect(Object.isFrozen(received)).toBe(true);
+    expect(Object.isFrozen(received?.input)).toBe(true);
+    // A handler can't change the caller's value: the copy it gets is frozen.
+    expect(() => {
+      (received as { input: number[] }).input.push(3);
+    }).toThrow(TypeError);
     expect(argument).toEqual({ input: [1, 2] });
     expect(answer).toEqual(result);
     expect(answer).not.toBe(result);
@@ -150,6 +157,19 @@ describe("CommandRegistry", () => {
   });
 });
 
+describe("frozenPlainJson", () => {
+  it("copies a value deeply and freezes every level of the copy", () => {
+    const source = { list: [{ name: "a" }] };
+    const copy = frozenPlainJson(source, "test") as typeof source;
+    expect(copy).toEqual(source);
+    expect(copy).not.toBe(source);
+    expect(Object.isFrozen(copy)).toBe(true);
+    expect(Object.isFrozen(copy.list)).toBe(true);
+    expect(Object.isFrozen(copy.list[0])).toBe(true);
+    expect(() => frozenPlainJson({ at: new Date(0) }, "test")).not.toThrow();
+  });
+});
+
 describe("toPlainJson", () => {
   it("keeps undefined and copies values", () => {
     expect(toPlainJson(undefined, "x")).toBeUndefined();
@@ -168,5 +188,80 @@ describe("reserved namespaces (menus plan rule 8)", () => {
     expect(() =>
       commands.register("workbench.action", "workbench.action.showCommands", () => 1),
     ).toThrow(/reserved/);
+  });
+});
+
+describe("CommandRegistry product gate", () => {
+  it("refuses a gated run with a warning, and runs nothing", async () => {
+    const registry = new CommandRegistry();
+    const handler = vi.fn(() => "ran");
+    registry.register("acme.tools", "acme.tools.run", handler);
+    registry.setGate((id) =>
+      id === "acme.tools.run"
+        ? { refused: "'acme.tools.run' is hidden by the product" }
+        : { command: id },
+    );
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await expect(registry.execute("acme.tools.run", [], () => {})).rejects.toThrow(
+      "'acme.tools.run' is hidden by the product",
+    );
+    expect(handler).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledOnce();
+    warn.mockRestore();
+  });
+
+  it("runs the replacement the gate names, with the same arguments", async () => {
+    const registry = new CommandRegistry();
+    const builtIn = vi.fn(() => "built-in");
+    const replacement = vi.fn((value: unknown) => ({ replaced: value }));
+    registry.register("omnigent.workbench", "workbench.action.fork", builtIn, { builtIn: true });
+    registry.register("acme.tools", "acme.tools.fork", replacement);
+    registry.setGate((id) =>
+      id === "workbench.action.fork" ? { command: "acme.tools.fork" } : { command: id },
+    );
+    await expect(registry.execute("workbench.action.fork", ["x"], () => {})).resolves.toEqual({
+      replaced: "x",
+    });
+    expect(builtIn).not.toHaveBeenCalled();
+  });
+
+  it("gates the shell's built-in runs like an extension's: a hidden built-in is refused", async () => {
+    const registry = new CommandRegistry();
+    const builtIn = vi.fn(() => "shell");
+    registry.register("omnigent.workbench", "omnigent.openSettings", builtIn, { builtIn: true });
+    registry.setGate(() => ({ refused: "hidden" }));
+    await expect(registry.executeBuiltIn("omnigent.openSettings", [])).rejects.toThrow("hidden");
+    expect(builtIn).not.toHaveBeenCalled();
+  });
+});
+
+describe("executeBuiltIn under the product's gate", () => {
+  it("refuses a built-in the product hides, and runs a built-in it replaces to the replacement", async () => {
+    const commands = new CommandRegistry();
+    const share = vi.fn(() => "shared");
+    const send = vi.fn(() => "sent");
+    commands.register("omnigent.workbench", "omnigent.share", share, { builtIn: true });
+    commands.register("omnigent.workbench", "omnigent.hidden", vi.fn(), { builtIn: true });
+    commands.register("acme.tools", "acme.tools.send", send);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    commands.setGate((id) =>
+      routeProductCommand(
+        {
+          hiddenCommands: ["omnigent.hidden"],
+          replace: { "omnigent.share": "acme.tools.send", "omnigent.hidden": "acme.tools.send" },
+        },
+        id,
+      ),
+    );
+    try {
+      await expect(commands.executeBuiltIn("omnigent.hidden", [])).rejects.toThrow(/hidden/);
+      expect(warn).toHaveBeenCalled();
+      expect(share).not.toHaveBeenCalled();
+      await expect(commands.executeBuiltIn("omnigent.share", [])).resolves.toBe("sent");
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(share).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
   });
 });

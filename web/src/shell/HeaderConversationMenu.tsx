@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useMountProductMenus } from "@/menus/builtInMenuList";
 import {
   ArchiveIcon,
   ArchiveRestoreIcon,
@@ -142,6 +143,7 @@ export function HeaderConversationMenu({
   viewItems = null,
   workspaceItems = null,
 }: HeaderConversationMenuProps) {
+  const mountProduct = useMountProductMenus();
   const navigate = useNavigate();
   const info = useServerInfo();
   const queryClient = useQueryClient();
@@ -417,7 +419,7 @@ export function HeaderConversationMenu({
     viewItems: !!viewItems,
     workspaceItems: !!workspaceItems,
   };
-  const sessionItems = resolveSessionMenu(headerFacts);
+  const sessionItems = resolveSessionMenu(headerFacts, mountProduct);
   const renderBuiltIn = (item: ResolvedMenuItem): ReactNode => {
     switch (item.id) {
       case "omnigent.session.addNestedAgent":

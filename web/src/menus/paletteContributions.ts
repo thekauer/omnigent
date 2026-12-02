@@ -8,6 +8,12 @@
 import { isHiddenByCustomization } from "./menuCustomizations";
 import { MenuIds } from "./menuItems";
 import { type KeybindingSource, lookupPrimaryKeybinding } from "./keybindingLabels";
+import {
+  productAllowsContribution,
+  productHidesCommand,
+  productHidesEntry,
+} from "./productMenuRules";
+import type { ProductMenusConfig } from "./productMenus";
 import type { MenuRegistry } from "./menuRegistry";
 import { mixesScripts, titleSkeleton } from "./plainText";
 
@@ -17,6 +23,8 @@ export interface ContributedPaletteOptions {
   readonly displayName?: (extensionId: string) => string | undefined;
   /** The labels of the palette's built-in rows: a third party's label reading like one is refused. */
   readonly builtInLabels?: ReadonlySet<string>;
+  /** The product's menus policy of the palette's mount (the window's active mount's when unset). */
+  readonly product?: ProductMenusConfig;
 }
 
 export interface ContributedPaletteCommand {
@@ -103,7 +111,8 @@ export function contributedPaletteCommands(
   isRegistered: (command: string) => boolean = () => true,
   options: ContributedPaletteOptions = {},
 ): ContributedPaletteCommand[] {
-  const customization = menus.customizationOf(MenuIds.commandPalette);
+  const product = options.product;
+  const customization = menus.customizationOf(MenuIds.commandPalette, product);
   const builtInLabels = options.builtInLabels ?? new Set<string>();
   return (
     menus
@@ -114,7 +123,11 @@ export function contributedPaletteCommands(
           info.requiresArgs !== true &&
           isRegistered(info.command) &&
           gateHolds(menus, info.command, info.extensionId, lookup) &&
-          !isHiddenByCustomization(customization, info.command, info.extensionId),
+          !isHiddenByCustomization(customization, info.command, info.extensionId) &&
+          // The product's rules for the palette: `hiddenCommands`, its hidden rules, and contributions.
+          !productHidesCommand(product, info.command) &&
+          !productHidesEntry(product, MenuIds.commandPalette, info.command) &&
+          productAllowsContribution(product, MenuIds.commandPalette, info.extensionId),
       )
       .map((info) => ({
         command: info.command,

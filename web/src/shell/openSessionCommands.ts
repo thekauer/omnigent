@@ -19,6 +19,7 @@ import {
 import { useMemo, useRef } from "react";
 
 import type { Chord } from "@/lib/shortcuts/chord";
+import { applyBuiltInRows, useBuiltInRowPolicy } from "@/menus/builtInRows";
 import {
   AVAILABLE,
   type CommandAvailability,
@@ -73,6 +74,8 @@ export interface OpenSessionCommand {
   availability: CommandAvailability;
   destructive?: boolean;
   nativeShortcut?: Chord;
+  /** The built-in command this row stands for, where one exists (the product's policy applies). */
+  builtIn?: string;
 }
 
 const PIN_CHORD: Chord = { mod: true, alt: true, code: "KeyP" };
@@ -110,6 +113,7 @@ export function openSessionCommands(facts: OpenSessionFacts): OpenSessionCommand
       keywords: ["share", "permissions", "invite"],
       icon: ShareIcon,
       availability: offeredUnless(facts.canShare, facts.shareDisabledReason),
+      builtIn: "omnigent.session.share",
     },
     {
       id: "fork",
@@ -118,6 +122,7 @@ export function openSessionCommands(facts: OpenSessionFacts): OpenSessionCommand
       icon: GitForkIcon,
       availability: offeredUnless(facts.canFork, facts.forkDisabledReason),
       nativeShortcut: shortcut(FORK_CHORD),
+      builtIn: "omnigent.session.fork",
     },
     {
       id: "export",
@@ -186,7 +191,7 @@ export function useOpenSessionPaletteCommands({
   commandsRef.current = commands;
   const shownSessionRef = useRef(conversationId);
   shownSessionRef.current = conversationId;
-  const paletteCommands = useMemo<PaletteCommand[]>(
+  const rows = useMemo<PaletteCommand[]>(
     () =>
       commandsRef.current.map((command) => ({
         // The session is part of the id, so a row built for another session never runs.
@@ -197,6 +202,7 @@ export function useOpenSessionPaletteCommands({
         availability: command.availability,
         destructive: command.destructive,
         nativeShortcut: command.nativeShortcut,
+        builtIn: command.builtIn,
         // Dialogs such as Rename take focus once the palette has closed.
         movesFocus: true,
         // Read again at run time: a caller may hold this row past a change in the session.
@@ -214,6 +220,8 @@ export function useOpenSessionPaletteCommands({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the signature covers `commands`.
     [conversationId, signature],
   );
+  const policy = useBuiltInRowPolicy();
+  const paletteCommands = useMemo(() => applyBuiltInRows(rows, policy), [rows, policy]);
   usePaletteCommands(`open-session:${conversationId}`, "Session", paletteCommands);
 }
 

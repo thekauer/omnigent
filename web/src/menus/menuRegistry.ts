@@ -27,6 +27,14 @@ import {
   NO_MENU_CUSTOMIZATIONS,
 } from "./menuCustomizations";
 import { mixesScripts, titleSkeleton } from "./plainText";
+import {
+  productAllowsContribution,
+  productHidesCommand,
+  productHidesEntry,
+  productLocksMenu,
+  productReplacementOf,
+} from "./productMenuRules";
+import { activeProductMenus, type ProductMenusConfig } from "./productMenus";
 
 /** A command as `contributes.commands` declares it. */
 export interface MenuCommandContribution {
@@ -104,6 +112,8 @@ interface CommandEntry {
 interface MenuEntry {
   readonly extensionId: string;
   readonly builtIn: boolean;
+  /** A built-in entry the product replaced: it runs the replacement, drawn in its place. */
+  readonly replacesBuiltIn?: true;
   readonly item: MenuItemContribution;
   /** Registration order, for ties. */
   readonly sequence: number;
@@ -130,6 +140,11 @@ export interface MenuContext {
   readonly surfaceOwner?: string;
   /** Also the entries whose `when` doesn't hold now (`active` false), for lists kept current. */
   readonly includeInactive?: boolean;
+  /**
+   * The product's menus policy of the mount the menu is drawn in; the window's active mount's
+   * when unset.
+   */
+  readonly product?: ProductMenusConfig;
 }
 
 /** A command an entry shows, resolved. */
@@ -171,6 +186,8 @@ export interface ResolvedMenuItem {
   readonly items: readonly ResolvedMenuItem[] | undefined;
   readonly extensionId: string;
   readonly builtIn: boolean;
+  /** A built-in entry the product replaced: drawn in the built-in's place, running the replacement. */
+  readonly replacesBuiltIn?: true;
   /** A built-in's, or the surface owner's: the host's groups, before third parties'. */
   readonly privileged: boolean;
   /** The entry's `when`, for callers that list entries with their state. */
@@ -220,14 +237,32 @@ export class MenuRegistry {
   private readonly reported = new Set<string>();
   /** The settings' hiding and order (`workbench.menus.customizations`). */
   private customizations: MenuCustomizations = NO_MENU_CUSTOMIZATIONS;
+  /** The same without the user's value: what a menu the product locks reads. */
+  private customizationsWithoutUser: MenuCustomizations = NO_MENU_CUSTOMIZATIONS;
   private readonly customizationListeners = new Set<Listener>();
 
-  /** Applies the settings' hiding and order to every menu. */
-  setCustomizations(customizations: MenuCustomizations): void {
-    if (customizations === this.customizations) return;
+  /**
+   * Applies the settings' hiding and order to every menu; `withoutUser` is the same value without
+   * the user's own (what a product lock leaves in force).
+   */
+  setCustomizations(
+    customizations: MenuCustomizations,
+    withoutUser: MenuCustomizations = customizations,
+  ): void {
+    if (customizations === this.customizations && withoutUser === this.customizationsWithoutUser)
+      return;
     this.customizations = customizations;
+    this.customizationsWithoutUser = withoutUser;
     this.version += 1;
     for (const listener of [...this.customizationListeners]) listener();
+  }
+
+  /**
+   * The window's product policy changed (the active mount): the menus drawn from it change, so
+   * the listeners hear it as a registry change.
+   */
+  productChanged(): void {
+    this.changed();
   }
 
   /** Called after {@link setCustomizations} changed what menus draw. */
@@ -252,9 +287,16 @@ export class MenuRegistry {
   /**
    * The settings' hiding and order of `menuId`, with the all-menus entry's hiding (a product
    * lock that can't be read hides every menu through the `*` entry; see `menuCustomizations.ts`).
+   * A menu the `product` locks reads no user value.
    */
-  customizationOf(menuId: string): MenuCustomization | undefined {
-    return customizationOfMenu(this.customizations, menuId);
+  customizationOf(
+    menuId: string,
+    product: ProductMenusConfig | undefined = activeProductMenus.get(),
+  ): MenuCustomization | undefined {
+    const source = productLocksMenu(product, menuId)
+      ? this.customizationsWithoutUser
+      : this.customizations;
+    return customizationOfMenu(source, menuId);
   }
 
   /** The ids of the submenus registered now. */
@@ -351,6 +393,27 @@ export class MenuRegistry {
   }
 
   /** A command's declaration: a built-in's, or its owner's (see {@link ownsCommand}). */
+  /** The extension that owns `command` (a built-in's or a loaded extension's), if any. */
+  private commandOwner(command: string): string | undefined {
+    const owners = [...this.loaded.keys()];
+    return this.commands.find(
+      (entry) =>
+        entry.command.command === command &&
+        (entry.builtIn || ownsCommand(entry.extensionId, command, owners)),
+    )?.extensionId;
+  }
+
+  /** The extension that contributes `command` when it isn't a built-in's (else undefined). */
+  thirdPartyOwnerOf(command: string): string | undefined {
+    const owners = [...this.loaded.keys()];
+    const entry = this.commands.find(
+      (candidate) =>
+        candidate.command.command === command &&
+        (candidate.builtIn || ownsCommand(candidate.extensionId, command, owners)),
+    );
+    return entry && !entry.builtIn ? entry.extensionId : undefined;
+  }
+
   commandInfo(command: string): MenuCommandContribution | undefined {
     const loaded = this.loaded.keys();
     const owners = [...loaded];
@@ -491,6 +554,73 @@ export class MenuRegistry {
     return titles;
   }
 
+  /**
+   * The entries of `menuId` the product's policy keeps (`productMenuRules.ts`): `hiddenCommands`
+   * anywhere, the menu's `hidden` rules and a closed menu (the recovery items stay), the
+   * `contributions` filter for third parties, and `replace`. A built-in command's entry takes its
+   * replacement's place, with the replacement's owner's `when`; the replacement's own entries
+   * here give way to it. A replacement that isn't registered hides the entry (closed).
+   */
+  private applyProduct(
+    menuId: string,
+    all: readonly MenuEntry[],
+    product: ProductMenusConfig | undefined,
+  ): MenuEntry[] {
+    if (!product) return [...all];
+    const owners = [...this.loaded.keys()];
+    const ownEntryOf = (command: string) =>
+      all.find(
+        (entry) =>
+          entry.item.command === command &&
+          (entry.builtIn || ownsCommand(entry.extensionId, command, owners)),
+      );
+    const kept: MenuEntry[] = [];
+    const replaced = new Set<MenuEntry>();
+    const replacements = new Set<string>();
+    for (const entry of all) {
+      const { item, extensionId, builtIn } = entry;
+      if (!builtIn && !productAllowsContribution(product, menuId, extensionId)) continue;
+      if (productHidesEntry(product, menuId, keyOfEntry(item))) continue;
+      if (productHidesCommand(product, item.command)) continue;
+      const target = item.command === "" ? undefined : productReplacementOf(product, item.command);
+      if (target === undefined) {
+        kept.push(entry);
+        continue;
+      }
+      // A chain (the target is replaced or hidden) and a third-party target the menu doesn't take
+      // hide the item; the replacement's own tone, tooltip and when come from its registration.
+      const targetOwner = this.thirdPartyOwnerOf(target);
+      if (
+        productHidesCommand(product, target) ||
+        productHidesEntry(product, menuId, target) ||
+        productReplacementOf(product, target) !== undefined ||
+        this.commandInfo(target) === undefined ||
+        (targetOwner !== undefined && !productAllowsContribution(product, menuId, targetOwner))
+      ) {
+        continue;
+      }
+      const owner = ownEntryOf(target);
+      const { alt: _alt, tooltip: _tooltip, tone: _tone, ...base } = item;
+      const next: MenuEntry = {
+        ...entry,
+        extensionId: this.commandOwner(target) ?? extensionId,
+        builtIn: false,
+        ...(builtIn ? { replacesBuiltIn: true as const } : {}),
+        item: {
+          ...base,
+          command: target,
+          when: owner?.item.when,
+          ...(owner?.item.tooltip === undefined ? {} : { tooltip: owner.item.tooltip }),
+          ...(owner?.item.tone === undefined ? {} : { tone: owner.item.tone }),
+        },
+      };
+      replaced.add(next);
+      replacements.add(target);
+      kept.push(next);
+    }
+    return kept.filter((entry) => replaced.has(entry) || !replacements.has(entry.item.command));
+  }
+
   private resolveEntries(
     menuId: string,
     all: readonly MenuEntry[],
@@ -499,14 +629,16 @@ export class MenuRegistry {
     builtInTitles: ReadonlySet<string>,
   ): ResolvedMenuItem[] {
     const { lookup, surfaceOwner, includeInactive = false } = context;
+    const product = context.product ?? activeProductMenus.get();
     // The settings' hiding (`workbench.menus.customizations`) before anything else.
-    const customization = this.customizationOf(menuId);
-    const entries = customization
+    const customization = this.customizationOf(menuId, product);
+    const customized = customization
       ? all.filter(
           (entry) =>
             !isHiddenByCustomization(customization, keyOfEntry(entry.item), entry.extensionId),
         )
       : all;
+    const entries = this.applyProduct(menuId, customized, product);
     const holds = (entry: MenuEntry) => !entry.item.when || entry.item.when.evaluate(lookup);
     const owners = [...this.loaded.keys()];
     const keyOf = keyOfEntry;
@@ -541,7 +673,9 @@ export class MenuRegistry {
     );
     // Past the menu's cap, the host's entries stay; the rest in registration order.
     const privilegedOf = (entry: MenuEntry) =>
-      entry.builtIn || (surfaceOwner !== undefined && entry.extensionId === surfaceOwner);
+      entry.builtIn ||
+      entry.replacesBuiltIn === true ||
+      (surfaceOwner !== undefined && entry.extensionId === surfaceOwner);
     let others = 0;
     const capped = kept.filter((entry) => {
       if (privilegedOf(entry)) return true;
@@ -564,6 +698,7 @@ export class MenuRegistry {
         order,
         extensionId,
         builtIn,
+        replacesBuiltIn: entry.replacesBuiltIn,
         privileged: privilegedOf(entry),
         when: item.when,
         active: holds(entry),

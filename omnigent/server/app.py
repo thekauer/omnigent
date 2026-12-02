@@ -321,12 +321,37 @@ class ProductLayoutInfo(BaseModel):
     lock_view_locations: bool | None = None
 
 
+class ProductMenuContributionsInfo(BaseModel):
+    """One menu's extension filter (server config ``product: menus: contributions:``)."""
+
+    allow: list[str] | None = None
+    deny: list[str] | None = None
+
+
+class ProductMenusInfo(BaseModel):
+    """The product's menus (server config ``product: menus:``).
+
+    Hidden entries, commands hidden everywhere, replacements, order rules, per-menu extension
+    filters and locks (``true``, or the menu ids locked). The web app merges them with an
+    embedding product's and a build's own. Unset keys are null.
+    """
+
+    hidden: list[str] | None = None
+    closed: list[str] | None = None
+    hidden_commands: list[str] | None = None
+    replace: dict[str, str] | None = None
+    order: dict[str, dict[str, str]] | None = None
+    contributions: dict[str, ProductMenuContributionsInfo] | None = None
+    lock: bool | list[str] | None = None
+
+
 class ProductInfo(BaseModel):
     """The operator's product configuration served to the web app."""
 
     theme: ProductThemeInfo | None = None
     settings: ProductSettingsInfo | None = None
     layout: ProductLayoutInfo | None = None
+    menus: ProductMenusInfo | None = None
 
 
 class FilesystemAttachmentsInfo(BaseModel):
@@ -2208,6 +2233,7 @@ def create_app(
         load_branding_snapshot,
         load_picker_curation,
         load_product_layout,
+        load_product_menus,
         load_product_settings,
         load_product_theme,
         load_server_config,
@@ -2224,6 +2250,7 @@ def create_app(
             ("theme", product_theme),
             ("settings", load_product_settings(resolved_server_config)),
             ("layout", load_product_layout(resolved_server_config)),
+            ("menus", load_product_menus(resolved_server_config)),
         )
         if block
     }

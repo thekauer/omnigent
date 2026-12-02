@@ -30,6 +30,11 @@ export interface KeybindingServiceOptions {
   executeCommand: (command: string) => Promise<unknown>;
   /** Runs a binding's command for the extension that contributed it; `executeCommand` if unset. */
   executeCommandFor?: (command: string, extensionId: string) => Promise<unknown>;
+  /**
+   * The command a binding runs now (the product's replacement), or none: the key passes on. The
+   * binding's own command when unset.
+   */
+  route?: (command: string) => string | undefined;
   logError: (message: string, error?: unknown) => void;
   isMac?: boolean;
   target?: Pick<Window, "addEventListener" | "removeEventListener">;
@@ -167,14 +172,16 @@ export class KeybindingService {
         (!candidate.when || candidate.when.evaluate(lookup)),
     );
     if (!binding) return;
-    if (this.options.isEnabled && !this.options.isEnabled(binding.command)) return;
+    const command = this.options.route ? this.options.route(binding.command) : binding.command;
+    if (command === undefined) return;
+    if (this.options.isEnabled && !this.options.isEnabled(command)) return;
     event.preventDefault();
     event.stopPropagation();
     let running: Promise<unknown>;
     try {
       running = this.options.executeCommandFor
-        ? this.options.executeCommandFor(binding.command, binding.extensionId)
-        : this.options.executeCommand(binding.command);
+        ? this.options.executeCommandFor(command, binding.extensionId)
+        : this.options.executeCommand(command);
     } catch (error) {
       running = Promise.reject(error);
     }
