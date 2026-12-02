@@ -192,6 +192,8 @@ export class CommandRegistry {
     caller: CommandCaller | undefined,
     gated: boolean,
   ): Promise<unknown> {
+    // The arguments are copied before any wait, so a caller changing them meanwhile changes nothing.
+    const plainArgs = frozenPlainJson([...args], "command arguments") as unknown[];
     let id = requested;
     if (gated && this.gate) {
       const settling = this.awaitSettled?.();
@@ -203,7 +205,6 @@ export class CommandRegistry {
       }
       id = route.command;
     }
-    const plainArgs = frozenPlainJson([...args], "command arguments") as unknown[];
     const entry = this.handlers.get(id);
     if (entry) {
       const result = entry.receivesCaller

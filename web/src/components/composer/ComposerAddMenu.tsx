@@ -28,6 +28,7 @@ import { offersSavedWorkflows, WorkflowPicker } from "@/components/composer/Work
 import type { SavedWorkflow, WorkflowPagination } from "@/hooks/useSavedWorkflows";
 import {
   type BuiltInMenuSource,
+  disabledEntries,
   resolveBuiltInMenu,
   thirdPartyEntries,
   useMountProductMenus,
@@ -411,12 +412,9 @@ export function ComposerAddMenu({
           renderBuiltIn(item)
         ) : (
           <MenuEntries
-            entries={thirdPartyEntries(
-              MenuIds.chatInputAdd,
-              [item],
-              menuArgs,
-              contextKeys,
-              product,
+            entries={disabledEntries(
+              thirdPartyEntries(MenuIds.chatInputAdd, [item], menuArgs, contextKeys, product),
+              disabled,
             )}
             bundle={MENU_BUNDLES.dropdown}
             altHeld={altHeld}
@@ -439,12 +437,9 @@ export function ComposerAddMenu({
       <div key="contributed" className="flex flex-col gap-0.5">
         <MENU_BUNDLES.dropdown.Separator />
         <MenuEntries
-          entries={thirdPartyEntries(
-            MenuIds.chatInputAdd,
-            contributed,
-            menuArgs,
-            contextKeys,
-            product,
+          entries={disabledEntries(
+            thirdPartyEntries(MenuIds.chatInputAdd, contributed, menuArgs, contextKeys, product),
+            disabled,
           )}
           bundle={MENU_BUNDLES.dropdown}
           altHeld={altHeld}

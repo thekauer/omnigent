@@ -4,9 +4,12 @@ import {
   mergeProductMenuConfigs,
   parseProductMenus,
   PRODUCT_MENUS_MAX_CHARS,
+  PRODUCT_MENUS_SETTLE_WAIT_MS,
   type ProductMenusConfig,
   ProductMenusPolicy,
   productMenusCost,
+  standaloneProductMenus,
+  whenActiveProductMenusSettled,
 } from "./productMenus";
 
 beforeEach(() => {
@@ -225,5 +228,40 @@ describe("parseProductMenus past the map limits", () => {
     const parsed = parseProductMenus({ order: { "session/context": items } }, "build");
     expect(Object.keys(parsed?.order?.["session/context"] ?? {})).toHaveLength(500);
     expect(parsed?.hidden).toEqual(["session/context:acme.i500"]);
+  });
+});
+
+describe("whenActiveProductMenusSettled", () => {
+  afterEach(() => {
+    standaloneProductMenus.setSettled(true);
+    vi.useRealTimers();
+  });
+
+  it("never waits while the window's policy is settled (a window with no product menus)", () => {
+    expect(whenActiveProductMenusSettled()).toBeUndefined();
+  });
+
+  it("releases at once when the answer settles the policy first", async () => {
+    standaloneProductMenus.setSettled(false);
+    const waiting = whenActiveProductMenusSettled();
+    expect(waiting).toBeDefined();
+    standaloneProductMenus.setSettled(true);
+    await expect(waiting).resolves.toBeUndefined();
+  });
+
+  it("gives up after its wait when the answer never comes, so no run waits forever", async () => {
+    vi.useFakeTimers();
+    standaloneProductMenus.setSettled(false);
+    const waiting = whenActiveProductMenusSettled(PRODUCT_MENUS_SETTLE_WAIT_MS);
+    let released = false;
+    void waiting?.then(() => {
+      released = true;
+    });
+    vi.advanceTimersByTime(PRODUCT_MENUS_SETTLE_WAIT_MS - 1);
+    await Promise.resolve();
+    expect(released).toBe(false);
+    vi.advanceTimersByTime(1);
+    await expect(waiting).resolves.toBeUndefined();
+    expect(standaloneProductMenus.settled()).toBe(false);
   });
 });

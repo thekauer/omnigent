@@ -134,6 +134,18 @@ export function useMountProductMenus(): ProductMenusConfig {
 }
 
 /**
+ * The entries with their surface disabled (the composer while it is): each one disabled, and a
+ * click on it runs nothing, as the host's own controls there are.
+ */
+export function disabledEntries(
+  entries: readonly MenuViewEntry[],
+  disabled: boolean,
+): MenuViewEntry[] {
+  if (!disabled) return [...entries];
+  return entries.map((entry) => ({ ...entry, enabled: false, run: () => {} }));
+}
+
+/**
  * The third-party entries as the shared renderer draws them; each runs with `args`. `product` is
  * the policy of the mount that draws them: a click re-checks the entry under it (not the window's
  * active policy), so a mount's hides and replacements decide what runs there.

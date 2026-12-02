@@ -484,10 +484,19 @@ Built (menus batch B1, validation 2 fixes):
 - Settled gate: `CommandRegistry.setGate(gate, awaitSettled)`. While the window's product menus
   policy hasn't settled, an extension's (or the shell's built-in) run waits for it and is routed
   under the policy it settles to, so a command the server now hides never runs under the last-known
-  policy. Settled at once otherwise (no wait in a window with no product boot). Chosen over refusing:
-  refusing would refuse every command on first load, and a run waits only as long as the server's
-  answer or its failed probe takes (the probe has its own timeout). A failed probe settles the
-  menus policy too (it had settled the layouts only).
+  policy. Chosen over refusing: refusing would refuse every command on first load. A policy settles
+  at once unless one of its sources holds a `menus` block (`holdsMenus`): a stock window (no product
+  file, no product menus on `/v1/info`) never waits, whatever its probe does. A waiting run gives up
+  after `PRODUCT_MENUS_SETTLE_WAIT_MS` (the boot probe's 1.5 s) and runs under the last-known policy,
+  the fail-closed baseline, since the probe itself has no timeout. A failed probe settles the menus
+  policy too (it had settled the layouts only). A run's arguments are copied before its wait.
+  Open: a built-in run that doesn't go through the registry (a shortcut, a ⌘K row or a hotkey runs
+  its own handler) doesn't wait, so in the first load of a product window with no last-known policy
+  a command the server newly hides can still run before the answer.
+- Review fixes (batch B1, review): the JSONC list edit skips a comment between an item and its
+  comma (a removed item's comma was left behind, and the edit was refused), and the edit is kept
+  only when it reads back as the list written; the composer's third-party "+" entries are disabled
+  with the composer.
 - `hiddenCommands` matches the command id without case (`Omnigent.Session.Delete` hides
   `omnigent.session.delete`): a case difference can only hide more, never less (fail closed).
 - The command namespace: a third-party command id may not sit in a loaded (or declared) extension's

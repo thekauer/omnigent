@@ -293,13 +293,54 @@ describe("the product config's settled signal", () => {
   });
 
   it("settles the menus policy on a failed probe, where the last-known read returns early", () => {
-    // No server identity: the last-known read returns before it applies anything.
+    // No server identity: the last-known read returns before it applies anything. The build has
+    // a menus block, so the policy has a source that waits for the answer.
     const menus = new ProductMenusPolicy();
     restore = setProductConfigSinks({ configuration: configuration(), standaloneMenus: menus });
+    setProductConfig("build", { menus: { hiddenCommands: ["acme.session.delete"] } });
     applyBootProductConfigs();
     expect(menus.settled()).toBe(false);
     applyServerProductConfig(FALLBACK_SERVER_INFO);
     expect(menus.settled()).toBe(true);
+  });
+
+  it("never waits in a window with no product menus, before the server answers (stock)", async () => {
+    // Stock: no product file, and the probe is still pending. Nothing is waiting on it.
+    const menus = new ProductMenusPolicy();
+    const layout = new ProductLayoutPolicy();
+    restore = setProductConfigSinks({
+      configuration: configuration(),
+      standaloneLayout: layout,
+      standaloneMenus: menus,
+    });
+    applyBootProductConfigs();
+    expect(menus.settled()).toBe(true);
+    await expect(menus.whenSettled()).resolves.toBeUndefined();
+    // The layout still waits for the answer, as it always has.
+    expect(layout.settled()).toBe(false);
+    const mounted = new ProductMenusPolicy();
+    const source = createEmbedProductConfigSource(new ProductLayoutPolicy(), mounted);
+    source.set({ layout: { lockViewLocations: false } });
+    expect(mounted.settled()).toBe(true);
+    source.release();
+    applyServerProductConfig({ product: {} } as unknown as ServerInfo);
+    expect(menus.settled()).toBe(true);
+  });
+
+  it("waits in a mount whose own embed has a menus block until the server answers", () => {
+    const standalone = new ProductMenusPolicy();
+    const mounted = new ProductMenusPolicy();
+    restore = setProductConfigSinks({
+      configuration: configuration(),
+      standaloneMenus: standalone,
+    });
+    const source = createEmbedProductConfigSource(new ProductLayoutPolicy(), mounted);
+    source.set({ menus: { hidden: ["view/title:acme.refresh"] } });
+    expect(standalone.settled()).toBe(true);
+    expect(mounted.settled()).toBe(false);
+    applyServerProductConfig(FALLBACK_SERVER_INFO);
+    expect(mounted.settled()).toBe(true);
+    source.release();
   });
 
   it("releases a run waiting for the menus policy when the probe fails", async () => {

@@ -5,7 +5,7 @@ import { Fragment, type MouseEvent as ReactMouseEvent, type ReactNode } from "re
 
 import { Button } from "@/components/ui/button";
 import { entryTooltip, type MenuViewEntry, OverflowMenu } from "@/menus/MenuView";
-import { thirdPartyEntries, useMountProductMenus } from "@/menus/builtInMenuList";
+import { disabledEntries, thirdPartyEntries, useMountProductMenus } from "@/menus/builtInMenuList";
 import type { ResolvedMenuItem } from "@/menus/menuRegistry";
 import { railViewIcon } from "@/shell/railViewIcons";
 import type { ContextKeyValue } from "@/vscodeExtensions/contextKeys";
@@ -45,12 +45,6 @@ function preventDefault(event: ReactMouseEvent): void {
   event.preventDefault();
 }
 
-/** The entries with the surface disabled: each one disabled, and a click on it runs nothing. */
-function gated(entries: readonly MenuViewEntry[], disabled: boolean): MenuViewEntry[] {
-  if (!disabled) return [...entries];
-  return entries.map((entry) => ({ ...entry, enabled: false, run: () => {} }));
-}
-
 /**
  * A toolbar's rows: the built-in items through `renderBuiltIn`, then a third party's entries, two
  * inline at most and the rest in the "..." menu, each run with the surface's args. A built-in the
@@ -84,7 +78,7 @@ export function ToolbarItems({
   // The mount's own policy: the entries' clicks re-check under the policy that drew them.
   const product = useMountProductMenus();
   const toEntries = (list: readonly ResolvedMenuItem[]) =>
-    gated(thirdPartyEntries(menuId, list, args, overrides, product), disabled);
+    disabledEntries(thirdPartyEntries(menuId, list, args, overrides, product), disabled);
   // A replacement sits in its built-in's place, and needs the args a third party's entry does.
   const inPlace = items.filter(
     (item) => item.builtIn || (contributable && item.replacesBuiltIn === true),

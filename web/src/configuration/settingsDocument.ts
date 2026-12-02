@@ -704,7 +704,7 @@ function setPath(
       // A list with comments inside keeps them: only the items that changed are edited.
       if (rest.length === 0) {
         const edited = editArrayKeepingComments(text, current, value);
-        if (edited !== undefined) return edited;
+        if (edited !== undefined && readsAs(edited, path, value)) return edited;
       }
       const replacement = formatValue(nest(rest, value), lineIndent(text, property.offset));
       return (
@@ -731,11 +731,19 @@ function holdsComment(text: string, node: SettingsNode): boolean {
   return false;
 }
 
-/** The first non-blank position at or after `at`, or `at` itself when it's past the text. */
-function skipBlanks(text: string, at: number): number {
-  let index = at;
-  while (index < text.length && /[ \t\r\n]/.test(text[index]!)) index += 1;
-  return index;
+/** The position of the comma that follows the item ending at `at`, past any comments, if one does. */
+function commaAt(text: string, at: number): number | undefined {
+  const index = skipTrivia(text, at);
+  return text[index] === "," ? index : undefined;
+}
+
+/** Whether `text` reads back, at `path`, as `value` (the edit is kept only when it does). */
+function readsAs(text: string, path: readonly string[], value: unknown): boolean {
+  const parsed = parseSettingsText(text);
+  if (!parsed.ok) return false;
+  let at: unknown = parsed.values;
+  for (const segment of path) at = isRecord(at) ? at[segment] : undefined;
+  return JSON.stringify(at) === JSON.stringify(value);
 }
 
 /**
@@ -774,13 +782,10 @@ function editArrayKeepingComments(
     const start = item.offset;
     const end = start + item.length;
     for (let at = start; at < end; at += 1) drop.add(at);
-    const after = skipBlanks(text, end);
-    let comma: number | undefined;
-    if (text[after] === ",") comma = after;
-    else {
-      const before = text.slice(0, start).trimEnd();
-      if (before.endsWith(",")) comma = before.length - 1;
-    }
+    // Its own comma, or (when it is the last item) the comma after the item before it.
+    const comma =
+      commaAt(text, end) ??
+      (index > 0 ? commaAt(text, items[index - 1]!.offset + items[index - 1]!.length) : undefined);
     if (comma !== undefined) drop.add(comma);
     // An item alone on its line takes the line with it.
     const lineStart = text.lastIndexOf("\n", start - 1) + 1;
@@ -805,8 +810,8 @@ function editArrayKeepingComments(
   if (lastKept >= 0) {
     const element = items[lastKept]!;
     const end = element.offset + element.length;
-    const after = skipBlanks(text, end);
-    if (text[after] === "," && !drop.has(after)) {
+    const after = commaAt(text, end);
+    if (after !== undefined && !drop.has(after)) {
       // The kept item's comma stays: the new items follow it.
       insertAt = after + 1;
       lead = "";

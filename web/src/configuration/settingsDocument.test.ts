@@ -557,6 +557,69 @@ describe("a list written with comments in it", () => {
     expect(parseSettingsText(edit.text)).toMatchObject({ ok: true, values: { [KEY]: ["c", "a"] } });
   });
 
+  it("drops a removed item's comma past a comment, and keeps the comments", () => {
+    const inline = `{ "${KEY}": [ /* x */ "a", "b" /* y */, "c" ] }`;
+    const edit = editSettingsText(inline, [KEY], ["c"]);
+    expect(edit).toEqual({ ok: true, text: `{ "${KEY}": [ /* x */   /* y */ "c" ] }\n` });
+    expect(parseSettingsText(edit.ok ? edit.text : "")).toMatchObject({
+      ok: true,
+      values: { [KEY]: ["c"] },
+    });
+  });
+
+  it("writes every target list exactly, whatever the comments around the items", () => {
+    // Each layout of the items a, b, c with comments in different places (before and after a
+    // comma, on the same line, block and line comments), written against each target list.
+    const layouts = [
+      text,
+      `{ "${KEY}": [ /* x */ "a", "b" /* y */, "c" ] }`,
+      [
+        "{",
+        `  "${KEY}": [`,
+        '    "a" /* k */ ,',
+        '    "b" /* m */ ,',
+        '    "c" // end',
+        "  ]",
+        "}",
+      ].join("\n"),
+      [
+        "{",
+        `  "${KEY}": [ // head`,
+        '    "a" // one',
+        "    ,",
+        '    "b",',
+        '    "c"',
+        "  ]",
+        "}",
+      ].join("\n"),
+    ];
+    const items = ["a", "b", "c", "d"];
+    const targets: string[][] = [[]];
+    for (const first of items) {
+      targets.push([first]);
+      for (const second of items) {
+        if (second === first) continue;
+        targets.push([first, second]);
+        for (const third of items) {
+          if (third === first || third === second) continue;
+          targets.push([first, second, third]);
+        }
+      }
+    }
+    const failures: string[] = [];
+    for (const layout of layouts) {
+      for (const target of targets) {
+        const edit = editSettingsText(layout, [KEY], target);
+        const parsed = edit.ok ? parseSettingsText(edit.text) : undefined;
+        const got = parsed?.ok ? (parsed.values as Record<string, unknown>)[KEY] : "<no value>";
+        if (!edit.ok || JSON.stringify(got) !== JSON.stringify(target)) {
+          failures.push(`${JSON.stringify(target)} -> ${JSON.stringify(got)}`);
+        }
+      }
+    }
+    expect(failures).toEqual([]);
+  });
+
   it("leaves a list with no comments as it was written before", () => {
     const unlisted = '{\n  "workbench.view.hidden": ["a", "b"]\n}\n';
     const edit = editSettingsText(unlisted, [KEY], ["a"]);

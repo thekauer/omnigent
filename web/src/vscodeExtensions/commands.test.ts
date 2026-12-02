@@ -317,6 +317,25 @@ describe("the settled gate", () => {
     expect(handler).not.toHaveBeenCalled();
   });
 
+  it("copies the arguments before the wait, so a change made while waiting changes nothing", async () => {
+    const commands = new CommandRegistry();
+    const handler = vi.fn((payload: unknown) => payload);
+    commands.register("acme.tools", "acme.tools.run", handler);
+    let release = () => {};
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    commands.setGate(
+      (id) => ({ command: id }),
+      () => pending,
+    );
+    const payload = { value: "original" };
+    const run = commands.execute("acme.tools.run", [payload], () => {});
+    payload.value = "changed";
+    release();
+    await expect(run).resolves.toEqual({ value: "original" });
+  });
+
   it("runs at once when the policy has settled", async () => {
     const commands = new CommandRegistry();
     commands.register("acme.tools", "acme.tools.run", () => "ran");

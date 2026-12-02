@@ -8,6 +8,8 @@
 
 import { useCallback, useSyncExternalStore } from "react";
 
+import { BOOT_PROBE_TIMEOUT_MS } from "@/lib/bootCapabilities";
+
 /** A menu's extension filter: the extension id patterns it takes, and those it refuses. */
 export interface ProductMenuContributions {
   readonly allow?: readonly string[];
@@ -588,12 +590,29 @@ class ActiveProductMenus {
 export const activeProductMenus = new ActiveProductMenus(standaloneProductMenus);
 
 /**
- * A promise that resolves once the window's active product menus policy has settled, or undefined
- * when it has: the command gate waits for it so a run never uses a policy the server hasn't
- * answered for yet.
+ * The longest a command run waits for the product's answer. A probe that never answers must not
+ * hold every command: past this the run goes under the last-known policy, the fail-closed baseline.
+ * It is the boot's own probe wait.
  */
-export function whenActiveProductMenusSettled(): Promise<void> | undefined {
-  return activeProductMenus.settled() ? undefined : activeProductMenus.whenSettled();
+export const PRODUCT_MENUS_SETTLE_WAIT_MS = BOOT_PROBE_TIMEOUT_MS;
+
+/**
+ * A promise that resolves once the window's active product menus policy has settled (or after
+ * {@link PRODUCT_MENUS_SETTLE_WAIT_MS}), or undefined when it has: the command gate waits for it so
+ * a run never uses a last-known policy the server has answered differently. A window with no
+ * product menus never waits (its policy settles at once).
+ */
+export function whenActiveProductMenusSettled(
+  waitMs: number = PRODUCT_MENUS_SETTLE_WAIT_MS,
+): Promise<void> | undefined {
+  if (activeProductMenus.settled()) return undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, waitMs);
+  });
+  return Promise.race([activeProductMenus.whenSettled(), timeout]).finally(() => {
+    clearTimeout(timer);
+  });
 }
 
 /** Makes `policy` the one the window reads (null: the standalone app's), without notifying. */

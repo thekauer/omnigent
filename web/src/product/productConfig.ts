@@ -505,6 +505,15 @@ export function setProductConfigSinks(next: Partial<Sinks>): () => void {
   };
 }
 
+/**
+ * Whether a menus policy's sources hold a menus block. Only then can the server's answer change
+ * what a command run may do, so only then does the run wait for it (`ProductMenusPolicy.settled`):
+ * a window with no product menus (stock) never waits, whatever its `/v1/info` does.
+ */
+function holdsMenus(configs: readonly (ProductSettingsAndLayout | undefined)[]): boolean {
+  return configs.some((config) => config?.menus !== undefined);
+}
+
 function applyMerged(): void {
   const embeds = [...mounted.entries()].sort(([a], [b]) => b - a).map(([, mount]) => mount.config);
   const shared = [configured.get("build"), ...serverConfigs.values()];
@@ -512,12 +521,12 @@ function applyMerged(): void {
   sinks.standaloneLayout.set(mergeProductConfigs(shared).layout);
   sinks.standaloneLayout.setSettled(serverAnswered);
   sinks.standaloneMenus.set(mergeProductMenus(shared));
-  sinks.standaloneMenus.setSettled(serverAnswered);
+  sinks.standaloneMenus.setSettled(serverAnswered || !holdsMenus(shared));
   for (const mount of mounted.values()) {
     mount.layout.set(mergeProductConfigs([mount.config, ...shared]).layout);
     mount.layout.setSettled(serverAnswered);
     mount.menus.set(mergeProductMenus([mount.config, ...shared]));
-    mount.menus.setSettled(serverAnswered);
+    mount.menus.setSettled(serverAnswered || !holdsMenus([mount.config, ...shared]));
   }
   const settings = mergeProductConfigs([...embeds, ...shared]).settings;
   // `lockViewLocations` locks the user's view keys too ("Set by product"): the settings are
