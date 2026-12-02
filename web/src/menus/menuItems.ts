@@ -77,10 +77,56 @@ export const SESSION_BUILT_IN_SUBMENU_KINDS = Object.freeze([
 /** The project row's host-drawn dynamic submenu: Move (the project's place in the custom order). */
 export const PROJECT_MOVE_SUBMENU = "projectMove";
 
+/** The composer's host-drawn "+" control, in the composer toolbar (`chat/input`). */
+export const CHAT_INPUT_ITEM_KINDS = Object.freeze(["addMenu"] as const);
+
+/** The composer "+" menu's host-drawn dynamic submenu: the saved workflows to run. */
+export const RUN_WORKFLOW_SUBMENU = "runWorkflow";
+
+/**
+ * The composer's labels as the "+" control and menu draw them. The menus refuse a third party's
+ * title that reads like one (rule 5), so the menus' `hostLabels` and the markup share this list.
+ */
+export const COMPOSER_LABELS = Object.freeze({
+  add: "Add",
+  moreActions: "More composer actions",
+  attach: "Files and images",
+  sideChat: "Start a new side chat",
+  runWorkflow: "Run a workflow",
+  goal: "Goal",
+  goalUnavailable: "Available after starting a session",
+  plan: "Plan",
+  enterPlan: "Enter Plan mode",
+  exitPlan: "Exit Plan mode",
+  workInProject: "Work in a project",
+  chooseProject: "Choose a project",
+  noProjects: "No projects yet",
+  session: "Session",
+});
+
+/** The labels the composer's menus draw on the host's own controls and headings. */
+export const COMPOSER_HOST_LABELS: readonly string[] = Object.freeze(
+  Object.values(COMPOSER_LABELS),
+);
+
+/** The composer's context keys: each "+" action's shown and available state, and what the menus read. */
+export const CHAT_INPUT_CONTEXT_KEYS: readonly string[] = Object.freeze([
+  ...["attach", "sideChat", "goal", "plan"].flatMap((name) => [
+    `omnigent.chatInput.${name}Shown`,
+    `omnigent.chatInput.${name}Available`,
+  ]),
+  "omnigent.chatInput.planActive",
+  "omnigent.chatInput.goalActive",
+  "omnigent.chatInput.workflow",
+  "omnigent.chatInput.workflowList",
+  "omnigent.chatInput.projects",
+]);
+
 /** Every host-drawn dynamic submenu; a menu takes only the kinds its descriptor names. */
 export const BUILT_IN_SUBMENU_KINDS = Object.freeze([
   ...SESSION_BUILT_IN_SUBMENU_KINDS,
   PROJECT_MOVE_SUBMENU,
+  RUN_WORKFLOW_SUBMENU,
 ] as const);
 
 export type BuiltInSubmenuKind = (typeof BUILT_IN_SUBMENU_KINDS)[number];
@@ -89,13 +135,15 @@ export type BuiltInSubmenuKind = (typeof BUILT_IN_SUBMENU_KINDS)[number];
 export type HostItemKind =
   | TitleBarItemKind
   | (typeof SESSION_MENU_ITEM_KINDS)[number]
-  | (typeof CHAT_TITLE_ITEM_KINDS)[number];
+  | (typeof CHAT_TITLE_ITEM_KINDS)[number]
+  | (typeof CHAT_INPUT_ITEM_KINDS)[number];
 
 /** The title a host-drawn submenu's entry carries (its label is the host's, by state). */
 export const BUILT_IN_SUBMENU_TITLES: Readonly<Record<BuiltInSubmenuKind, string>> = Object.freeze({
   openInGrid: "Open in grid",
   moveToProject: "Move to project",
   [PROJECT_MOVE_SUBMENU]: "Move",
+  [RUN_WORKFLOW_SUBMENU]: "Run a workflow",
 });
 
 export const MenuIds = Object.freeze({
@@ -122,6 +170,10 @@ export const MenuIds = Object.freeze({
   chatSelection: "chat/selection",
   /** The chat header's actions (desktop cluster, and the phone menu's fold). */
   chatTitle: "chat/title",
+  /** The composer toolbar: the "+" control, and third parties' buttons beside it. */
+  chatInput: "chat/input",
+  /** The composer's "+" menu. */
+  chatInputAdd: "chat/input/add",
 });
 
 const descriptors = new Map<string, MenuDescriptor>();
@@ -262,6 +314,27 @@ registerMenu({
   hostLabels: ["Reply", "Ask in side chat"],
   description:
     "The popup over selected message text. Context key `omnigent.chat.canAskInSideChat`. Args `{ sessionId, text }`.",
+});
+registerMenu({
+  id: MenuIds.chatInput,
+  kind: "toolbar",
+  contextKeys: CHAT_INPUT_CONTEXT_KEYS,
+  submenus: false,
+  builtInItems: true,
+  builtInItemKinds: CHAT_INPUT_ITEM_KINDS,
+  hostLabels: COMPOSER_HOST_LABELS,
+  description:
+    'The composer toolbar: the "+" control and third parties\' buttons beside it. Context keys: the `omnigent.chatInput.*` keys documented in vscode_style_extensions.md. Args `{ sessionId? }`.',
+});
+registerMenu({
+  id: MenuIds.chatInputAdd,
+  kind: "list",
+  contextKeys: CHAT_INPUT_CONTEXT_KEYS,
+  submenus: false,
+  builtInSubmenus: [RUN_WORKFLOW_SUBMENU],
+  hostLabels: COMPOSER_HOST_LABELS,
+  description:
+    'The composer\'s "+" menu. Context keys: the `omnigent.chatInput.*` keys documented in vscode_style_extensions.md. Args `{ sessionId? }`.',
 });
 registerMenu({
   id: MenuIds.chatTitle,

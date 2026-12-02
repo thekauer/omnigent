@@ -63,6 +63,39 @@
         "command": "omnigent.chat.askInSideChat",
         "title": "Ask in side chat",
         "omnigent.requiresArgs": true
+      },
+      {
+        "command": "omnigent.chat.attach",
+        "title": "Files and images",
+        "enablement": "omnigent.chatInput.attachAvailable",
+        "omnigent.requiresArgs": true
+      },
+      {
+        "command": "omnigent.chat.newSideChat",
+        "title": "Start a new side chat",
+        "omnigent.requiresArgs": true
+      },
+      {
+        "command": "omnigent.chat.runWorkflow",
+        "title": "Run a workflow",
+        "omnigent.requiresArgs": true
+      },
+      {
+        "command": "omnigent.chat.setGoal",
+        "title": "Goal",
+        "enablement": "omnigent.chatInput.goalAvailable",
+        "omnigent.requiresArgs": true
+      },
+      {
+        "command": "omnigent.chat.togglePlanMode",
+        "title": "Plan",
+        "enablement": "omnigent.chatInput.planAvailable",
+        "omnigent.requiresArgs": true
+      },
+      {
+        "command": "omnigent.chat.workInProject",
+        "title": "Work in a project",
+        "omnigent.requiresArgs": true
       }
     ],
     "menus": {
@@ -118,6 +151,50 @@
           "command": "omnigent.chat.askInSideChat",
           "when": "omnigent.chat.canAskInSideChat",
           "group": "navigation@1"
+        }
+      ],
+      "chat/input": [
+        {
+          "builtInItem": "addMenu",
+          "group": "navigation@0"
+        }
+      ],
+      "chat/input/add": [
+        {
+          "command": "omnigent.chat.attach",
+          "when": "omnigent.chatInput.attachShown",
+          "group": "a-add@0"
+        },
+        {
+          "command": "omnigent.chat.newSideChat",
+          "when": "omnigent.chatInput.sideChatShown",
+          "group": "b-session@0"
+        },
+        {
+          "builtInSubmenu": "runWorkflow",
+          "when": "omnigent.chatInput.workflowList",
+          "group": "b-session@1"
+        },
+        {
+          "command": "omnigent.chat.runWorkflow",
+          "when": "omnigent.chatInput.workflow && !omnigent.chatInput.workflowList",
+          "group": "b-session@1"
+        },
+        {
+          "command": "omnigent.chat.setGoal",
+          "when": "omnigent.chatInput.goalShown",
+          "group": "b-session@2"
+        },
+        {
+          "command": "omnigent.chat.togglePlanMode",
+          "when": "omnigent.chatInput.planShown",
+          "toggled": "omnigent.chatInput.planActive",
+          "group": "b-session@3"
+        },
+        {
+          "command": "omnigent.chat.workInProject",
+          "when": "omnigent.chatInput.projects",
+          "group": "b-session@4"
         }
       ]
     }

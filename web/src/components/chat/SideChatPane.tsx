@@ -1667,6 +1667,7 @@ function SideChatComposer({
             <>
               <ComposerAddMenu
                 disabled={agentId === null}
+                sessionId={childId}
                 onAttach={() => fileInputRef.current?.click()}
                 showGoal={false}
                 showPlan={false}

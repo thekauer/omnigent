@@ -266,6 +266,61 @@ export async function runSelectionAction(
   run(text);
 }
 
+// Composer
+
+/** The composer's "+" actions, each absent while it isn't available here. */
+export interface ChatInputActions {
+  readonly attach?: () => void;
+  readonly newSideChat?: () => void;
+  readonly runWorkflow?: () => void;
+  readonly setGoal?: () => void;
+  readonly togglePlanMode?: () => void;
+  readonly workInProject?: () => void;
+}
+
+export type ChatInputActionName = keyof ChatInputActions;
+
+export const CHAT_INPUT_ACTION_NAMES: readonly ChatInputActionName[] = Object.freeze([
+  "attach",
+  "newSideChat",
+  "runWorkflow",
+  "setGoal",
+  "togglePlanMode",
+  "workInProject",
+]);
+
+/** The offer key of a composer with no session (a new chat); no session id can equal it. */
+export const NEW_CHAT_INPUT_KEY = ":new";
+
+const chatInputOffers = createActionOffers<ChatInputActions>();
+
+/** Offers `current`'s actions for the composer of `sessionId` (none: a new chat) from `mount`. */
+export function setChatInputActions(
+  sessionId: string | undefined,
+  current: () => ChatInputActions,
+  mount: WorkbenchScope["id"],
+): () => void {
+  const key = sessionId ?? NEW_CHAT_INPUT_KEY;
+  return chatInputOffers.offer(key, current, { mount, sessionId: key });
+}
+
+/** Runs `action` for the composer in `args` (`{ sessionId? }`); a composer that isn't drawn refuses. */
+export function runChatInputAction(
+  command: string,
+  action: ChatInputActionName,
+  args: unknown,
+): void {
+  const { sessionId } = recordOf(args);
+  // The new chat's key can't be a session's id.
+  if (sessionId !== undefined && (!isId(sessionId) || sessionId === NEW_CHAT_INPUT_KEY)) {
+    throw new TypeError(`${command} takes { sessionId? }`);
+  }
+  const key = typeof sessionId === "string" ? sessionId : NEW_CHAT_INPUT_KEY;
+  const run = chatInputOffers.find(key, action, { mount: activeMount(), sessionId: key });
+  if (!run) throw new Error(`${command}: the composer is not open here`);
+  run();
+}
+
 /** Registers every `omnigent.chat.<action>` as a built-in command; returns their removal. */
 export function registerChatCommands(commands: CommandRegistry): Disposable {
   const register = (id: string, run: (args: unknown) => Promise<void>) =>
@@ -284,6 +339,11 @@ export function registerChatCommands(commands: CommandRegistry): Disposable {
     ...SELECTION_ACTION_NAMES.map((action) =>
       register(chatCommandId(action), (args) =>
         runSelectionAction(chatCommandId(action), action, args),
+      ),
+    ),
+    ...CHAT_INPUT_ACTION_NAMES.map((action) =>
+      register(chatCommandId(action), async (args) =>
+        runChatInputAction(chatCommandId(action), action, args),
       ),
     ),
   );

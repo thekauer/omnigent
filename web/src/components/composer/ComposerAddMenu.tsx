@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  Fragment,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   FolderIcon,
   LightbulbIcon,
@@ -8,6 +16,7 @@ import {
   TargetIcon,
   WorkflowIcon,
 } from "lucide-react";
+import chatManifest from "@/builtinExtensions/omnigent.chat/package.json";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -17,16 +26,47 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { offersSavedWorkflows, WorkflowPicker } from "@/components/composer/WorkflowPicker";
 import type { SavedWorkflow, WorkflowPagination } from "@/hooks/useSavedWorkflows";
-import { isCommandAvailable } from "@/store/paletteCommands";
 import {
+  type BuiltInMenuSource,
+  resolveBuiltInMenu,
+  thirdPartyEntries,
+  useMountProductMenus,
+} from "@/menus/builtInMenuList";
+import { MENU_BUNDLES, MenuEntries, useAltKey } from "@/menus/MenuView";
+import { COMPOSER_LABELS, MenuIds, RUN_WORKFLOW_SUBMENU } from "@/menus/menuItems";
+import type { ResolvedMenuItem } from "@/menus/menuRegistry";
+import { ToolbarItems } from "@/menus/ToolbarItems";
+import {
+  AVAILABLE,
+  type CommandAvailability,
+  isCommandAvailable,
+  isCommandListed,
+} from "@/store/paletteCommands";
+import { setChatInputActions, type ChatInputActions } from "@/workbench/chatCommands";
+import { useWorkbenchScope } from "@/workbench/workbenchScope";
+import {
+  ADD_MENU_UNAVAILABLE,
   type ComposerAddActionId,
   composerAddAction,
   composerAddActions,
+  composerAddContextKeys,
+  refusalOf,
 } from "./composerAddActions";
 import { useComposerAddPaletteCommands } from "./useComposerAddPaletteCommands";
 
 const EMPTY_PROJECTS: readonly { name: string }[] = [];
 const EMPTY_WORKFLOWS: readonly SavedWorkflow[] = [];
+
+const CHAT_SOURCE: BuiltInMenuSource = {
+  extensionId: "omnigent.chat",
+  contributes: chatManifest.contributes,
+};
+
+/** The "+" menu's sections: a heading, and whether its items sit in a gap-free column. */
+const SECTIONS: Readonly<Record<string, { heading: string; column: boolean }>> = {
+  "a-add": { heading: COMPOSER_LABELS.add, column: false },
+  "b-session": { heading: COMPOSER_LABELS.session, column: true },
+};
 
 function ActionText({ label, description }: { label: string; description: string }) {
   // A description that doesn't fit beside the label wraps onto the clipped
@@ -46,7 +86,7 @@ export function ComposerAddMenu({
   onGoal,
   goalActive = false,
   goalDisabled = false,
-  goalDescription = "Available after starting a session",
+  goalDescription = COMPOSER_LABELS.goalUnavailable,
   showGoal = true,
   showPlan = true,
   planDisabled = false,
@@ -64,6 +104,7 @@ export function ComposerAddMenu({
   projects = EMPTY_PROJECTS,
   onProjectSelect,
   paletteSource,
+  sessionId,
 }: {
   disabled: boolean;
   onAttach: () => void;
@@ -97,6 +138,8 @@ export function ComposerAddMenu({
   onProjectSelect?: (name: string) => void;
   /** Where ⌘K offers these actions too, with quick_pick_palette on; one composer sets it. */
   paletteSource?: string;
+  /** The session the composer is for: its menus' `{ sessionId }` args (absent for a new chat). */
+  sessionId?: string | null;
 }) {
   const [open, setOpen] = useState(false);
   const [showProjects, setShowProjects] = useState(false);
@@ -118,14 +161,33 @@ export function ComposerAddMenu({
     planActive,
     planUnavailableReason,
   });
-  const unavailable = (id: ComposerAddActionId) =>
-    !isCommandAvailable(composerAddAction(actions, id).availability);
-  useComposerAddPaletteCommands(paletteSource, actions, {
-    attach: onAttach,
-    "side-chat": onSideChat,
-    goal: onGoal,
-    plan: onPlan,
+  // The menus' args, which the ⌘K rows pass to the composer's commands as well.
+  const menuArgs = typeof sessionId === "string" ? { sessionId } : {};
+  useComposerAddPaletteCommands(
+    paletteSource,
+    actions,
+    {
+      attach: onAttach,
+      "side-chat": onSideChat,
+      goal: onGoal,
+      plan: onPlan,
+    },
+    menuArgs,
+  );
+  // The menus' context keys, and the args third parties get.
+  const contextKeys = composerAddContextKeys(actions, {
+    planActive,
+    goalActive,
+    workflow: onWorkflow !== undefined,
+    workflowList: listsSavedWorkflows,
+    projects: onProjectSelect !== undefined,
   });
+  // The mount's product menus policy: its hides, replacements and locks apply to both menus.
+  const product = useMountProductMenus();
+  const addItems = resolveBuiltInMenu(MenuIds.chatInputAdd, CHAT_SOURCE, contextKeys, product);
+  const toolbarItems = resolveBuiltInMenu(MenuIds.chatInput, CHAT_SOURCE, contextKeys, product);
+  const altHeld = useAltKey();
+
   const pendingActionRef = useRef<(() => void) | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [geometry, setGeometry] = useState<{
@@ -163,7 +225,203 @@ export function ComposerAddMenu({
     };
   }, [open, measure]);
 
-  return (
+  // Opens the menu on one of its lists, for the composer's commands.
+  const openOn = (list: "projects" | "workflows") => {
+    measure();
+    onOpen?.();
+    setShowProjects(list === "projects");
+    setShowWorkflows(list === "workflows");
+    setOpen(true);
+  };
+  // The composer's `omnigent.chat.*` commands, while it is drawn. Each runs while the "+" control
+  // is enabled and its action available, and otherwise refuses with the reason the menu shows.
+  const commandFor =
+    (run: () => void, availability: CommandAvailability = AVAILABLE) =>
+    () => {
+      if (disabled) throw new Error(ADD_MENU_UNAVAILABLE);
+      if (!isCommandAvailable(availability)) throw new Error(refusalOf(availability));
+      run();
+    };
+  const actionCommand = (id: ComposerAddActionId, run: (() => void) | undefined) => {
+    const { availability } = composerAddAction(actions, id);
+    return run && isCommandListed(availability) ? commandFor(run, availability) : undefined;
+  };
+  const chatInputActions: ChatInputActions = {
+    attach: actionCommand("attach", onAttach),
+    newSideChat: actionCommand("side-chat", onSideChat),
+    runWorkflow: onWorkflow
+      ? commandFor(() => (listsSavedWorkflows ? openOn("workflows") : onWorkflow()))
+      : undefined,
+    setGoal: actionCommand("goal", onGoal),
+    togglePlanMode: actionCommand("plan", onPlan),
+    workInProject: onProjectSelect ? commandFor(() => openOn("projects")) : undefined,
+  };
+  const latestChatInputActions = useRef(chatInputActions);
+  latestChatInputActions.current = chatInputActions;
+  const mount = useWorkbenchScope().id;
+  useLayoutEffect(
+    () => setChatInputActions(sessionId ?? undefined, () => latestChatInputActions.current, mount),
+    [sessionId, mount],
+  );
+
+  // A built-in item's markup, by its id; the built-in items keep their order and sections.
+  const renderBuiltIn = (item: ResolvedMenuItem): ReactNode => {
+    switch (item.id) {
+      case "omnigent.chat.attach":
+        return (
+          <DropdownMenuItem
+            className="mobile-touch-target"
+            onSelect={onAttach}
+            disabled={!item.enabled}
+          >
+            <span className="flex size-4 shrink-0 items-center justify-center">
+              <PaperclipIcon className="size-3.5" />
+            </span>
+            <span>{COMPOSER_LABELS.attach}</span>
+          </DropdownMenuItem>
+        );
+      case "omnigent.chat.newSideChat":
+        return onSideChat ? (
+          <DropdownMenuItem
+            className="mobile-touch-target"
+            data-testid="composer-side-chat-action"
+            onSelect={() => {
+              pendingActionRef.current = onSideChat;
+            }}
+          >
+            <span className="flex size-4 shrink-0 items-center justify-center">
+              <MessagesSquareIcon className="size-3.5" />
+            </span>
+            <ActionText
+              label={COMPOSER_LABELS.sideChat}
+              description="Ask without affecting this conversation"
+            />
+          </DropdownMenuItem>
+        ) : null;
+      case `builtInSubmenu:${RUN_WORKFLOW_SUBMENU}`:
+      case "omnigent.chat.runWorkflow":
+        return onWorkflow ? (
+          <DropdownMenuItem
+            className="mobile-touch-target"
+            data-testid="composer-workflow-action"
+            onSelect={(event) => {
+              if (listsSavedWorkflows) {
+                event.preventDefault();
+                setShowWorkflows(true);
+                return;
+              }
+              pendingActionRef.current = () => onWorkflow();
+            }}
+          >
+            <span className="flex size-4 shrink-0 items-center justify-center">
+              <WorkflowIcon className="size-3.5" />
+            </span>
+            <ActionText
+              label={COMPOSER_LABELS.runWorkflow}
+              description={
+                listsSavedWorkflows
+                  ? "Run a saved one, or describe a new one"
+                  : "Describe it, and the agent plans and runs it"
+              }
+            />
+          </DropdownMenuItem>
+        ) : null;
+      case "omnigent.chat.setGoal":
+        return (
+          <DropdownMenuItem
+            className="mobile-touch-target"
+            disabled={!item.enabled}
+            title={!onGoal ? goalDescription : undefined}
+            data-testid="composer-goal-action"
+            data-active={goalActive || undefined}
+            onSelect={() => {
+              pendingActionRef.current = onGoal ?? null;
+            }}
+          >
+            <span className="flex size-4 shrink-0 items-center justify-center">
+              <TargetIcon className="size-3.5" />
+            </span>
+            <ActionText label={COMPOSER_LABELS.goal} description={goalDescription} />
+          </DropdownMenuItem>
+        );
+      case "omnigent.chat.togglePlanMode":
+        return (
+          <DropdownMenuItem
+            className="mobile-touch-target"
+            data-testid="composer-plan-action"
+            data-active={planActive || undefined}
+            aria-label={planLabel}
+            disabled={!item.enabled}
+            onSelect={onPlan}
+            title={onPlan ? undefined : planUnavailableReason}
+          >
+            <span className="flex size-4 shrink-0 items-center justify-center">
+              <LightbulbIcon className="size-3.5" />
+            </span>
+            <ActionText
+              label={COMPOSER_LABELS.plan}
+              description={planActive ? "Plan mode is on" : "Turn plan mode on"}
+            />
+          </DropdownMenuItem>
+        );
+      case "omnigent.chat.workInProject":
+        return onProjectSelect ? (
+          <DropdownMenuItem
+            className="mobile-touch-target"
+            onSelect={(event) => {
+              event.preventDefault();
+              setShowProjects(true);
+            }}
+          >
+            <span className="flex size-4 shrink-0 items-center justify-center">
+              <FolderIcon className="size-3.5" />
+            </span>
+            <ActionText
+              label={COMPOSER_LABELS.workInProject}
+              description="Choose a project for this session"
+            />
+          </DropdownMenuItem>
+        ) : null;
+      default:
+        return null;
+    }
+  };
+
+  // The built-in items in their sections, then a third party's entries after a separator.
+  const groups: ResolvedMenuItem[][] = [];
+  for (const item of addItems.filter((candidate) => candidate.builtIn)) {
+    const last = groups.at(-1);
+    if (last && last[0]!.groupName === item.groupName) last.push(item);
+    else groups.push([item]);
+  }
+  const sections: ReactNode[] = groups.map((group) => {
+    const groupName = group[0]!.groupName;
+    const section = SECTIONS[groupName];
+    const rows = group.map((item) => <Fragment key={item.id}>{renderBuiltIn(item)}</Fragment>);
+    return (
+      <div key={groupName} className="flex flex-col gap-0.5">
+        {section && (
+          <div className="px-2 py-1 text-xs leading-4 text-muted-foreground">{section.heading}</div>
+        )}
+        {section?.column ? <div className="flex flex-col gap-px">{rows}</div> : rows}
+      </div>
+    );
+  });
+  const contributed = addItems.filter((item) => !item.builtIn);
+  if (contributed.length > 0) {
+    sections.push(
+      <div key="contributed" className="flex flex-col gap-0.5">
+        <MENU_BUNDLES.dropdown.Separator />
+        <MenuEntries
+          entries={thirdPartyEntries(MenuIds.chatInputAdd, contributed, menuArgs, contextKeys)}
+          bundle={MENU_BUNDLES.dropdown}
+          altHeld={altHeld}
+        />
+      </div>,
+    );
+  }
+
+  const trigger = (
     <DropdownMenu
       open={open}
       onOpenChange={(nextOpen) => {
@@ -185,9 +443,9 @@ export function ComposerAddMenu({
           variant="ghost"
           className="size-8 mobile-touch-target rounded-lg data-[state=open]:bg-muted data-[state=open]:text-foreground md:size-7"
           disabled={disabled}
-          aria-label="Add"
+          aria-label={COMPOSER_LABELS.add}
           data-composer-action="add"
-          title="Add"
+          title={COMPOSER_LABELS.add}
           data-testid={`${testIdPrefix}-attach`}
           componentId={`${testIdPrefix}.add_menu`}
         >
@@ -211,7 +469,7 @@ export function ComposerAddMenu({
         alignOffset={geometry.alignOffset}
         sideOffset={geometry.sideOffset}
         collisionPadding={12}
-        aria-label="Add"
+        aria-label={COMPOSER_LABELS.add}
         className="composer-add-menu max-w-[calc(100vw-24px)] rounded-[var(--ui-radius-16)] max-md:p-1.5"
         style={{ width: geometry.width }}
         data-testid={`${testIdPrefix}-add-menu`}
@@ -219,11 +477,11 @@ export function ComposerAddMenu({
         {showProjects ? (
           <div className="flex flex-col gap-0.5">
             <div className="px-2 py-1 text-xs leading-4 text-muted-foreground">
-              Choose a project
+              {COMPOSER_LABELS.chooseProject}
             </div>
             {projects.length === 0 && (
               <DropdownMenuItem className="mobile-touch-target" disabled>
-                No projects yet
+                {COMPOSER_LABELS.noProjects}
               </DropdownMenuItem>
             )}
             {projects.map((project) => (
@@ -251,126 +509,21 @@ export function ComposerAddMenu({
             }}
           />
         ) : (
-          <div className="flex flex-col gap-3">
-            <div className="flex flex-col gap-0.5">
-              <div className="px-2 py-1 text-xs leading-4 text-muted-foreground">Add</div>
-              <DropdownMenuItem
-                className="mobile-touch-target"
-                onSelect={onAttach}
-                disabled={unavailable("attach")}
-              >
-                <span className="flex size-4 shrink-0 items-center justify-center">
-                  <PaperclipIcon className="size-3.5" />
-                </span>
-                <span>Files and images</span>
-              </DropdownMenuItem>
-            </div>
-            {(showGoal || showPlan || onProjectSelect || onSideChat || onWorkflow) && (
-              <div className="flex flex-col gap-0.5">
-                <div className="px-2 py-1 text-xs leading-4 text-muted-foreground">Session</div>
-                <div className="flex flex-col gap-px">
-                  {onSideChat && (
-                    <DropdownMenuItem
-                      className="mobile-touch-target"
-                      data-testid="composer-side-chat-action"
-                      onSelect={() => {
-                        pendingActionRef.current = onSideChat;
-                      }}
-                    >
-                      <span className="flex size-4 shrink-0 items-center justify-center">
-                        <MessagesSquareIcon className="size-3.5" />
-                      </span>
-                      <ActionText
-                        label="Start a new side chat"
-                        description="Ask without affecting this conversation"
-                      />
-                    </DropdownMenuItem>
-                  )}
-                  {onWorkflow && (
-                    <DropdownMenuItem
-                      className="mobile-touch-target"
-                      data-testid="composer-workflow-action"
-                      onSelect={(event) => {
-                        if (listsSavedWorkflows) {
-                          event.preventDefault();
-                          setShowWorkflows(true);
-                          return;
-                        }
-                        pendingActionRef.current = () => onWorkflow();
-                      }}
-                    >
-                      <span className="flex size-4 shrink-0 items-center justify-center">
-                        <WorkflowIcon className="size-3.5" />
-                      </span>
-                      <ActionText
-                        label="Run a workflow"
-                        description={
-                          listsSavedWorkflows
-                            ? "Run a saved one, or describe a new one"
-                            : "Describe it, and the agent plans and runs it"
-                        }
-                      />
-                    </DropdownMenuItem>
-                  )}
-                  {showGoal && (
-                    <DropdownMenuItem
-                      className="mobile-touch-target"
-                      disabled={unavailable("goal")}
-                      title={!onGoal ? goalDescription : undefined}
-                      data-testid="composer-goal-action"
-                      data-active={goalActive || undefined}
-                      onSelect={() => {
-                        pendingActionRef.current = onGoal ?? null;
-                      }}
-                    >
-                      <span className="flex size-4 shrink-0 items-center justify-center">
-                        <TargetIcon className="size-3.5" />
-                      </span>
-                      <ActionText label="Goal" description={goalDescription} />
-                    </DropdownMenuItem>
-                  )}
-                  {showPlan && (
-                    <DropdownMenuItem
-                      className="mobile-touch-target"
-                      data-testid="composer-plan-action"
-                      data-active={planActive || undefined}
-                      aria-label={planLabel}
-                      disabled={unavailable("plan")}
-                      onSelect={onPlan}
-                      title={onPlan ? undefined : planUnavailableReason}
-                    >
-                      <span className="flex size-4 shrink-0 items-center justify-center">
-                        <LightbulbIcon className="size-3.5" />
-                      </span>
-                      <ActionText
-                        label="Plan"
-                        description={planActive ? "Plan mode is on" : "Turn plan mode on"}
-                      />
-                    </DropdownMenuItem>
-                  )}
-                  {onProjectSelect && (
-                    <DropdownMenuItem
-                      className="mobile-touch-target"
-                      onSelect={(event) => {
-                        event.preventDefault();
-                        setShowProjects(true);
-                      }}
-                    >
-                      <span className="flex size-4 shrink-0 items-center justify-center">
-                        <FolderIcon className="size-3.5" />
-                      </span>
-                      <ActionText
-                        label="Work in a project"
-                        description="Choose a project for this session"
-                      />
-                    </DropdownMenuItem>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
+          <div className="flex flex-col gap-3">{sections}</div>
         )}
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+
+  // The composer toolbar: the "+" control, then third parties' buttons beside it.
+  return (
+    <ToolbarItems
+      menuId={MenuIds.chatInput}
+      items={toolbarItems}
+      args={menuArgs}
+      overrides={contextKeys}
+      renderBuiltIn={(item) => (item.id === "builtInItem:addMenu" ? trigger : null)}
+      overflowLabel={COMPOSER_LABELS.moreActions}
+    />
   );
 }

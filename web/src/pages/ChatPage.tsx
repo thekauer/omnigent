@@ -4804,6 +4804,7 @@ function ComposerImpl(
                 }
                 onAttach={() => fileInputRef.current?.click()}
                 paletteSource={composerSessionId ? `composer:${composerSessionId}` : undefined}
+                sessionId={composerSessionId}
                 showGoal={showGoalControl || showClaudeGoalControl || showPollyCodexGoalControl}
                 onGoal={() => setGoalDialogOpen(true)}
                 goalDisabled={!composerSessionId || (!showGoalControl && isReadOnly)}

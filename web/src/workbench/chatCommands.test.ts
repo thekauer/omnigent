@@ -6,9 +6,11 @@ import {
   MESSAGE_ACTION_NAMES,
   messageArgs,
   registerChatCommands,
+  runChatInputAction,
   runCodeBlockAction,
   runMessageAction,
   runSelectionAction,
+  setChatInputActions,
   setCodeBlockActions,
   setMessageActions,
   setSelectionActions,
@@ -195,5 +197,42 @@ describe("selection commands", () => {
     ).rejects.toThrow("the selection is not open here");
     expect(reply).not.toHaveBeenCalled();
     stop();
+  });
+});
+
+describe("composer commands", () => {
+  it("runs the action the session's composer offers, from its mount", () => {
+    const attach = vi.fn();
+    const stop = setChatInputActions("sess_1", () => ({ attach }), WINDOW);
+    runChatInputAction("omnigent.chat.attach", "attach", { sessionId: "sess_1" });
+    expect(attach).toHaveBeenCalledTimes(1);
+    stop();
+  });
+
+  it("refuses a composer offered by another mount (rule 13)", () => {
+    const attach = vi.fn();
+    const stop = setChatInputActions("sess_1", () => ({ attach }), "embed-b");
+    expect(() =>
+      runChatInputAction("omnigent.chat.attach", "attach", { sessionId: "sess_1" }),
+    ).toThrow("the composer is not open here");
+    expect(attach).not.toHaveBeenCalled();
+    stop();
+  });
+
+  it("keeps a new chat's composer apart from a session's", () => {
+    const newChat = vi.fn();
+    const stop = setChatInputActions(undefined, () => ({ togglePlanMode: newChat }), WINDOW);
+    runChatInputAction("omnigent.chat.togglePlanMode", "togglePlanMode", {});
+    expect(newChat).toHaveBeenCalledTimes(1);
+    expect(() =>
+      runChatInputAction("omnigent.chat.togglePlanMode", "togglePlanMode", { sessionId: "sess_1" }),
+    ).toThrow("the composer is not open here");
+    stop();
+  });
+
+  it("refuses a session id that is the new chat's key", () => {
+    expect(() =>
+      runChatInputAction("omnigent.chat.attach", "attach", { sessionId: ":new" }),
+    ).toThrow(TypeError);
   });
 });
