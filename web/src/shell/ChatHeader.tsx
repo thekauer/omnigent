@@ -77,7 +77,7 @@ import {
   resolveChatTitle,
 } from "./chatTitleMenu";
 import { useMountProductMenus } from "@/menus/builtInMenuList";
-import { MenuIds } from "@/menus/menuItems";
+import { CHAT_TITLE_LABELS, MenuIds } from "@/menus/menuItems";
 import { ToolbarItems } from "@/menus/ToolbarItems";
 
 /**
@@ -269,7 +269,7 @@ function PendingHeaderActions({ isMobile }: { isMobile: boolean }) {
         type="button"
         variant="ghost"
         size="icon"
-        aria-label="Session actions"
+        aria-label={CHAT_TITLE_LABELS.sessionActions}
         title={PENDING_ACTION_TITLE}
         disabled
         className="text-muted-foreground md:hidden max-md:size-11"
@@ -285,7 +285,7 @@ function PendingHeaderActions({ isMobile }: { isMobile: boolean }) {
         type="button"
         variant="ghost"
         size="icon-xs"
-        aria-label="Agent tools and policies"
+        aria-label={CHAT_TITLE_LABELS.agentTools}
         title={PENDING_ACTION_TITLE}
         disabled
         className="hidden border-none text-muted-foreground md:inline-flex"
@@ -294,7 +294,7 @@ function PendingHeaderActions({ isMobile }: { isMobile: boolean }) {
       </Button>
       <div
         role="group"
-        aria-label="Switch between chat and terminal"
+        aria-label={CHAT_TITLE_LABELS.switchChatTerminal}
         aria-disabled="true"
         title={PENDING_ACTION_TITLE}
         className="hidden h-6 w-[74px] shrink-0 items-center gap-0.5 rounded-md bg-muted p-0 md:flex"
@@ -303,7 +303,7 @@ function PendingHeaderActions({ isMobile }: { isMobile: boolean }) {
           type="button"
           variant="secondary"
           size="icon-xs"
-          aria-label="Chat view"
+          aria-label={CHAT_TITLE_LABELS.chatView}
           aria-pressed="true"
           disabled
           className="h-6 w-9 rounded-md border border-border bg-background px-2.5 py-0 text-foreground shadow-sm"
@@ -314,7 +314,7 @@ function PendingHeaderActions({ isMobile }: { isMobile: boolean }) {
           type="button"
           variant="ghost"
           size="icon-xs"
-          aria-label="Terminal view"
+          aria-label={CHAT_TITLE_LABELS.terminalView}
           aria-pressed="false"
           disabled
           className="h-6 w-9 rounded-md border border-transparent px-2.5 py-0 text-muted-foreground"
@@ -326,7 +326,7 @@ function PendingHeaderActions({ isMobile }: { isMobile: boolean }) {
         type="button"
         variant="ghost"
         size="icon-xs"
-        aria-label="Conversation actions"
+        aria-label={CHAT_TITLE_LABELS.conversationActions}
         title={PENDING_ACTION_TITLE}
         disabled
         className="hidden border-none text-muted-foreground md:inline-flex"
@@ -335,7 +335,7 @@ function PendingHeaderActions({ isMobile }: { isMobile: boolean }) {
       </Button>
       <Button
         type="button"
-        aria-label="Share session"
+        aria-label={CHAT_TITLE_LABELS.shareSession}
         data-slot="share-button"
         title={PENDING_ACTION_TITLE}
         disabled
@@ -636,7 +636,7 @@ export function ChatHeader({
       <div className="hidden min-w-0 shrink-0 items-center gap-1.5 text-ui md:flex">
         <button
           type="button"
-          aria-label="Add to project"
+          aria-label={CHAT_TITLE_LABELS.addToProject}
           title={PENDING_ACTION_TITLE}
           disabled
           className="breadcrumb-folder flex shrink-0 items-center text-muted-foreground opacity-30"
@@ -795,7 +795,7 @@ export function ChatHeader({
                   type="button"
                   variant="ghost"
                   size="icon-xs"
-                  aria-label="Conversation actions"
+                  aria-label={CHAT_TITLE_LABELS.conversationActions}
                   data-testid="desktop-fork-actions-menu"
                   className="hidden border-none text-muted-foreground hover:text-foreground md:inline-flex"
                 >
@@ -835,7 +835,7 @@ export function ChatHeader({
                   type="button"
                   variant="ghost"
                   size="icon"
-                  aria-label="Session actions"
+                  aria-label={CHAT_TITLE_LABELS.sessionActions}
                   data-testid="session-actions-menu"
                   className="text-muted-foreground hover:text-foreground md:hidden max-md:size-11"
                 >
@@ -920,7 +920,7 @@ export function ChatHeader({
               >
                 <Button
                   type="button"
-                  aria-label="Share session"
+                  aria-label={CHAT_TITLE_LABELS.shareSession}
                   data-slot="share-button"
                   disabled
                   title={shareDisabledReason}
@@ -940,7 +940,7 @@ export function ChatHeader({
         ) : chatTitleOffered("omnigent.session.share") ? (
           <Button
             type="button"
-            aria-label="Share session"
+            aria-label={CHAT_TITLE_LABELS.shareSession}
             data-slot="share-button"
             onClick={onShare}
             componentId="chat.header.share"
@@ -963,7 +963,11 @@ export function ChatHeader({
                 type="button"
                 variant="ghost"
                 size="icon-xs"
-                aria-label={rightPanelOpen ? "Collapse right panel" : "Expand right panel"}
+                aria-label={
+                  rightPanelOpen
+                    ? CHAT_TITLE_LABELS.collapseRightPanel
+                    : CHAT_TITLE_LABELS.expandRightPanel
+                }
                 data-slot="panel-toggle"
                 data-panel-open={rightPanelOpen ? "" : undefined}
                 aria-keyshortcuts={rightSidebarToggleAriaShortcut()}
@@ -979,7 +983,11 @@ export function ChatHeader({
               </Button>
             </TooltipTrigger>
             <TooltipContent shortcut={rightSidebarToggleShortcutKeys()}>
-              <span>{rightPanelOpen ? "Collapse right panel" : "Expand right panel"}</span>
+              <span>
+                {rightPanelOpen
+                  ? CHAT_TITLE_LABELS.collapseRightPanel
+                  : CHAT_TITLE_LABELS.expandRightPanel}
+              </span>
             </TooltipContent>
           </Tooltip>
         )}
@@ -990,7 +998,7 @@ export function ChatHeader({
             args={{ sessionId: conversationId }}
             overrides={chatTitleKeys(chatTitleFacts)}
             renderBuiltIn={() => null}
-            overflowLabel="More session actions"
+            overflowLabel={CHAT_TITLE_LABELS.moreSessionActions}
           />
         )}
         {!conversationId && pageActions}

@@ -6,7 +6,11 @@ import type { ReactNode } from "react";
 
 import { DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { MENU_BUNDLES, MenuEntries, useAltKey } from "@/menus/MenuView";
-import { resolveBuiltInMenu, thirdPartyEntries } from "@/menus/builtInMenuList";
+import {
+  resolveBuiltInMenu,
+  thirdPartyEntries,
+  useMountProductMenus,
+} from "@/menus/builtInMenuList";
 import { MenuIds } from "@/menus/menuItems";
 import type { ResolvedMenuItem } from "@/menus/menuRegistry";
 import type { ProductMenusConfig } from "@/menus/productMenus";
@@ -71,13 +75,14 @@ export function ChatTitlePhoneItems({
   overrides: Readonly<Record<string, ContextKeyValue>>;
 }): ReactNode {
   const altHeld = useAltKey();
+  const product = useMountProductMenus();
   if (items.length === 0) return null;
   const bundle = MENU_BUNDLES.dropdown;
   return (
     <>
       <DropdownMenuSeparator />
       <MenuEntries
-        entries={thirdPartyEntries(MenuIds.chatTitle, items, { sessionId }, overrides)}
+        entries={thirdPartyEntries(MenuIds.chatTitle, items, { sessionId }, overrides, product)}
         bundle={bundle}
         altHeld={altHeld}
       />

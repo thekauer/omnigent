@@ -571,7 +571,7 @@ drawn from the resolver only).
 | 2 | One entry per command per menu: the owner's entry wins, then a built-in's, never the first registered |
 | 3 | In host menus a third party's entries draw after the built-in groups, in groups of their own, never interleaved (decision 4); a product may place them with `order` |
 | 4 | Provenance: a third party's entry in a host menu shows its extension's name (decision 5) |
-| 5 | Titles are plain text, single line, at most 80 characters, `\p{Cf}` and bidi controls stripped, no `$(icon)`, no markdown; tooltips plain text; a title equal (case-folded, confusables skeleton) to a built-in item's title in the same menu is refused |
+| 5 | Titles are plain text, single line, at most 80 characters, `\p{Cf}` and bidi controls stripped, no `$(icon)`, no markdown; tooltips plain text; a title equal (case-folded, confusables skeleton) to a built-in item's title in the same menu is refused; a third party's icon the host draws on a toolbar's own controls (`hostIcons`: `plus` on `chat/input`, `messages-square` on `chat/title` and `chat/selection`, `check` on `chat/message/title`) is refused on that toolbar, and a product's replacement keeps its place and icon |
 | 6 | `tone: "destructive"` and the `navigation` group of host toolbars are for built-ins; a third party has at most 2 inline items per toolbar |
 | 7 | Caps: 20 entries per extension per menu, 200 per menu, 10 submenus per extension, depth 3, 1024-character `when` (existing) |
 | 8 | Ids: submenu ids start with the extension id; menu ids are host-registered; `omnigent.*` and `workbench.*` command ids reserved (existing) |
@@ -603,6 +603,12 @@ drawn from the resolver only).
   include / exclude", "Toggle Primary Side Bar", "Toggle Secondary Side Bar", "Search or run a
   command", "Settings" (the account's Settings button; a third party's own "Settings" entry is
   refused too, a known false positive to revisit).
+- Each chat toolbar and the composer refuse the titles its host controls draw on it, from the
+  shared label constants the markup renders (`CHAT_MESSAGE_LABELS`, `CODE_BLOCK_LABELS`,
+  `SELECTION_LABELS`, `CHAT_TITLE_LABELS`, `COMPOSER_LABELS`), and the icons of rule 5. The
+  composer's `omnigent.chatInput.disabled` key disables the third-party buttons beside the "+"
+  while the composer is disabled. A click re-checks its entry under the product policy of the mount
+  that drew it (not the window's), so a mount's hide or replacement decides what runs there.
 - `workbench.` and `omnigent.` command ids are reserved for built-in commands; the app's shortcut
   labels show only for a registered built-in command (`BUILT_IN_COMMAND_SHORTCUTS`); a built-in
   shortcut whose command isn't registered shows no label.

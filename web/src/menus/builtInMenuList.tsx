@@ -133,12 +133,17 @@ export function useMountProductMenus(): ProductMenusConfig {
   return useProductMenus(useWorkbenchScope().productMenus);
 }
 
-/** The third-party entries as the shared renderer draws them; each runs with `args`. */
+/**
+ * The third-party entries as the shared renderer draws them; each runs with `args`. `product` is
+ * the policy of the mount that draws them: a click re-checks the entry under it (not the window's
+ * active policy), so a mount's hides and replacements decide what runs there.
+ */
 export function thirdPartyEntries(
   menuId: string,
   items: readonly ResolvedMenuItem[],
   args: object,
   overrides: Readonly<Record<string, ContextKeyValue>>,
+  product?: ProductMenusConfig,
 ): MenuViewEntry[] {
   const runtime = currentExtensionHost();
   return items.map((item) => ({
@@ -156,7 +161,7 @@ export function thirdPartyEntries(
       runMenuEntry(
         runtime.menus,
         { menuId, path: [item.id] },
-        { lookup: runtime.contextKeys.lookup(overrides) },
+        { lookup: runtime.contextKeys.lookup(overrides), product },
         args,
         (command, commandArgs, caller) =>
           runtime.commands.execute(command, commandArgs, () => {}, caller),
@@ -164,7 +169,9 @@ export function thirdPartyEntries(
         showToast(error instanceof Error ? error.message : String(error));
       });
     },
-    ...(item.items ? { items: thirdPartyEntries(menuId, item.items, args, overrides) } : {}),
+    ...(item.items
+      ? { items: thirdPartyEntries(menuId, item.items, args, overrides, product) }
+      : {}),
   }));
 }
 
@@ -192,6 +199,8 @@ export function BuiltInMenuRows({
 }): ReactNode {
   const bundle = MENU_BUNDLES[family];
   const altHeld = useAltKey();
+  // The mount's own policy: the entries' clicks re-check under the policy that drew them.
+  const product = useMountProductMenus();
   // A built-in the product replaced draws in its place, as a third party's entry runs.
   const hostItems = items.filter((item) => item.builtIn || item.replacesBuiltIn === true);
   const contributed = items.filter((item) => !item.builtIn && item.replacesBuiltIn !== true);
@@ -202,7 +211,7 @@ export function BuiltInMenuRows({
         renderBuiltIn(item)
       ) : (
         <MenuEntries
-          entries={thirdPartyEntries(menuId, [item], args, overrides)}
+          entries={thirdPartyEntries(menuId, [item], args, overrides, product)}
           bundle={bundle}
           altHeld={altHeld}
         />
@@ -214,7 +223,7 @@ export function BuiltInMenuRows({
       <Fragment key="contributed">
         <bundle.Separator />
         <MenuEntries
-          entries={thirdPartyEntries(menuId, contributed, args, overrides)}
+          entries={thirdPartyEntries(menuId, contributed, args, overrides, product)}
           bundle={bundle}
           altHeld={altHeld}
         />

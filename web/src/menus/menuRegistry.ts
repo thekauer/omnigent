@@ -480,7 +480,24 @@ export class MenuRegistry {
       ...HOST_DRAWN_SKELETONS,
       ...hostLabels,
     ]);
-    return this.resolveEntries(menuId, entries, context, 1, refused);
+    const resolved = this.resolveEntries(menuId, entries, context, 1, refused);
+    return this.refuseHostIcons(menuId, resolved);
+  }
+
+  /**
+   * A third party's entry drawn with an icon the host draws on this toolbar's own controls
+   * (`hostIcons`) is refused, as a look-alike title is. A built-in entry, and a product's
+   * replacement (the product's choice), keep theirs.
+   */
+  private refuseHostIcons(menuId: string, items: readonly ResolvedMenuItem[]): ResolvedMenuItem[] {
+    const hostIcons = menuDescriptor(menuId)?.hostIcons ?? [];
+    if (hostIcons.length === 0) return [...items];
+    return items.filter((item) => {
+      if (item.builtIn || item.replacesBuiltIn === true || !hostIcons.includes(item.icon ?? ""))
+        return true;
+      this.refuse(item.extensionId, item.id, `uses the icon "${item.icon}" the host draws here`);
+      return false;
+    });
   }
 
   /** Reports a third party's entry refused once (a refresh doesn't repeat the warning). */

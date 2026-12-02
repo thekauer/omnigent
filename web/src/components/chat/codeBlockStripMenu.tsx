@@ -9,7 +9,7 @@ import {
   type BuiltInMenuSource,
   useMountProductMenus,
 } from "@/menus/builtInMenuList";
-import { MenuIds } from "@/menus/menuItems";
+import { CODE_BLOCK_LABELS, MenuIds } from "@/menus/menuItems";
 import type { ResolvedMenuItem } from "@/menus/menuRegistry";
 import type { ProductMenusConfig } from "@/menus/productMenus";
 import { ToolbarItems } from "@/menus/ToolbarItems";
@@ -122,7 +122,7 @@ export function CodeBlockStripItems({
         "omnigent.chat.codeWrap": wrap,
       }}
       renderBuiltIn={renderBuiltIn}
-      overflowLabel="More code actions"
+      overflowLabel={CODE_BLOCK_LABELS.moreActions}
       contributable={message !== null}
     />
   );

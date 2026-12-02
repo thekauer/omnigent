@@ -175,13 +175,17 @@ export function ComposerAddMenu({
     menuArgs,
   );
   // The menus' context keys, and the args third parties get.
-  const contextKeys = composerAddContextKeys(actions, {
-    planActive,
-    goalActive,
-    workflow: onWorkflow !== undefined,
-    workflowList: listsSavedWorkflows,
-    projects: onProjectSelect !== undefined,
-  });
+  // `omnigent.chatInput.disabled` gates the third-party buttons beside the "+" as the host's are.
+  const contextKeys = {
+    ...composerAddContextKeys(actions, {
+      planActive,
+      goalActive,
+      workflow: onWorkflow !== undefined,
+      workflowList: listsSavedWorkflows,
+      projects: onProjectSelect !== undefined,
+    }),
+    "omnigent.chatInput.disabled": disabled,
+  };
   // The mount's product menus policy: its hides, replacements and locks apply to both menus.
   const product = useMountProductMenus();
   const addItems = resolveBuiltInMenu(MenuIds.chatInputAdd, CHAT_SOURCE, contextKeys, product);
@@ -387,9 +391,13 @@ export function ComposerAddMenu({
     }
   };
 
-  // The built-in items in their sections, then a third party's entries after a separator.
+  // The built-in items in their sections, then a third party's entries after a separator. A
+  // built-in the product replaced draws in its place, running the replacement.
+  const hostItems = addItems.filter(
+    (candidate) => candidate.builtIn || candidate.replacesBuiltIn === true,
+  );
   const groups: ResolvedMenuItem[][] = [];
-  for (const item of addItems.filter((candidate) => candidate.builtIn)) {
+  for (const item of hostItems) {
     const last = groups.at(-1);
     if (last && last[0]!.groupName === item.groupName) last.push(item);
     else groups.push([item]);
@@ -397,7 +405,25 @@ export function ComposerAddMenu({
   const sections: ReactNode[] = groups.map((group) => {
     const groupName = group[0]!.groupName;
     const section = SECTIONS[groupName];
-    const rows = group.map((item) => <Fragment key={item.id}>{renderBuiltIn(item)}</Fragment>);
+    const rows = group.map((item) => (
+      <Fragment key={item.id}>
+        {item.builtIn ? (
+          renderBuiltIn(item)
+        ) : (
+          <MenuEntries
+            entries={thirdPartyEntries(
+              MenuIds.chatInputAdd,
+              [item],
+              menuArgs,
+              contextKeys,
+              product,
+            )}
+            bundle={MENU_BUNDLES.dropdown}
+            altHeld={altHeld}
+          />
+        )}
+      </Fragment>
+    ));
     return (
       <div key={groupName} className="flex flex-col gap-0.5">
         {section && (
@@ -407,13 +433,19 @@ export function ComposerAddMenu({
       </div>
     );
   });
-  const contributed = addItems.filter((item) => !item.builtIn);
+  const contributed = addItems.filter((item) => !item.builtIn && item.replacesBuiltIn !== true);
   if (contributed.length > 0) {
     sections.push(
       <div key="contributed" className="flex flex-col gap-0.5">
         <MENU_BUNDLES.dropdown.Separator />
         <MenuEntries
-          entries={thirdPartyEntries(MenuIds.chatInputAdd, contributed, menuArgs, contextKeys)}
+          entries={thirdPartyEntries(
+            MenuIds.chatInputAdd,
+            contributed,
+            menuArgs,
+            contextKeys,
+            product,
+          )}
           bundle={MENU_BUNDLES.dropdown}
           altHeld={altHeld}
         />
@@ -524,6 +556,7 @@ export function ComposerAddMenu({
       overrides={contextKeys}
       renderBuiltIn={(item) => (item.id === "builtInItem:addMenu" ? trigger : null)}
       overflowLabel={COMPOSER_LABELS.moreActions}
+      disabled={disabled}
     />
   );
 }

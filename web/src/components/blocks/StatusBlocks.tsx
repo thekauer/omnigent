@@ -56,6 +56,7 @@ import {
 } from "@/lib/routingDecision";
 import { cn } from "@/lib/utils";
 import { TOOL_SURFACE_WIDTH_CLASS } from "./toolSurface";
+import { CHAT_MESSAGE_LABELS } from "@/menus/menuItems";
 
 interface ErrorBannerProps {
   itemId?: string | null;
@@ -405,8 +406,8 @@ export function ErrorBanner({
   const retryable = !workspaceMissing && onRetry !== undefined && actionableError !== undefined;
   const retryLabel =
     actionableError && CONTINUE_TURN_ERROR_CODES.has(actionableError.code)
-      ? "Retry"
-      : "Resume session";
+      ? CHAT_MESSAGE_LABELS.retry
+      : CHAT_MESSAGE_LABELS.resumeSession;
 
   useEffect(() => () => window.clearTimeout(copyResetRef.current), []);
   useEffect(() => {
@@ -616,7 +617,9 @@ export function ErrorBanner({
             type="button"
             variant="ghost"
             size="icon-xs"
-            aria-label={notice ? "Dismiss notice" : "Dismiss error message"}
+            aria-label={
+              notice ? CHAT_MESSAGE_LABELS.dismissNotice : CHAT_MESSAGE_LABELS.dismissError
+            }
             onClick={(event) => {
               event.stopPropagation();
               setDismissed(true);
@@ -668,7 +671,11 @@ export function ErrorBanner({
                   variant="ghost"
                   size="icon-xs"
                   className="size-6 shrink-0 text-muted-foreground hover:bg-muted hover:text-foreground"
-                  aria-label={copiedTarget === "compaction" ? "Error copied" : "Copy error"}
+                  aria-label={
+                    copiedTarget === "compaction"
+                      ? CHAT_MESSAGE_LABELS.errorCopied
+                      : CHAT_MESSAGE_LABELS.copyError
+                  }
                   onClick={() => void copy("compaction", compactionModelError.message)}
                   componentId="diagnostics.status.compaction_copy"
                 >
@@ -798,7 +805,9 @@ export function ErrorBanner({
                       size="icon-xs"
                       className="size-6 text-muted-foreground hover:bg-muted hover:text-foreground"
                       aria-label={
-                        copiedTarget === "message" ? "Error message copied" : "Copy error message"
+                        copiedTarget === "message"
+                          ? CHAT_MESSAGE_LABELS.errorMessageCopied
+                          : CHAT_MESSAGE_LABELS.copyErrorMessage
                       }
                       onClick={() => void copy("message", messageText)}
                       componentId="diagnostics.status.copy"

@@ -8,7 +8,7 @@ import {
   type BuiltInMenuSource,
   useMountProductMenus,
 } from "@/menus/builtInMenuList";
-import { MenuIds } from "@/menus/menuItems";
+import { MenuIds, SELECTION_LABELS } from "@/menus/menuItems";
 import { ToolbarItems } from "@/menus/ToolbarItems";
 import { useOverlayRoot, useWorkbenchScope } from "@/workbench/workbenchScope";
 import {
@@ -144,7 +144,7 @@ export function SelectionPopup({
         items={items}
         args={{ sessionId, text: popup.text }}
         overrides={{ "omnigent.chat.canAskInSideChat": Boolean(onAskInSideChat) }}
-        overflowLabel="More selection actions"
+        overflowLabel={SELECTION_LABELS.moreActions}
         contributable={sessionId !== null}
         keepSelection
         renderBuiltIn={(item) => {
@@ -164,7 +164,7 @@ export function SelectionPopup({
                   onClick={() => reply(popup.text)}
                 >
                   <CornerUpLeftIcon className="size-3.5" />
-                  Reply ↵
+                  {SELECTION_LABELS.reply} ↵
                 </Button>
               );
             case chatCommandId("askInSideChat"):
@@ -180,7 +180,7 @@ export function SelectionPopup({
                   onClick={() => askInSideChat(popup.text)}
                 >
                   <MessagesSquareIcon className="size-3.5" />
-                  Ask in side chat
+                  {SELECTION_LABELS.askInSideChat}
                 </Button>
               ) : null;
             default:

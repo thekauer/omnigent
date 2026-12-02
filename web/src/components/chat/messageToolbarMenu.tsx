@@ -6,7 +6,7 @@ import { type ReactNode, useLayoutEffect, useRef } from "react";
 
 import chatManifest from "@/builtinExtensions/omnigent.chat/package.json";
 import { resolveBuiltInMenu, type BuiltInMenuSource } from "@/menus/builtInMenuList";
-import { MenuIds } from "@/menus/menuItems";
+import { CHAT_MESSAGE_LABELS, MenuIds } from "@/menus/menuItems";
 import { ToolbarItems } from "@/menus/ToolbarItems";
 import type { ResolvedMenuItem } from "@/menus/menuRegistry";
 import type { ProductMenusConfig } from "@/menus/productMenus";
@@ -78,7 +78,7 @@ export function MessageToolbarItems({
       args={args}
       overrides={overrides}
       renderBuiltIn={renderBuiltIn}
-      overflowLabel="More message actions"
+      overflowLabel={CHAT_MESSAGE_LABELS.moreActions}
       // Their args need the message's session: a pending one draws no third-party entries.
       contributable={args.sessionId !== null}
     />

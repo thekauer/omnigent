@@ -26,6 +26,12 @@ export interface MenuDescriptor {
    * party's title reading like one of them is refused in this menu (rule 5).
    */
   readonly hostLabels?: readonly string[];
+  /**
+   * The icon names (`railViewIcon`) the host draws on this toolbar's own controls: a third party's
+   * entry whose icon is one of them is refused in this menu, as a look-alike title is. Built-in
+   * entries and a product's replacements keep theirs.
+   */
+  readonly hostIcons?: readonly string[];
   /** What the menu is, for the settings JSON's hover (markdown). */
   readonly description?: string;
 }
@@ -109,6 +115,57 @@ export const COMPOSER_HOST_LABELS: readonly string[] = Object.freeze(
   Object.values(COMPOSER_LABELS),
 );
 
+/** The chat message's labels as the message toolbar and the error notice draw them. */
+export const CHAT_MESSAGE_LABELS = Object.freeze({
+  copy: "Copy",
+  copied: "Copied!",
+  editAndResend: "Edit and resend",
+  copyLink: "Copy link",
+  forkFromHere: "Fork from here",
+  moreActions: "More message actions",
+  /** The error notice: its retry (or resume) button, its dismiss control and its copy controls. */
+  retry: "Retry",
+  resumeSession: "Resume session",
+  dismissError: "Dismiss error message",
+  dismissNotice: "Dismiss notice",
+  copyError: "Copy error",
+  errorCopied: "Error copied",
+  copyErrorMessage: "Copy error message",
+  errorMessageCopied: "Error message copied",
+});
+
+/** The code block strip's labels as the code block draws them. */
+export const CODE_BLOCK_LABELS = Object.freeze({
+  copyCode: "Copy Code",
+  toggleWrap: "Toggle word wrap",
+  enableWrap: "Enable word wrap",
+  disableWrap: "Disable word wrap",
+  openInShell: "Open in a new shell",
+  moreActions: "More code actions",
+});
+
+/** The selection popup's labels as the popup draws them. */
+export const SELECTION_LABELS = Object.freeze({
+  reply: "Reply",
+  askInSideChat: "Ask in side chat",
+  moreActions: "More selection actions",
+});
+
+/** The chat header's labels as the header draws them (its controls and its "More" menu). */
+export const CHAT_TITLE_LABELS = Object.freeze({
+  shareSession: "Share session",
+  sessionActions: "Session actions",
+  conversationActions: "Conversation actions",
+  agentTools: "Agent tools and policies",
+  switchChatTerminal: "Switch between chat and terminal",
+  chatView: "Chat view",
+  terminalView: "Terminal view",
+  moreSessionActions: "More session actions",
+  addToProject: "Add to project",
+  collapseRightPanel: "Collapse right panel",
+  expandRightPanel: "Expand right panel",
+});
+
 /** The composer's context keys: each "+" action's shown and available state, and what the menus read. */
 export const CHAT_INPUT_CONTEXT_KEYS: readonly string[] = Object.freeze([
   ...["attach", "sideChat", "goal", "plan"].flatMap((name) => [
@@ -120,6 +177,8 @@ export const CHAT_INPUT_CONTEXT_KEYS: readonly string[] = Object.freeze([
   "omnigent.chatInput.workflow",
   "omnigent.chatInput.workflowList",
   "omnigent.chatInput.projects",
+  /** Whether the composer is disabled: the third-party buttons beside the "+" are disabled too. */
+  "omnigent.chatInput.disabled",
 ]);
 
 /** Every host-drawn dynamic submenu; a menu takes only the kinds its descriptor names. */
@@ -286,14 +345,9 @@ registerMenu({
   kind: "toolbar",
   contextKeys: ["chatMessageRole", "chatMessagePending"],
   submenus: false,
-  hostLabels: [
-    "Copy",
-    "Copied!",
-    "Edit and resend",
-    "Copy link",
-    "Fork from here",
-    "More message actions",
-  ],
+  hostLabels: Object.values(CHAT_MESSAGE_LABELS),
+  // The copy control's check mark, drawn once a message is copied.
+  hostIcons: ["check"],
   description:
     "A message's hover toolbar and the error notice's actions. Context keys `chatMessageRole` (`user`, `assistant`, `error`) and `chatMessagePending`. Args `{ sessionId, messageId, role }`.",
 });
@@ -302,7 +356,9 @@ registerMenu({
   kind: "toolbar",
   contextKeys: ["chatCodeBlockLanguage", "omnigent.chat.canRunInShell", "omnigent.chat.codeWrap"],
   submenus: false,
-  hostLabels: ["Copy Code", "Toggle word wrap", "Open in a new shell", "More code actions"],
+  hostLabels: Object.values(CODE_BLOCK_LABELS),
+  // The strip's controls draw no icon a third party can name (the allowlist's).
+  hostIcons: [],
   description:
     "A code block's strip in a chat message. Context keys `chatCodeBlockLanguage` (the fence's language), `omnigent.chat.canRunInShell` and `omnigent.chat.codeWrap`. Args `{ sessionId, messageId, language, code }`.",
 });
@@ -311,7 +367,9 @@ registerMenu({
   kind: "toolbar",
   contextKeys: ["omnigent.chat.canAskInSideChat"],
   submenus: false,
-  hostLabels: ["Reply", "Ask in side chat"],
+  hostLabels: Object.values(SELECTION_LABELS),
+  // "Ask in side chat" draws the messages icon.
+  hostIcons: ["messages-square"],
   description:
     "The popup over selected message text. Context key `omnigent.chat.canAskInSideChat`. Args `{ sessionId, text }`.",
 });
@@ -323,6 +381,8 @@ registerMenu({
   builtInItems: true,
   builtInItemKinds: CHAT_INPUT_ITEM_KINDS,
   hostLabels: COMPOSER_HOST_LABELS,
+  // The "+" control's icon.
+  hostIcons: ["plus"],
   description:
     'The composer toolbar: the "+" control and third parties\' buttons beside it. Context keys: the `omnigent.chatInput.*` keys documented in vscode_style_extensions.md. Args `{ sessionId? }`.',
 });
@@ -350,16 +410,9 @@ registerMenu({
   submenus: false,
   builtInItems: true,
   builtInItemKinds: CHAT_TITLE_ITEM_KINDS,
-  hostLabels: [
-    "Share session",
-    "Session actions",
-    "Conversation actions",
-    "Agent tools and policies",
-    "Switch between chat and terminal",
-    "Chat view",
-    "Terminal view",
-    "More session actions",
-  ],
+  hostLabels: Object.values(CHAT_TITLE_LABELS),
+  // The "Chat view" button draws the messages icon.
+  hostIcons: ["messages-square"],
   description:
     "The chat header's actions. Context keys `omnigent.sessionMenu` (`header`), `omnigent.session.owner`, `.archived`, `.canShare`, `.canFork` and the host's `omnigent.layoutWidth`. Args `{ sessionId }`. On a phone the third-party entries fold into the session menu.",
 });

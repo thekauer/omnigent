@@ -60,6 +60,7 @@ import {
   STREAMDOWN_PLUGINS,
   WORKSPACE_IMAGE_STREAMDOWN_REHYPE_PLUGINS,
 } from "./streamdown-security";
+import { CODE_BLOCK_LABELS } from "@/menus/menuItems";
 
 export type MessageProps = HTMLAttributes<HTMLDivElement> & {
   from: UIMessage["role"];
@@ -626,11 +627,11 @@ function ChatCodeBlockCopyButton({ getCode }: { getCode: () => string }) {
 
   return (
     <Button
-      aria-label="Copy Code"
+      aria-label={CODE_BLOCK_LABELS.copyCode}
       className={CODE_BLOCK_OVERLAY_BUTTON_CLASS}
       onClick={handleClick}
       size="icon-sm"
-      title="Copy Code"
+      title={CODE_BLOCK_LABELS.copyCode}
       type="button"
       variant="ghost"
     >
@@ -642,14 +643,14 @@ function ChatCodeBlockCopyButton({ getCode }: { getCode: () => string }) {
 function ChatCodeBlockWrapToggle({ wrap, onToggle }: { wrap: boolean; onToggle: () => void }) {
   return (
     <Button
-      aria-label="Toggle word wrap"
+      aria-label={CODE_BLOCK_LABELS.toggleWrap}
       // aria-pressed carries the on/off state; the icon stays muted like the
       // sibling buttons rather than brightening to foreground when active.
       aria-pressed={wrap}
       className={CODE_BLOCK_OVERLAY_BUTTON_CLASS}
       onClick={onToggle}
       size="icon-sm"
-      title={wrap ? "Disable word wrap" : "Enable word wrap"}
+      title={wrap ? CODE_BLOCK_LABELS.disableWrap : CODE_BLOCK_LABELS.enableWrap}
       type="button"
       variant="ghost"
     >
@@ -732,12 +733,12 @@ export function ChatCodeBlockPre({ children }: ComponentProps<"pre">) {
               case chatCommandId("runCodeInShell"):
                 return shellCommands ? (
                   <Button
-                    aria-label="Open in a new shell"
+                    aria-label={CODE_BLOCK_LABELS.openInShell}
                     className={CODE_BLOCK_OVERLAY_BUTTON_CLASS}
                     disabled={shellDisabled}
                     onClick={() => shellCommands.open(code, language)}
                     size="icon-sm"
-                    title="Open in a new shell"
+                    title={CODE_BLOCK_LABELS.openInShell}
                     type="button"
                     variant="ghost"
                   >

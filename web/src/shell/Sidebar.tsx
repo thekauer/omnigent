@@ -1984,7 +1984,7 @@ function useNavigationEntries(keys: Readonly<Record<string, boolean>>): readonly
  * The entries whose `when` holds, built-in and contributed alike, under the context keys with
  * the mount's own flags on top.
  */
-function allNavigationEntries(
+export function allNavigationEntries(
   lookup: (key: string) => unknown,
   contributed: readonly NavigationEntry[],
   policy: ProductLayoutPolicy,
@@ -2012,11 +2012,13 @@ function allNavigationEntries(
       const listed = contributed.find((other) => other.id === target);
       const info = runtime?.menus.commandInfo(target);
       if (listed === undefined && info === undefined) return [];
-      // A third-party replacement the product's `contributions` refuse for this menu closes the row.
+      // A third-party replacement the product's `contributions` refuse for this menu closes the row,
+      // as does a chain (the target is replaced too), as in the registry's replacement rule.
       const targetOwner = listed?.extensionId ?? runtime?.menus.thirdPartyOwnerOf(target);
       if (
         productHidesCommand(product, target) ||
         productHidesEntry(product, MenuIds.sidebarNavigation, target) ||
+        productReplacementOf(product, target) !== undefined ||
         (targetOwner !== undefined &&
           !productAllowsContribution(product, MenuIds.sidebarNavigation, targetOwner))
       ) {

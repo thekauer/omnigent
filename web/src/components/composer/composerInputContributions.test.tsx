@@ -8,6 +8,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NO_MENU_CUSTOMIZATIONS } from "@/menus/menuCustomizations";
 import { thirdPartyEntries } from "@/menus/builtInMenuList";
 import { MenuIds } from "@/menus/menuItems";
+import {
+  mergeProductMenuConfigs,
+  parseProductMenus,
+  standaloneProductMenus,
+} from "@/menus/productMenus";
 import { parseContributions } from "@/vscodeExtensions/contributions";
 import { startExtensionHost } from "@/vscodeExtensions/extensionHost";
 import { chatCommandId } from "@/workbench/chatCommands";
@@ -68,6 +73,7 @@ afterEach(() => {
   cleanup();
   for (const disposable of disposeCommands) disposable.dispose();
   removeContributions?.();
+  standaloneProductMenus.set(null);
   runtime.menus.setCustomizations(NO_MENU_CUSTOMIZATIONS);
   usePaletteCommandsStore.setState({ groups: {} });
   vi.restoreAllMocks();
@@ -288,5 +294,68 @@ describe("the composer commands' Command Palette rows", () => {
       () => true,
     );
     for (const info of declared) expect(rows.has(titleSkeleton(info.title))).toBe(false);
+  });
+});
+
+describe("the composer's disabled state on its third-party buttons", () => {
+  it("disables the third-party toolbar buttons while the composer is disabled", () => {
+    renderComposer({ disabled: true });
+    expect(screen.getByRole("button", { name: "First tool" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Second tool" })).toBeDisabled();
+  });
+
+  it("keeps them enabled while the composer is enabled", () => {
+    renderComposer({ disabled: false });
+    expect(screen.getByRole("button", { name: "First tool" })).toBeEnabled();
+  });
+
+  it("gives a third party's when the disabled state (omnigent.chatInput.disabled)", () => {
+    const { contributions, warnings } = parseContributions("acme.gate", {
+      commands: [{ command: "acme.gate.only", title: "Only when disabled" }],
+      menus: {
+        [MenuIds.chatInput]: [
+          { command: "acme.gate.only", when: "omnigent.chatInput.disabled", group: "acme@-1" },
+        ],
+      },
+    });
+    expect(warnings).toEqual([]);
+    const remove = runtime.menus.addExtension("acme.gate", contributions);
+    try {
+      const { unmount } = render(
+        <ComposerAddMenu
+          disabled={false}
+          onAttach={vi.fn()}
+          planActive={false}
+          sessionId={SESSION_ID}
+        />,
+      );
+      expect(screen.queryByRole("button", { name: "Only when disabled" })).toBeNull();
+      unmount();
+      renderComposer({ disabled: true });
+      expect(screen.getByRole("button", { name: "Only when disabled" })).toBeDisabled();
+    } finally {
+      remove();
+    }
+  });
+});
+
+describe("a product's replacement in the + menu", () => {
+  it("draws the replacement where the built-in stood, before the built-ins after it", async () => {
+    standaloneProductMenus.set(
+      mergeProductMenuConfigs([
+        parseProductMenus({ replace: { [chatCommandId("attach")]: "acme.composer.tag" } }, "test"),
+      ]) ?? null,
+    );
+    renderComposer();
+    openMenu();
+    const items = await screen.findAllByRole("menuitem");
+    const names = items.map((item) => item.textContent ?? "");
+    const tagAt = names.findIndex((name) => name.startsWith("Tag composer"));
+    const sideChatAt = names.findIndex((name) => name.startsWith("Start a new side chat"));
+    expect(tagAt).toBe(0);
+    expect(sideChatAt).toBeGreaterThan(tagAt);
+    expect(names.some((name) => name.startsWith("Files and images"))).toBe(false);
+    // The replacement is in the built-ins' section: no third-party separator after them.
+    expect(screen.queryAllByRole("separator")).toHaveLength(0);
   });
 });

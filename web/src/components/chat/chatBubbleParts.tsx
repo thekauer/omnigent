@@ -142,6 +142,7 @@ import {
   TRANSCRIPT_SCROLLBAR_DRAG_EVENT,
   type TranscriptScrollbarDragDetail,
 } from "@/pages/TranscriptScrollbar";
+import { CHAT_MESSAGE_LABELS } from "@/menus/menuItems";
 
 const COLLAPSE_THRESHOLD = 12000;
 
@@ -1494,7 +1495,7 @@ function UserBubble({ bubble }: { bubble: Extract<Bubble, { kind: "user" }> }) {
                       case chatCommandId("copyMessage"):
                         return (
                           <MessageAction
-                            tooltip="Copy"
+                            tooltip={CHAT_MESSAGE_LABELS.copy}
                             size="icon-xxs"
                             className="max-md:size-8"
                             onClick={handleCopy}
@@ -1506,7 +1507,7 @@ function UserBubble({ bubble }: { bubble: Extract<Bubble, { kind: "user" }> }) {
                       case chatCommandId("editAndResend"):
                         return (
                           <MessageAction
-                            tooltip="Edit and resend"
+                            tooltip={CHAT_MESSAGE_LABELS.editAndResend}
                             size="icon-xxs"
                             className="max-md:size-8"
                             onClick={() =>
@@ -1522,7 +1523,11 @@ function UserBubble({ bubble }: { bubble: Extract<Bubble, { kind: "user" }> }) {
                       case chatCommandId("copyMessageLink"):
                         return (
                           <MessageAction
-                            tooltip={isLinkCopied ? "Copied!" : "Copy link"}
+                            tooltip={
+                              isLinkCopied
+                                ? CHAT_MESSAGE_LABELS.copied
+                                : CHAT_MESSAGE_LABELS.copyLink
+                            }
                             size="icon-xxs"
                             className="max-md:size-8"
                             data-testid="copy-message-link"
@@ -1800,7 +1805,7 @@ function AssistantBubble({
                         case chatCommandId("copyMessage"):
                           return (
                             <MessageAction
-                              tooltip="Copy"
+                              tooltip={CHAT_MESSAGE_LABELS.copy}
                               size="icon-xxs"
                               className="max-md:size-8"
                               onClick={handleCopy}
@@ -1816,11 +1821,15 @@ function AssistantBubble({
                           return forkDialog ? (
                             <DisabledActionTooltip
                               reason={forkDialog.disabledReason}
-                              label="Fork from here"
+                              label={CHAT_MESSAGE_LABELS.forkFromHere}
                             >
                               <MessageAction
-                                tooltip={forkDialog.disabledReason ? undefined : "Fork from here"}
-                                label="Fork from here"
+                                tooltip={
+                                  forkDialog.disabledReason
+                                    ? undefined
+                                    : CHAT_MESSAGE_LABELS.forkFromHere
+                                }
+                                label={CHAT_MESSAGE_LABELS.forkFromHere}
                                 disabled={!!forkDialog.disabledReason}
                                 size="icon-xxs"
                                 data-testid="fork-from-response"
@@ -1839,7 +1848,11 @@ function AssistantBubble({
                         case chatCommandId("copyMessageLink"):
                           return (
                             <MessageAction
-                              tooltip={isLinkCopied ? "Copied!" : "Copy link"}
+                              tooltip={
+                                isLinkCopied
+                                  ? CHAT_MESSAGE_LABELS.copied
+                                  : CHAT_MESSAGE_LABELS.copyLink
+                              }
                               size="icon-xxs"
                               data-testid="copy-message-link"
                               onClick={handleCopyLink}
