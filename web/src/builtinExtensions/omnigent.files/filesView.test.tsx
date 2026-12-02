@@ -767,7 +767,9 @@ describe("Files tab search", () => {
     harness.findFiles.mockImplementation(() => new Promise(() => {}));
     search("second");
     expect(await screen.findByText("Searching…")).toBeInTheDocument();
-    expect(screen.queryByText("first.ts")).toBeNull();
+    // The view's message is published at once, but the tree's rows reload after it (the rail
+    // batches its reloads a frame and then loads the children), so the old rows clear just after.
+    await waitFor(() => expect(screen.queryByText("first.ts")).toBeNull());
   });
 
   it("says nothing matched", async () => {
@@ -1049,14 +1051,19 @@ describe("Files tab browse location", () => {
 
   it("drops a reveal asked in another conversation", async () => {
     await start({ listings: { "": [dir("src")], src: [file("a.ts")] } });
-    let answer: (files: WorkspaceFile[]) => void = () => {};
+    // The rail asks for `src` while the conversations switch, so the request may come from either
+    // conversation: each waits until the test answers, and a request after that is answered at once.
+    const waiting: ((files: WorkspaceFile[]) => void)[] = [];
+    let answering = false;
     const { rerender } = render(view("conv_abc"));
     await folder("src");
     harness.readDirectory.mockImplementation((location) =>
       location === "src"
-        ? new Promise((resolve) => {
-            answer = resolve;
-          })
+        ? answering
+          ? Promise.resolve([file("a.ts")])
+          : new Promise<WorkspaceFile[]>((resolve) => {
+              waiting.push(resolve);
+            })
         : Promise.resolve([dir("src")]),
     );
     await act(() =>
@@ -1069,7 +1076,10 @@ describe("Files tab browse location", () => {
     rerender(view("conv_xyz"));
     await harness.publish({ sessionId: "conv_abc" });
     rerender(view("conv_abc"));
-    await act(async () => answer([file("a.ts")]));
+    answering = true;
+    await act(async () => {
+      for (const resolve of waiting.splice(0)) resolve([file("a.ts")]);
+    });
     const row = await screen.findByText("a.ts");
     await new Promise((resolve) => {
       setTimeout(resolve, 50);
