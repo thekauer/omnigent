@@ -12,6 +12,8 @@ import {
   setProjectCommandHost,
 } from "@/workbench/projectCommands";
 
+import { useWorkbenchScope } from "@/workbench/workbenchScope";
+
 import { useProjectFolderMenu } from "./Sidebar";
 
 interface PendingAction {
@@ -32,18 +34,21 @@ function cachedProject(
 }
 
 /**
- * Mounted once in the app shell; installs the project command host while mounted. Each request is
- * its own entry, so calls in one tick each run and settle; an entry leaves once its action has run
- * and any dialog it opened has closed.
+ * Mounted once in each mount's app shell; installs that mount's project command host while mounted,
+ * so a run in one embed never opens its dialogs in another. Each request is its own entry, so calls
+ * in one tick each run and settle; an entry leaves once its action has run and any dialog it
+ * opened has closed.
  */
 export function ProjectCommandHost(): ReactNode {
   const queryClient = useQueryClient();
+  const mount = useWorkbenchScope();
   const [entries, setEntries] = useState<readonly PendingAction[]>([]);
   const lastRequest = useRef(0);
 
   useEffect(
     () =>
       setProjectCommandHost(
+        mount,
         (projectId, action) =>
           new Promise<void>((resolve, reject) => {
             if (SURFACE_ONLY_PROJECT_ACTIONS.has(action)) {
@@ -67,7 +72,7 @@ export function ProjectCommandHost(): ReactNode {
             ]);
           }),
       ),
-    [queryClient],
+    [queryClient, mount],
   );
 
   const finish = useCallback((requestId: number) => {

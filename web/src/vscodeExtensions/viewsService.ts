@@ -37,6 +37,7 @@ import { type KeybindingSource, lookupPrimaryKeybinding } from "@/menus/keybindi
 import { runMenuEntry } from "@/menus/menuRunner";
 import type { ProductKeyedEntries } from "@/menus/productKeyedEntries";
 import type { ProductMenusConfig } from "@/menus/productMenus";
+import { mountContextLookup } from "@/workbench/recoveryCommands";
 import { plainTitle, titleSkeleton } from "@/menus/plainText";
 import type { CommandCaller } from "./commands";
 import { createTreeViewModel } from "./treeView";
@@ -975,7 +976,8 @@ export class ViewsService {
 
   /** The title bar's contributed command entries under `product` (a mount's policy). */
   private titleBarEntries(product: ProductMenusConfig): ContributedTitleBarEntry[] {
-    const lookup = this.options.contextKeys.lookup();
+    // A closed product policy shows its recovery items in this mount (`mountContextLookup`).
+    const lookup = mountContextLookup(this.options.contextKeys.lookup(), product);
     // The title bar is a host toolbar with no "..." menu: a third party's buttons past its
     // inline cap in a region aren't drawn (security rule 6).
     const items = Object.entries(TITLE_BAR_MENUS).flatMap(([menuId, region]) => {

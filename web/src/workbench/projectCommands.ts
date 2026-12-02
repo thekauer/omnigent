@@ -1,9 +1,10 @@
 // Built-in project commands (menus plan MN5): `omnigent.project.<action>` takes `{ projectId }`
-// from every caller (the project row's menu, the palette, an extension's `executeCommand`). A
-// mounted project row runs its own action and is authoritative: an action it doesn't offer is
-// refused. Without one, the host's project command host (`shell/ProjectCommandHost`) runs the
-// action for a cached project. Destructive actions open the host's confirmation, so it holds
-// whoever calls.
+// from every caller (the project row's menu, the palette, an extension's `executeCommand`). The run
+// happens in the mount the command is run in (the active one): the newest row of the project in
+// that mount that offers the action runs it, and a row that doesn't offer it is passed over. With
+// none, the mount's project command host (`shell/ProjectCommandHost`, one per mount) runs it for a
+// cached project, and no host refuses. Destructive actions open the confirmation of the mount that
+// runs them, so it holds whoever calls.
 import { Disposable } from "@/vscodeExtensions/base";
 import { BUILT_IN_COMMAND_OWNER } from "@/vscodeExtensions/builtinCommands";
 import type { CommandRegistry } from "@/vscodeExtensions/commands";
@@ -70,13 +71,14 @@ export function offeredProjectAction(
 /** The host's runner for an action no row is mounted for; it refuses what it can't run. */
 export type ProjectCommandHost = (projectId: string, action: ProjectActionName) => Promise<void>;
 
-let host: ProjectCommandHost | undefined;
+/** Each mount's host (keyed by its scope, as its rows are): a run reaches its own mount's only. */
+const hosts = new WeakMap<object, ProjectCommandHost>();
 
-/** Installs the host (the app shell); returns its removal. */
-export function setProjectCommandHost(next: ProjectCommandHost): () => void {
-  host = next;
+/** Installs `mount`'s host (its app shell); returns its removal. */
+export function setProjectCommandHost(mount: object, next: ProjectCommandHost): () => void {
+  hosts.set(mount, next);
   return () => {
-    if (host === next) host = undefined;
+    if (hosts.get(mount) === next) hosts.delete(mount);
   };
 }
 
@@ -94,20 +96,22 @@ export function projectIdArg(command: string, args: unknown): string {
 }
 
 /**
- * Runs `action` for the project in `args`: the newest mounted row that offers it, else the host;
- * with neither, the command refuses.
+ * Runs `action` for the project in `args` in `mount`: the newest mounted row of that mount that
+ * offers it, else the mount's host; with neither, the command refuses.
  */
 export async function runProjectAction(
   command: string,
   action: ProjectActionName,
   args: unknown,
+  mount: object = activeWorkbenchScope(),
 ): Promise<void> {
   const projectId = projectIdArg(command, args);
-  const run = offeredProjectAction(projectId, action, activeWorkbenchScope());
+  const run = offeredProjectAction(projectId, action, mount);
   if (run) {
     await run();
     return;
   }
+  const host = hosts.get(mount);
   if (!host) throw new Error(`${command}: the project is not open here`);
   await host(projectId, action);
 }

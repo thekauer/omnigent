@@ -330,9 +330,13 @@ export function migrateLayoutIntent(
   // The navigation's hide moves only once the mount's product config has settled (its server
   // answer is in, so a lock is known) and the extensions have started (so every default is in).
   // Until then its ids keep hiding in `workbench.view.hidden`, and a lock on view locations
-  // (which means it doesn't apply) keeps them as they are.
+  // (which means it doesn't apply) keeps them as they are. A product lock on `workbench.view.hidden`
+  // keeps them too: moving them would undo the lock's value (the slot stays, and doesn't apply).
   const navigationMovable = (): boolean =>
-    extensionsStarted && (policy?.settled() ?? true) && !policy?.viewLocationsLocked();
+    extensionsStarted &&
+    (policy?.settled() ?? true) &&
+    !policy?.viewLocationsLocked() &&
+    !service.isLocked(VIEW_HIDDEN_SETTING);
   const navigationLegacy: ViewChoices = {
     ...navigationSlot,
     ...Object.fromEntries(Object.entries(settingChoices).filter(([id]) => navigationIds.has(id))),

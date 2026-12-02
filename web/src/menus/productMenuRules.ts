@@ -41,12 +41,18 @@ export function productHidesEntry(
   });
 }
 
-/** Whether `command` is gone everywhere: `hiddenCommands`, by id or pattern. */
+/**
+ * Whether `command` is gone everywhere: `hiddenCommands`, by id or pattern. Matched without case:
+ * a product that writes `Omnigent.Session.Delete` hides `omnigent.session.delete` (the fail-closed
+ * side: at worst a second id differing only by case is hidden too).
+ */
 export function productHidesCommand(
   product: ProductMenusConfig | undefined,
   command: string,
 ): boolean {
-  return command !== "" && matchesIdPattern(command, product?.hiddenCommands);
+  if (command === "" || product?.hiddenCommands === undefined) return false;
+  const name = command.toLowerCase();
+  return product.hiddenCommands.some((pattern) => matchesIdPattern(name, [pattern.toLowerCase()]));
 }
 
 /** The product command that replaces built-in `command`, if any. */

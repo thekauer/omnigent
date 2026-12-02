@@ -74,7 +74,7 @@ export interface OpenSessionCommand {
   availability: CommandAvailability;
   destructive?: boolean;
   nativeShortcut?: Chord;
-  /** The built-in command this row stands for, where one exists (the product's policy applies). */
+  /** The built-in `omnigent.session.<action>` this row stands for (the product's policy applies). */
   builtIn?: string;
 }
 
@@ -88,7 +88,11 @@ function offeredUnless(offered: boolean, disabledReason?: string): CommandAvaila
   return disabledReason ? unavailableBecause(disabledReason) : AVAILABLE;
 }
 
-/** The open session's commands in the header menu's order; hidden ones stay out of ⌘K. */
+/**
+ * The open session's commands in the header menu's order; hidden ones stay out of ⌘K. Every row
+ * stands for its `omnigent.session.<action>` built-in (pin and unpin for `pin`, archive and
+ * unarchive for `archive`), so `hiddenCommands` and `replace` apply to it as to the command.
+ */
 export function openSessionCommands(facts: OpenSessionFacts): OpenSessionCommand[] {
   const shortcut = (chord: Chord) => (facts.desktopShortcuts ? chord : undefined);
   const commands: OpenSessionCommand[] = [
@@ -98,6 +102,7 @@ export function openSessionCommands(facts: OpenSessionFacts): OpenSessionCommand
       keywords: ["sibling", "session", "agent"],
       icon: PlusIcon,
       availability: offeredUnless(facts.canAddAgent),
+      builtIn: "omnigent.session.addNestedAgent",
     },
     {
       id: facts.pinned ? "unpin" : "pin",
@@ -106,6 +111,7 @@ export function openSessionCommands(facts: OpenSessionFacts): OpenSessionCommand
       icon: facts.pinned ? PinOffIcon : PinIcon,
       availability: offeredUnless(facts.pinnable, facts.pinSaving ? PIN_SAVING_REASON : undefined),
       nativeShortcut: shortcut(PIN_CHORD),
+      builtIn: "omnigent.session.pin",
     },
     {
       id: "share",
@@ -130,6 +136,7 @@ export function openSessionCommands(facts: OpenSessionFacts): OpenSessionCommand
       keywords: ["export", "download", "transcript"],
       icon: DownloadIcon,
       availability: AVAILABLE,
+      builtIn: "omnigent.session.export",
     },
     {
       id: "rename",
@@ -137,6 +144,7 @@ export function openSessionCommands(facts: OpenSessionFacts): OpenSessionCommand
       keywords: ["rename", "title"],
       icon: PencilIcon,
       availability: AVAILABLE,
+      builtIn: "omnigent.session.rename",
     },
     {
       id: "mark-unread",
@@ -144,6 +152,7 @@ export function openSessionCommands(facts: OpenSessionFacts): OpenSessionCommand
       keywords: ["unread", "session"],
       icon: MailIcon,
       availability: offeredUnless(facts.canMarkUnread),
+      builtIn: "omnigent.session.markUnread",
     },
     {
       id: "create-automation",
@@ -151,6 +160,7 @@ export function openSessionCommands(facts: OpenSessionFacts): OpenSessionCommand
       keywords: ["automation", "schedule"],
       icon: ClockPlusIcon,
       availability: offeredUnless(facts.canCreateAutomation),
+      builtIn: "omnigent.session.createAutomation",
     },
     {
       id: facts.archived ? "unarchive" : "archive",
@@ -159,6 +169,7 @@ export function openSessionCommands(facts: OpenSessionFacts): OpenSessionCommand
       icon: facts.archived ? ArchiveRestoreIcon : ArchiveIcon,
       availability: AVAILABLE,
       nativeShortcut: shortcut(ARCHIVE_CHORD),
+      builtIn: "omnigent.session.archive",
     },
     {
       id: "delete",
@@ -167,6 +178,7 @@ export function openSessionCommands(facts: OpenSessionFacts): OpenSessionCommand
       icon: Trash2Icon,
       availability: AVAILABLE,
       destructive: true,
+      builtIn: "omnigent.session.delete",
     },
   ];
   return commands.filter((command) => isCommandListed(command.availability));
@@ -203,6 +215,8 @@ export function useOpenSessionPaletteCommands({
         destructive: command.destructive,
         nativeShortcut: command.nativeShortcut,
         builtIn: command.builtIn,
+        // The session the built-in command acts on, which a replacement gets too.
+        args: command.builtIn === undefined ? undefined : [{ sessionId: conversationId }],
         // Dialogs such as Rename take focus once the palette has closed.
         movesFocus: true,
         // Read again at run time: a caller may hold this row past a change in the session.

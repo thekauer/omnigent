@@ -86,3 +86,21 @@ describe("prototype keys in the product rules", () => {
     expect(productReplacementOf(product, "constructor")).toBeUndefined();
   });
 });
+
+describe("hiddenCommands matches without case", () => {
+  it("hides the command whatever the case of the product's id or the command's", () => {
+    const product = { hiddenCommands: ["Omnigent.Session.Delete"] };
+    expect(productHidesCommand(product, "omnigent.session.delete")).toBe(true);
+    expect(productHidesCommand(product, "Omnigent.Session.Delete")).toBe(true);
+    expect(routeProductCommand(product, "omnigent.session.delete")).toEqual({
+      refused: "'omnigent.session.delete' is hidden by the product",
+    });
+  });
+
+  it("matches patterns without case too, and still leaves other commands alone", () => {
+    const product = { hiddenCommands: ["OMNIGENT.SESSION.*"] };
+    expect(productHidesCommand(product, "omnigent.session.pin")).toBe(true);
+    expect(productHidesCommand(product, "omnigent.chat.run")).toBe(false);
+    expect(productHidesCommand(product, "")).toBe(false);
+  });
+});

@@ -474,9 +474,40 @@ Built (MN6 part 8, review fixes):
   with or without an extension runtime.
 - Behavior change: third-party handlers receive frozen plain-JSON args (a deep copy), so a handler
   that mutates its arguments no longer changes the caller's values.
-- The menus policy has no `settled()` (the last-known policy is the fail-closed baseline). The
-  keyed-entries cache keeps at most 16 resolved policies, and the side bar's navigation key includes
-  `command` and `when`.
+- The menus policy has `settled()` and `whenSettled()` (menus plan batch B1): the last-known policy
+  is the fail-closed baseline until the server answers (or its probe fails), and a command run waits
+  for the answer (see "Settled gate" below). The keyed-entries cache keeps at most 16 resolved
+  policies, and the side bar's navigation key includes `command` and `when`.
+
+Built (menus batch B1, validation 2 fixes):
+
+- Settled gate: `CommandRegistry.setGate(gate, awaitSettled)`. While the window's product menus
+  policy hasn't settled, an extension's (or the shell's built-in) run waits for it and is routed
+  under the policy it settles to, so a command the server now hides never runs under the last-known
+  policy. Settled at once otherwise (no wait in a window with no product boot). Chosen over refusing:
+  refusing would refuse every command on first load, and a run waits only as long as the server's
+  answer or its failed probe takes (the probe has its own timeout). A failed probe settles the
+  menus policy too (it had settled the layouts only).
+- `hiddenCommands` matches the command id without case (`Omnigent.Session.Delete` hides
+  `omnigent.session.delete`): a case difference can only hide more, never less (fail closed).
+- The command namespace: a third-party command id may not sit in a loaded (or declared) extension's
+  namespace. The owner is the longest loaded extension id the id starts with, as `ownsCommand` and
+  the setting keys decide (`commandIdProblem(owner, id, loaded)`, `CommandRegistry.setLoadedExtensions`).
+- The recovery item: `omnigent.menus.recovery` holds in a mount whose product policy is `closed`
+  (`mountContextLookup`, read by the title bar's and the views service's `when`), as well as when a
+  customization value fails closed (`extensionHost.ts`). The key is not set by hand for a product.
+- ⌘K session rows: every row stands for its `omnigent.session.<action>` built-in (pin and unpin for
+  `pin`, archive and unarchive for `archive`), and a replacement runs with the session (`{ sessionId }`).
+  The desktop chords (⌥⌘P, ⇧⌘A, ⌥⌘F) run through the same route: a hidden one has no handler, a
+  replaced one runs the replacement with the session (`builtInShortcut`, `HeaderConversationMenu`).
+- A replacement keeps the replaced built-in's label: its title is exempt from the look-alike check
+  against its own target only (another built-in's label is still refused).
+- Session and project command hosts are per mount (keyed by the mount's scope, as its surfaces and
+  product policy are): a run reaches its own mount's host, and the host's confirmations open in that
+  mount. The pin command refuses at the cap and while a pin write saves, as the row's menu item does.
+- The layout migration doesn't move the navigation hides while the product locks
+  `workbench.view.hidden` (the slot stays, and doesn't apply); a list with comments in it keeps them
+  when the migration adds or drops items (`editSettingsText`, `configuration/settingsDocument.ts`).
 
 Not done in part 2 (left for the next part, or open):
 - The window-level stores (the side bar's navigation, the view title actions, the title bar's

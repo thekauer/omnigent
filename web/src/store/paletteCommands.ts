@@ -59,6 +59,8 @@ export interface PaletteCommand {
    * `hiddenCommands` removes the row, and its `replace` runs the replacement in its place.
    */
   builtIn?: string;
+  /** The arguments of the built-in command this row stands for; a replacement runs with them. */
+  args?: readonly unknown[];
   /** The shortcut that runs it outside the palette; its active chord shows at the row's end. */
   shortcut?: ShortcutId;
   /**

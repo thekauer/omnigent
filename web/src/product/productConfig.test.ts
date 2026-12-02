@@ -291,6 +291,25 @@ describe("the product config's settled signal", () => {
     applyServerProductConfig(FALLBACK_SERVER_INFO);
     expect(layout.settled()).toBe(true);
   });
+
+  it("settles the menus policy on a failed probe, where the last-known read returns early", () => {
+    // No server identity: the last-known read returns before it applies anything.
+    const menus = new ProductMenusPolicy();
+    restore = setProductConfigSinks({ configuration: configuration(), standaloneMenus: menus });
+    applyBootProductConfigs();
+    expect(menus.settled()).toBe(false);
+    applyServerProductConfig(FALLBACK_SERVER_INFO);
+    expect(menus.settled()).toBe(true);
+  });
+
+  it("releases a run waiting for the menus policy when the probe fails", async () => {
+    const menus = new ProductMenusPolicy();
+    restore = setProductConfigSinks({ configuration: configuration(), standaloneMenus: menus });
+    applyBootProductConfigs();
+    const waiting = menus.whenSettled();
+    applyServerProductConfig(FALLBACK_SERVER_INFO);
+    await expect(waiting).resolves.toBeUndefined();
+  });
 });
 
 describe("each mount's product layout", () => {
@@ -565,7 +584,8 @@ describe("each mount's product menus", () => {
       standaloneLayout: new ProductLayoutPolicy(),
       standaloneMenus,
     });
-    setOmnigentHostConfig({ serverIdentity: "server-menus" });
+    // A full config: an identity-only one is ignored while an earlier test's fetcher is installed.
+    setOmnigentHostConfig({ serverIdentity: "server-menus", fetcher: vi.fn() });
     applyServerProductConfig(
       serverInfoWithProduct({ menus: { lock: true, hidden_commands: ["omnigent.fork"] } }),
     );

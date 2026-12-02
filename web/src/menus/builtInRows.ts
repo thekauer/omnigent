@@ -56,14 +56,19 @@ export function builtInRouteIn(builtIn: string, scope: WorkbenchScope): BuiltInR
 
 /**
  * Runs a product replacement in `scope`'s mount (the mount activates first, so the window's
- * product policy and its keys are that mount's), reporting a failure as a toast.
+ * product policy and its keys are that mount's) with the built-in's `args`, reporting a failure
+ * as a toast.
  */
-export function runReplacementCommand(command: string, scope: WorkbenchScope): void {
+export function runReplacementCommand(
+  command: string,
+  scope: WorkbenchScope,
+  args: readonly unknown[] = [],
+): void {
   const runtime = currentExtensionHost();
   if (!runtime) return;
   activateWorkbenchScope(scope);
   runtime.commands
-    .execute(command, [], () => {})
+    .execute(command, [...args], () => {})
     .catch((error: unknown) => {
       toastNotifications.error(
         `${command}: ${error instanceof Error ? error.message : String(error)}`,
@@ -79,6 +84,26 @@ export interface BuiltInPaletteRow {
   /** Set on a replaced row: runs the replacement (a row without it runs its own command). */
   readonly run?: () => void;
   readonly builtIn?: string;
+  /** The built-in's arguments: a replacement of the row runs with them. */
+  readonly args?: readonly unknown[];
+}
+
+/**
+ * Where a shortcut for `builtIn` goes in `policy`'s mount: `local` when the built-in itself runs
+ * (the mount's own handler), the replacement with `args` when one replaces it, and null (no
+ * handler, so the key passes on) when `hiddenCommands` removes it.
+ */
+export function builtInShortcut(
+  builtIn: string,
+  policy: Pick<BuiltInRowPolicy, "scope" | "product">,
+  local: () => void,
+  args: readonly unknown[] = [],
+): (() => void) | null {
+  const route = builtInRoute(builtIn, policy.product);
+  if ("passOn" in route) return null;
+  if (route.command === builtIn) return local;
+  const replacement = route.command;
+  return () => runReplacementCommand(replacement, policy.scope, args);
 }
 
 /** The mount's policy for its palette rows: its product menus, and the replacements it can show. */
@@ -169,7 +194,7 @@ export function applyBuiltInRows<Row extends BuiltInPaletteRow>(
       ...row,
       label: presentation.label,
       icon: presentation.icon,
-      run: () => runReplacementCommand(replacement, policy.scope),
+      run: () => runReplacementCommand(replacement, policy.scope, row.args),
     });
   }
   return out;

@@ -42,16 +42,32 @@ export const RESERVED_COMMAND_PREFIXES: readonly string[] = ["omnigent.", "workb
 
 /**
  * Why `owner`, not built in, may not register `id`, if it may not: an
- * extension's commands start with its own id (`<publisher>.<name>.`), and the
- * `omnigent.` and `workbench.` namespaces are the host's.
+ * extension's commands start with its own id (`<publisher>.<name>.`), the
+ * `omnigent.` and `workbench.` namespaces are the host's, and no loaded
+ * extension's namespace is another's. `loaded` is the loaded extensions' ids;
+ * the owner of an id is the longest loaded extension id it starts with (as
+ * `ownsCommand` and the setting keys decide), so `acme` can't register under a
+ * loaded `acme.menus`'s `acme.menus.*`.
  */
-export function commandIdProblem(owner: string, id: string): string | undefined {
+export function commandIdProblem(
+  owner: string,
+  id: string,
+  loaded: Iterable<string> = [],
+): string | undefined {
   const reserved = RESERVED_COMMAND_PREFIXES.find((prefix) => id.startsWith(prefix));
   if (reserved !== undefined) {
     return `command '${id}': the '${reserved}' namespace is reserved for built-in commands`;
   }
   if (!id.startsWith(`${owner}.`)) {
     return `command '${id}' must start with the extension id ('${owner}.')`;
+  }
+  // Extension ids compare case-insensitively, as the host loads them.
+  const name = id.toLowerCase();
+  const ownerLength = owner.length;
+  for (const other of loaded) {
+    if (other.length > ownerLength && name.startsWith(`${other.toLowerCase()}.`)) {
+      return `command '${id}' is in the namespace of the loaded extension '${other}'`;
+    }
   }
   return undefined;
 }
@@ -80,10 +96,23 @@ export class CommandRegistry {
   >();
   private node: NodeCommandRoute | undefined;
   private gate: CommandGate | undefined;
+  private awaitSettled: (() => Promise<void> | undefined) | undefined;
+  private loadedOwners: () => Iterable<string> = () => [];
 
-  /** Routes `execute` (not the shell's built-in runs) through the product's policy. */
-  setGate(gate: CommandGate | undefined): void {
+  /**
+   * Routes `execute` (not the shell's built-in runs) through the product's policy. `awaitSettled`
+   * gives a promise while the product's policy hasn't settled (the server's answer is pending):
+   * a run then waits for it and is routed under the policy it settles to, never under the last
+   * known one, so a command the server now hides doesn't run (menus plan, "Product control").
+   */
+  setGate(gate: CommandGate | undefined, awaitSettled?: () => Promise<void> | undefined): void {
     this.gate = gate;
+    this.awaitSettled = awaitSettled;
+  }
+
+  /** The loaded extensions' ids, for the namespace check (see {@link commandIdProblem}). */
+  setLoadedExtensions(loaded: () => Iterable<string>): void {
+    this.loadedOwners = loaded;
   }
 
   constructor(node?: NodeCommandRoute) {
@@ -108,7 +137,7 @@ export class CommandRegistry {
     if (typeof id !== "string" || id === "") throw new TypeError("command id must be a string");
     if (typeof handler !== "function") throw new TypeError("command handler must be a function");
     const builtIn = options.builtIn === true;
-    const problem = builtIn ? undefined : commandIdProblem(owner, id);
+    const problem = builtIn ? undefined : commandIdProblem(owner, id, this.loadedOwners());
     if (problem !== undefined) throw new Error(problem);
     if (this.handlers.has(id) || this.node?.ownerOf(id) !== undefined) {
       throw new Error(`command '${id}' already exists`);
@@ -165,6 +194,8 @@ export class CommandRegistry {
   ): Promise<unknown> {
     let id = requested;
     if (gated && this.gate) {
+      const settling = this.awaitSettled?.();
+      if (settling) await settling;
       const route = this.gate(requested);
       if ("refused" in route) {
         console.warn(`[omnigent-extensions] ${route.refused}; not running it`);

@@ -388,6 +388,7 @@ import {
   UNTITLED_CONVERSATION_LABEL,
   withAutomationFolder,
 } from "./sidebarNav";
+import { pinRefusalOf } from "./sessionPinGate";
 import { CREATED_BY_SESSION_LABEL_KEY, useSessionCreator } from "./CreatedBySession";
 import { SidebarServerPicker } from "./SidebarServerPicker";
 import { isRowFullyVisible } from "./sidebarRowVisibility";
@@ -6924,7 +6925,12 @@ function ConversationRowImpl({
       reorderable && nextId !== undefined ? () => moveSession(conversation.id, nextId) : undefined,
     pin:
       !isArchived && !isIndentedSibling(conversation)
-        ? () => onTogglePinned?.(conversation.id)
+        ? () => {
+            // The row's own gate: the command honours the same cap and pin-saving rule as the menu.
+            const refusal = pinRefusalOf({ pinned: !!isPinned, atPinCap, pinSaving });
+            if (refusal) throw new Error(refusal);
+            onTogglePinned?.(conversation.id);
+          }
         : undefined,
     mute:
       serverInfo !== "loading" && serverInfo.session_mute === true

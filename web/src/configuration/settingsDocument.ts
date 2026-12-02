@@ -701,6 +701,11 @@ function setPath(
     const current = property.children?.[1];
     if (!current) return text;
     if (rest.length === 0 || current.type !== "object" || current.truncated) {
+      // A list with comments inside keeps them: only the items that changed are edited.
+      if (rest.length === 0) {
+        const edited = editArrayKeepingComments(text, current, value);
+        if (edited !== undefined) return edited;
+      }
       const replacement = formatValue(nest(rest, value), lineIndent(text, property.offset));
       return (
         text.slice(0, current.offset) + replacement + text.slice(current.offset + current.length)
@@ -709,6 +714,127 @@ function setPath(
     object = current;
   }
   return text;
+}
+
+/** Whether the text of `node` (an array) holds a comment anywhere, between or inside its items. */
+function holdsComment(text: string, node: SettingsNode): boolean {
+  const span = text.slice(node.offset, node.offset + node.length);
+  let inString = false;
+  for (let at = 0; at < span.length; at += 1) {
+    const character = span[at];
+    if (inString) {
+      if (character === "\\") at += 1;
+      else if (character === '"') inString = false;
+    } else if (character === '"') inString = true;
+    else if (character === "/" && (span[at + 1] === "/" || span[at + 1] === "*")) return true;
+  }
+  return false;
+}
+
+/** The first non-blank position at or after `at`, or `at` itself when it's past the text. */
+function skipBlanks(text: string, at: number): number {
+  let index = at;
+  while (index < text.length && /[ \t\r\n]/.test(text[index]!)) index += 1;
+  return index;
+}
+
+/**
+ * `value` written into the array `node` by editing its items, so the comments in it stay where they
+ * are: the items `value` keeps stay as they are, the ones it drops go (with their comma and their
+ * line), and the ones it adds follow the last kept item. Only for a list with comments in it, and
+ * only when `value` keeps a prefix of the list's items in order (the rest appended); otherwise
+ * undefined, and the caller writes the list whole.
+ */
+function editArrayKeepingComments(
+  text: string,
+  node: SettingsNode,
+  value: unknown,
+): string | undefined {
+  if (node.type !== "array" || node.truncated || !Array.isArray(value)) return undefined;
+  const items = node.children ?? [];
+  if (!holdsComment(text, node)) return undefined;
+  if (items.some((item) => item.value === undefined || item.type === "object")) return undefined;
+  const kept = items.map(() => false);
+  let matched = 0;
+  items.forEach((item, index) => {
+    if (matched < value.length && JSON.stringify(item.value) === JSON.stringify(value[matched])) {
+      kept[index] = true;
+      matched += 1;
+    }
+  });
+  const appended = value.slice(matched);
+  const removed = new Set<number>();
+  items.forEach((_item, index) => {
+    if (!kept[index]) removed.add(index);
+  });
+  // Characters to drop, and the comma (the one after the item, or before the last one) it takes.
+  const drop = new Set<number>();
+  for (const index of removed) {
+    const item = items[index]!;
+    const start = item.offset;
+    const end = start + item.length;
+    for (let at = start; at < end; at += 1) drop.add(at);
+    const after = skipBlanks(text, end);
+    let comma: number | undefined;
+    if (text[after] === ",") comma = after;
+    else {
+      const before = text.slice(0, start).trimEnd();
+      if (before.endsWith(",")) comma = before.length - 1;
+    }
+    if (comma !== undefined) drop.add(comma);
+    // An item alone on its line takes the line with it.
+    const lineStart = text.lastIndexOf("\n", start - 1) + 1;
+    const newline = text.indexOf("\n", end);
+    const alone = text.slice(lineStart, start).trim() === "";
+    const tail = text.slice(
+      comma !== undefined && comma >= end ? comma + 1 : end,
+      newline === -1 ? text.length : newline,
+    );
+    if (alone && tail.trim() === "" && newline !== -1) {
+      for (let at = lineStart; at <= newline; at += 1) drop.add(at);
+    }
+  }
+  let insertAt = node.offset + 1;
+  let lead = "";
+  const multiline = text.slice(node.offset, node.offset + node.length).includes("\n");
+  const indent = items[0]
+    ? lineIndentOf(text, items[0].offset)
+    : lineIndentOf(text, node.offset) + INDENT_UNIT;
+  const separator = multiline ? `\n${indent}` : " ";
+  const lastKept = items.findLastIndex((_item, index) => kept[index]);
+  if (lastKept >= 0) {
+    const element = items[lastKept]!;
+    const end = element.offset + element.length;
+    const after = skipBlanks(text, end);
+    if (text[after] === "," && !drop.has(after)) {
+      // The kept item's comma stays: the new items follow it.
+      insertAt = after + 1;
+      lead = "";
+    } else {
+      insertAt = end;
+      lead = ",";
+    }
+  } else if (multiline && appended.length > 0) {
+    lead = "";
+  }
+  const added = appended.map((entry) => JSON.stringify(entry));
+  let insertion = "";
+  if (added.length > 0) {
+    const joined = added.join(`,${separator}`);
+    insertion =
+      lastKept >= 0 ? `${lead}${separator}${joined}` : `${multiline ? separator : ""}${joined}`;
+  }
+  let out = "";
+  for (let at = 0; at <= text.length; at += 1) {
+    if (at === insertAt) out += insertion;
+    if (at < text.length && !drop.has(at)) out += text[at];
+  }
+  return out;
+}
+
+/** The indentation of the line `offset` is on. */
+function lineIndentOf(text: string, offset: number): string {
+  return lineIndent(text, offset);
 }
 
 /** The text without `path` (unchanged when it isn't there). */

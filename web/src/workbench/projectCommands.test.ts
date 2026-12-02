@@ -63,7 +63,7 @@ describe("runProjectAction", () => {
 
   it("hands an action the mounted row doesn't offer to the host", async () => {
     const host = vi.fn(() => Promise.resolve());
-    const removeHost = setProjectCommandHost(host);
+    const removeHost = setProjectCommandHost(standaloneWorkbenchScope, host);
     const remove = setProjectActions("p2", standaloneWorkbenchScope, () => ({
       newSession: vi.fn(),
     }));
@@ -90,7 +90,7 @@ describe("runProjectAction", () => {
 
   it("hands a project no row has mounted to the host", async () => {
     const host = vi.fn(() => Promise.resolve());
-    const removeHost = setProjectCommandHost(host);
+    const removeHost = setProjectCommandHost(standaloneWorkbenchScope, host);
     await runProjectAction("omnigent.project.openSettings", "openSettings", { projectId: "p3" });
     expect(host).toHaveBeenCalledWith("p3", "openSettings");
     removeHost();
@@ -145,5 +145,31 @@ describe("palette rows", () => {
     for (const action of PROJECT_ACTION_NAMES) {
       expect(declared.get(projectCommandId(action))).toBe(true);
     }
+  });
+});
+
+describe("the project command hosts, per mount", () => {
+  it("runs an action in the mount it is run in, and only there", async () => {
+    const mountA = {};
+    const mountB = {};
+    const hostA = vi.fn(async () => {});
+    const hostB = vi.fn(async () => {});
+    const removeA = setProjectCommandHost(mountA, hostA);
+    const removeB = setProjectCommandHost(mountB, hostB);
+    await runProjectAction("omnigent.project.delete", "delete", { projectId: "p1" }, mountB);
+    expect(hostB).toHaveBeenCalledWith("p1", "delete");
+    expect(hostA).not.toHaveBeenCalled();
+    removeA();
+    removeB();
+  });
+
+  it("refuses in a mount with no host, even when another mount has one", async () => {
+    const hostA = vi.fn(async () => {});
+    const removeA = setProjectCommandHost({}, hostA);
+    await expect(
+      runProjectAction("omnigent.project.delete", "delete", { projectId: "p1" }, {}),
+    ).rejects.toThrow("omnigent.project.delete: the project is not open here");
+    expect(hostA).not.toHaveBeenCalled();
+    removeA();
   });
 });

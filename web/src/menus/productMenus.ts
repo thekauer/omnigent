@@ -446,10 +446,15 @@ const EMPTY: ProductMenusConfig = Object.freeze({});
 /**
  * One mount's product menus policy: what its sources merged say. Its listeners hear a change of
  * the policy. Before the server answers, the last-known policy is the fail-closed baseline.
+ * `settled` says whether the server's answer (or its failed probe) is in: until it is, a command
+ * run waits (see {@link whenActiveProductMenusSettled}). Starts settled, so a window with no
+ * product boot (a test, a host that never loads the product) never waits.
  */
 export class ProductMenusPolicy {
   private config: ProductMenusConfig = EMPTY;
   private readonly listeners = new Set<() => void>();
+  private isSettled = true;
+  private settledWaiters: (() => void)[] = [];
 
   get(): ProductMenusConfig {
     return this.config;
@@ -461,6 +466,29 @@ export class ProductMenusPolicy {
     if (JSON.stringify(next) === JSON.stringify(this.config)) return;
     this.config = next;
     this.notify();
+  }
+
+  /** Whether the product's policy has settled (the server answered, or its probe failed). */
+  settled(): boolean {
+    return this.isSettled;
+  }
+
+  /** Sets whether the policy has settled; settling releases the runs waiting for it. */
+  setSettled(value: boolean): void {
+    if (value === this.isSettled) return;
+    this.isSettled = value;
+    if (!value) return;
+    const waiters = this.settledWaiters;
+    this.settledWaiters = [];
+    for (const release of waiters) release();
+  }
+
+  /** Resolves once the policy has settled (at once when it has). */
+  whenSettled(): Promise<void> {
+    if (this.isSettled) return Promise.resolve();
+    return new Promise<void>((release) => {
+      this.settledWaiters.push(release);
+    });
   }
 
   subscribe(listener: () => void): () => void {
@@ -513,6 +541,14 @@ class ActiveProductMenus {
     return this.active.get();
   }
 
+  whenSettled(): Promise<void> {
+    return this.active.whenSettled();
+  }
+
+  settled(): boolean {
+    return this.active.settled();
+  }
+
   /** Makes `next` the policy read, without notifying (see {@link announce}). */
   assign(next: ProductMenusPolicy): boolean {
     if (next === this.active) return false;
@@ -550,6 +586,15 @@ class ActiveProductMenus {
 
 /** The window's product menus policy (see {@link ActiveProductMenus}). */
 export const activeProductMenus = new ActiveProductMenus(standaloneProductMenus);
+
+/**
+ * A promise that resolves once the window's active product menus policy has settled, or undefined
+ * when it has: the command gate waits for it so a run never uses a policy the server hasn't
+ * answered for yet.
+ */
+export function whenActiveProductMenusSettled(): Promise<void> | undefined {
+  return activeProductMenus.settled() ? undefined : activeProductMenus.whenSettled();
+}
 
 /** Makes `policy` the one the window reads (null: the standalone app's), without notifying. */
 export function assignActiveProductMenus(policy: ProductMenusPolicy | null): boolean {

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useMountProductMenus } from "@/menus/builtInMenuList";
+import { builtInShortcut, useBuiltInRowPolicy } from "@/menus/builtInRows";
 import {
   ArchiveIcon,
   ArchiveRestoreIcon,
@@ -299,11 +300,28 @@ export function HeaderConversationMenu({
       : togglePinned.mutate({ id: conversation.id, pinned: true });
   // Desktop Session → Pin (⌥⌘P), Archive (⇧⌘A) and Fork (⌥⌘F) act on the session shown here.
   // Like the menu item, Pin waits out a pending pin write (from any row).
-  useDesktopCommand("toggle-pin-session", pinSaving || !canPin ? null : togglePin, {
-    active: isPinned,
-  });
-  useDesktopCommand("archive-session", archiveConversation, { active: isArchived });
-  useDesktopCommand("fork-session", canFork && !forkDisabledReason ? onFork : null);
+  // The chords run the built-in `omnigent.session.*` their menu item stands for: a product's hide
+  // removes the chord, and its replacement runs in place of the built-in (with this session).
+  const rowPolicy = useBuiltInRowPolicy();
+  const sessionArgs = [{ sessionId: conversation.id }];
+  useDesktopCommand(
+    "toggle-pin-session",
+    pinSaving || !canPin
+      ? null
+      : builtInShortcut("omnigent.session.pin", rowPolicy, togglePin, sessionArgs),
+    { active: isPinned },
+  );
+  useDesktopCommand(
+    "archive-session",
+    builtInShortcut("omnigent.session.archive", rowPolicy, archiveConversation, sessionArgs),
+    { active: isArchived },
+  );
+  useDesktopCommand(
+    "fork-session",
+    canFork && !forkDisabledReason
+      ? builtInShortcut("omnigent.session.fork", rowPolicy, onFork, sessionArgs)
+      : null,
+  );
   const desktopShortcuts = supportsDesktopCommands();
   const runOpenSessionCommand = (id: OpenSessionCommandId) => {
     switch (id) {

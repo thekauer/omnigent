@@ -512,10 +512,12 @@ function applyMerged(): void {
   sinks.standaloneLayout.set(mergeProductConfigs(shared).layout);
   sinks.standaloneLayout.setSettled(serverAnswered);
   sinks.standaloneMenus.set(mergeProductMenus(shared));
+  sinks.standaloneMenus.setSettled(serverAnswered);
   for (const mount of mounted.values()) {
     mount.layout.set(mergeProductConfigs([mount.config, ...shared]).layout);
     mount.layout.setSettled(serverAnswered);
     mount.menus.set(mergeProductMenus([mount.config, ...shared]));
+    mount.menus.setSettled(serverAnswered);
   }
   const settings = mergeProductConfigs([...embeds, ...shared]).settings;
   // `lockViewLocations` locks the user's view keys too ("Set by product"): the settings are
@@ -724,7 +726,9 @@ export function applyServerProductConfig(
   // The answer (or the failed probe's last-known policy) is the product's settled config.
   serverAnswered = true;
   if (info === FALLBACK_SERVER_INFO || info === SERVER_INFO_OFFLINE_FALLBACK) {
-    applyLastServerProductConfig();
+    // The early returns of the last-known read don't apply the policy, so settle it here too.
+    applyLastServerProductConfig({ apply: false });
+    applyMerged();
     return;
   }
   const config = parseServerProductConfig(info.product);

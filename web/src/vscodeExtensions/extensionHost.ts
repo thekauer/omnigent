@@ -62,7 +62,7 @@ import {
 import { brandNamesNow } from "@/lib/branding";
 import { MenuRegistry } from "@/menus/menuRegistry";
 import { routeProductCommand } from "@/menus/productMenuRules";
-import { activeProductMenus } from "@/menus/productMenus";
+import { activeProductMenus, whenActiveProductMenusSettled } from "@/menus/productMenus";
 import { WorkspaceService } from "./workspaceService";
 
 export interface ExtensionRuntime {
@@ -116,6 +116,8 @@ export function createExtensionRuntime(options: ExtensionRuntimeOptions = {}): E
   // shorter id's extension can't write under a longer declared one's id.
   const declaredIds = new Set<string>();
   contextKeys.setExtensionIds(() => [...menus.loadedExtensions(), ...declaredIds]);
+  // A command id can't sit in a loaded (or declared) extension's namespace (`commandIdProblem`).
+  commands.setLoadedExtensions(() => [...menus.loadedExtensions(), ...declaredIds]);
   const workspace = new WorkspaceService(bridge, options.configuration ?? configurationService);
   const themes = options.themes ?? themeService;
   const builtInCommands = registerBuiltInCommands(commands, {
@@ -204,7 +206,12 @@ export function createExtensionRuntime(options: ExtensionRuntimeOptions = {}): E
   );
   // The product's `hiddenCommands` (refused) and `replace` apply to the window's runs, under the
   // active mount's policy (menus plan, "Product control").
-  commands.setGate((id) => routeProductCommand(activeProductMenus.get(), id));
+  // A run waits for the product's answer (`/v1/info`) before it is routed: a command the server now
+  // hides never runs under the last-known policy (menus plan, "Product control").
+  commands.setGate(
+    (id) => routeProductCommand(activeProductMenus.get(), id),
+    whenActiveProductMenusSettled,
+  );
   const keybindings = new KeybindingService({
     contextKeys,
     executeCommand: (command) => commands.execute(command, [], () => {}),

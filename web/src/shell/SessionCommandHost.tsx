@@ -30,6 +30,7 @@ import {
 } from "@/hooks/useUnseenConversations";
 import { useViewerId } from "@/hooks/useViewerId";
 import { isOwnedByViewer, isPinOrderUnit } from "@/shell/sidebarNav";
+import { useWorkbenchScope } from "@/workbench/workbenchScope";
 import {
   sessionForkRefusal,
   setSessionCommandHost,
@@ -48,18 +49,21 @@ interface PendingAction {
 }
 
 /**
- * Mounted once in the app shell; installs the session command host while mounted. Each request
- * is its own entry, so calls in one tick each run and settle; an entry leaves once its action has
- * run and any dialog it opened has closed.
+ * Mounted once in each mount's app shell; installs the session command host of that mount while
+ * mounted, so a run in one embed never opens its dialogs in another. Each request is its own
+ * entry, so calls in one tick each run and settle; an entry leaves once its action has run and any
+ * dialog it opened has closed.
  */
 export function SessionCommandHost(): ReactNode {
   const queryClient = useQueryClient();
+  const mount = useWorkbenchScope();
   const [entries, setEntries] = useState<readonly PendingAction[]>([]);
   const lastRequest = useRef(0);
 
   useEffect(
     () =>
       setSessionCommandHost(
+        mount,
         (sessionId, action) =>
           new Promise<void>((resolve, reject) => {
             if (SURFACE_ONLY_SESSION_ACTIONS.has(action)) {
@@ -83,7 +87,7 @@ export function SessionCommandHost(): ReactNode {
             ]);
           }),
       ),
-    [queryClient],
+    [queryClient, mount],
   );
 
   const finish = useCallback((requestId: number) => {

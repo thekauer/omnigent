@@ -503,3 +503,64 @@ describe("migrateLegacySettings", () => {
     expect(migrateLegacy(EMPTY_STORED_SETTINGS, { customizations: deep }).complete).toBe(true);
   });
 });
+
+describe("a list written with comments in it", () => {
+  const text = [
+    "{",
+    "  // keep this",
+    '  "workbench.view.hidden": [',
+    "    // first",
+    '    "a",',
+    '    "b", // second',
+    '    "c"',
+    "  ]",
+    "}",
+    "",
+  ].join("\n");
+  const KEY = "workbench.view.hidden";
+
+  it("drops the item it doesn't keep and keeps the comments around the others", () => {
+    const edit = editSettingsText(text, [KEY], ["a", "c"]);
+    expect(edit.ok).toBe(true);
+    if (!edit.ok) return;
+    expect(edit.text).toContain("// keep this");
+    expect(edit.text).toContain("// first");
+    expect(parseSettingsText(edit.text)).toMatchObject({ ok: true, values: { [KEY]: ["a", "c"] } });
+    expect(edit.text).not.toContain('"b"');
+  });
+
+  it("appends a new item after the last kept one, comments and all", () => {
+    const edit = editSettingsText(text, [KEY], ["a", "b", "c", "d"]);
+    expect(edit.ok).toBe(true);
+    if (!edit.ok) return;
+    expect(edit.text).toContain("// keep this");
+    expect(edit.text).toContain("// first");
+    expect(edit.text).toContain("// second");
+    expect(parseSettingsText(edit.text)).toMatchObject({
+      ok: true,
+      values: { [KEY]: ["a", "b", "c", "d"] },
+    });
+  });
+
+  it("drops the last items, which take their comma with them", () => {
+    const edit = editSettingsText(text, [KEY], ["a"]);
+    expect(edit.ok).toBe(true);
+    if (!edit.ok) return;
+    expect(edit.text).toContain("// keep this");
+    expect(parseSettingsText(edit.text)).toMatchObject({ ok: true, values: { [KEY]: ["a"] } });
+  });
+
+  it("writes the list whole when its items are reordered", () => {
+    const edit = editSettingsText(text, [KEY], ["c", "a"]);
+    expect(edit.ok).toBe(true);
+    if (!edit.ok) return;
+    expect(parseSettingsText(edit.text)).toMatchObject({ ok: true, values: { [KEY]: ["c", "a"] } });
+  });
+
+  it("leaves a list with no comments as it was written before", () => {
+    const unlisted = '{\n  "workbench.view.hidden": ["a", "b"]\n}\n';
+    const edit = editSettingsText(unlisted, [KEY], ["a"]);
+    // Written whole, as a list without comments always was.
+    expect(edit).toEqual({ ok: true, text: '{\n  "workbench.view.hidden": [\n    "a"\n  ]\n}\n' });
+  });
+});

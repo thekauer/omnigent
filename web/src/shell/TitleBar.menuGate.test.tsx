@@ -11,15 +11,16 @@ import { ConfigurationService } from "@/configuration/configurationService";
 import { SettingsStore } from "@/configuration/settingsStore";
 import { MENU_CUSTOMIZATIONS_SETTING, readMenuCustomizations } from "@/menus/menuCustomizations";
 import { MenuRegistry } from "@/menus/menuRegistry";
+import {
+  mergeProductMenuConfigs,
+  parseProductMenus,
+  standaloneProductMenus,
+} from "@/menus/productMenus";
 import { CommandRegistry } from "@/vscodeExtensions/commands";
 import { ContextKeyService } from "@/vscodeExtensions/contextKeys";
 import { parseContributions } from "@/vscodeExtensions/contributions";
 import { useMountRequests } from "@/workbench/mountRequests";
-import {
-  MENU_RECOVERY_CONTEXT_KEY,
-  OPEN_SETTINGS_COMMAND,
-  registerRecoveryCommands,
-} from "@/workbench/recoveryCommands";
+import { OPEN_SETTINGS_COMMAND, registerRecoveryCommands } from "@/workbench/recoveryCommands";
 import { type ContributedTitleBarEntry, contributedTitleBarEntries } from "@/workbench/titleBar";
 import { TitleBar } from "./TitleBar";
 
@@ -105,6 +106,7 @@ const entry = (
 let stop = () => {};
 afterEach(() => {
   cleanup();
+  standaloneProductMenus.set(null);
   contributedTitleBarEntries.set([]);
   runtime.current = undefined;
   useMountRequests.setState({ request: null });
@@ -121,11 +123,14 @@ function draw() {
 
 describe("the recovery item under a product value that fails closed", () => {
   it("still draws in the title bar and opens Settings when clicked", () => {
-    const { menus, contextKeys, run, dispose } = startRuntime();
+    const { menus, run, dispose } = startRuntime();
     stop = dispose;
     // A product's value the schema doesn't take: every menu hides its entries but the recovery.
+    // The recovery key is not set by hand: a closed product policy shows it in this mount.
     menus.setCustomizations(readMenuCustomizations(settings("not an object", { lock: true })));
-    contextKeys.setHost(MENU_RECOVERY_CONTEXT_KEY, true);
+    standaloneProductMenus.set(
+      mergeProductMenuConfigs([parseProductMenus({ hidden: ["nocolon"] }, "test")]),
+    );
     // The title bar draws what the registry keeps: the third party's button is gone, the recovery is not.
     act(() =>
       contributedTitleBarEntries.set([entry(OPEN_SETTINGS_COMMAND, "right", "omnigent.workbench")]),

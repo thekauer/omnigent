@@ -234,3 +234,56 @@ describe("product menus in the registry", () => {
     expect(send?.tooltip).toBeUndefined();
   });
 });
+
+describe("a replacement that keeps the built-in's label", () => {
+  /** The host's fork and share in `view/title`, and the tools' replacement commands (not drawn). */
+  function labelledRegistry(replacementTitle: string, third: string): MenuRegistry {
+    const registry = new MenuRegistry();
+    add(
+      registry,
+      "omnigent.workbench",
+      {
+        commands: [
+          { command: "workbench.action.fork", title: "Fork" },
+          { command: "workbench.action.share", title: "Share" },
+        ],
+        menus: {
+          "view/title": [
+            { command: "workbench.action.fork", group: "navigation@1" },
+            { command: "workbench.action.share", group: "navigation@2" },
+          ],
+        },
+      },
+      true,
+    );
+    add(registry, TOOLS, {
+      commands: [
+        { command: "acme.tools.fork", title: replacementTitle },
+        { command: "acme.tools.plain", title: third },
+      ],
+      menus: { "view/title": [{ command: "acme.tools.plain" }] },
+    });
+    return registry;
+  }
+
+  it("is drawn in the built-in's place when its title is the built-in's own label", () => {
+    const registry = labelledRegistry("Fork", "Other");
+    const product = { replace: { "workbench.action.fork": "acme.tools.fork" } };
+    const items = registry.resolve("view/title", { lookup, product });
+    expect(items.map((item) => item.id)).toContain("acme.tools.fork");
+    expect(items.find((item) => item.id === "acme.tools.fork")?.title).toBe("Fork");
+  });
+
+  it("is still refused when its title reads like another built-in's label", () => {
+    const registry = labelledRegistry("Share", "Other");
+    const product = { replace: { "workbench.action.fork": "acme.tools.fork" } };
+    const items = registry.resolve("view/title", { lookup, product });
+    expect(items.map((item) => item.id)).not.toContain("acme.tools.fork");
+  });
+
+  it("does not exempt a third party's entry that is no replacement", () => {
+    const registry = labelledRegistry("Fork", "Fork");
+    const items = registry.resolve("view/title", { lookup });
+    expect(items.map((item) => item.id)).not.toContain("acme.tools.plain");
+  });
+});

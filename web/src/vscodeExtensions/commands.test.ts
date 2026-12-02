@@ -265,3 +265,65 @@ describe("executeBuiltIn under the product's gate", () => {
     }
   });
 });
+
+describe("a command id in a loaded extension's namespace", () => {
+  it("is refused for a shorter owner: the longest loaded extension id owns it", () => {
+    const loaded = ["acme.menus", "acme"];
+    expect(commandIdProblem("acme", "acme.menus.product.run", loaded)).toMatch(
+      /loaded extension 'acme\.menus'/,
+    );
+    // The owner's own namespace, and a loaded id that isn't a prefix, stay allowed.
+    expect(commandIdProblem("acme", "acme.tools.run", loaded)).toBeUndefined();
+    expect(commandIdProblem("acme.menus", "acme.menus.product.run", loaded)).toBeUndefined();
+  });
+
+  it("compares extension ids without case, as the host loads them", () => {
+    expect(commandIdProblem("acme", "acme.MENUS.run", ["ACME.menus"])).toMatch(/loaded/);
+  });
+
+  it("is checked at registration against the registry's loaded extensions", () => {
+    const commands = new CommandRegistry();
+    commands.setLoadedExtensions(() => ["acme.menus"]);
+    expect(() => commands.register("acme", "acme.menus.product.run", () => 1)).toThrow(
+      /loaded extension 'acme\.menus'/,
+    );
+    expect(() => commands.register("acme.menus", "acme.menus.run", () => 1)).not.toThrow();
+  });
+});
+
+describe("the settled gate", () => {
+  it("waits for the product's answer before routing a run, then routes it under that policy", async () => {
+    const commands = new CommandRegistry();
+    const handler = vi.fn(() => "ran");
+    commands.register("acme.tools", "acme.tools.run", handler);
+    let hidden = false;
+    let settle = () => {};
+    const pending = new Promise<void>((release) => {
+      settle = release;
+    });
+    let unsettled: Promise<void> | undefined = pending;
+    commands.setGate(
+      (id) =>
+        hidden && id === "acme.tools.run" ? { refused: `'${id}' is hidden` } : { command: id },
+      () => unsettled,
+    );
+    const run = commands.execute("acme.tools.run", [], () => {});
+    // The server's answer hides the command before the run is routed.
+    await Promise.resolve();
+    hidden = true;
+    unsettled = undefined;
+    settle();
+    await expect(run).rejects.toThrow("is hidden");
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("runs at once when the policy has settled", async () => {
+    const commands = new CommandRegistry();
+    commands.register("acme.tools", "acme.tools.run", () => "ran");
+    commands.setGate(
+      (id) => ({ command: id }),
+      () => undefined,
+    );
+    await expect(commands.execute("acme.tools.run", [], () => {})).resolves.toBe("ran");
+  });
+});

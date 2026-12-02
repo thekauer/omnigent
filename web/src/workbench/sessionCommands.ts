@@ -1,9 +1,10 @@
 // Built-in session commands (menus plan MN5): `omnigent.session.<action>` takes `{ sessionId }`
-// from every caller (a menu, the palette, an extension's `executeCommand`). A mounted surface of
-// the session (its row or header) runs its own action and is authoritative: an action it doesn't
-// offer is refused. Without one, the host's session command host (`shell/SessionCommandHost`)
-// runs the action for any cached session the user can act on. A destructive action opens the
-// host's confirmation, so it holds whoever calls it.
+// from every caller (a menu, the palette, an extension's `executeCommand`). The run happens in the
+// mount the command is run in (the active one): the newest surface of the session in that mount
+// that offers the action runs it, and a surface that doesn't offer it is passed over (the row
+// below, or the host). With none, the mount's session command host (`shell/SessionCommandHost`,
+// one per mount) runs it for a cached session that mount can act on, and no host refuses. A
+// destructive action opens the confirmation of the mount that runs it, so it holds whoever calls.
 import type { QueryClient } from "@tanstack/react-query";
 
 import { Disposable } from "@/vscodeExtensions/base";
@@ -117,13 +118,14 @@ export function offeredSessionAction(
 /** The host's runner for an action no surface is mounted for; it refuses what it can't run. */
 export type SessionCommandHost = (sessionId: string, action: SessionActionName) => Promise<void>;
 
-let host: SessionCommandHost | undefined;
+/** Each mount's host (keyed by its scope, as its surfaces are): a run reaches its own mount's only. */
+const hosts = new WeakMap<object, SessionCommandHost>();
 
-/** Installs the host (the app shell); returns its removal. */
-export function setSessionCommandHost(next: SessionCommandHost): () => void {
-  host = next;
+/** Installs `mount`'s host (its app shell); returns its removal. */
+export function setSessionCommandHost(mount: object, next: SessionCommandHost): () => void {
+  hosts.set(mount, next);
   return () => {
-    if (host === next) host = undefined;
+    if (hosts.get(mount) === next) hosts.delete(mount);
   };
 }
 
@@ -141,20 +143,22 @@ export function sessionIdArg(command: string, args: unknown): string {
 }
 
 /**
- * Runs `action` for the session in `args`: the newest mounted surface that offers it, else the
- * host; with neither, the command refuses.
+ * Runs `action` for the session in `args` in `mount`: the newest mounted surface of that mount that
+ * offers it, else the mount's host; with neither, the command refuses.
  */
 export async function runSessionAction(
   command: string,
   action: SessionActionName,
   args: unknown,
+  mount: object = activeWorkbenchScope(),
 ): Promise<void> {
   const sessionId = sessionIdArg(command, args);
-  const run = offeredSessionAction(sessionId, action, activeWorkbenchScope());
+  const run = offeredSessionAction(sessionId, action, mount);
   if (run) {
     await run();
     return;
   }
+  const host = hosts.get(mount);
   if (!host) throw new Error(`${command}: the session is not open here`);
   await host(sessionId, action);
 }

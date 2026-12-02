@@ -93,15 +93,8 @@ export function ownsCommand(
   command: string,
   loaded: Iterable<string> = [],
 ): boolean {
-  if (commandIdProblem(extensionId, command) !== undefined) return false;
-  // Extension ids compare case-insensitively, as the host loads them.
-  const id = extensionId.toLowerCase();
-  const name = command.toLowerCase();
-  for (const other of loaded) {
-    const otherId = other.toLowerCase();
-    if (otherId.length > id.length && name.startsWith(`${otherId}.`)) return false;
-  }
-  return true;
+  const owners = [...loaded];
+  return commandIdProblem(extensionId, command, owners) === undefined;
 }
 
 interface CommandEntry {
@@ -115,6 +108,8 @@ interface MenuEntry {
   readonly builtIn: boolean;
   /** A built-in entry the product replaced: it runs the replacement, drawn in its place. */
   readonly replacesBuiltIn?: true;
+  /** The built-in command the replacement took the place of (its own target). */
+  readonly replacedCommand?: string;
   readonly item: MenuItemContribution;
   /** Registration order, for ties. */
   readonly sequence: number;
@@ -611,7 +606,7 @@ export class MenuRegistry {
         ...entry,
         extensionId: this.commandOwner(target) ?? extensionId,
         builtIn: false,
-        ...(builtIn ? { replacesBuiltIn: true as const } : {}),
+        ...(builtIn ? { replacesBuiltIn: true as const, replacedCommand: item.command } : {}),
         item: {
           ...base,
           command: target,
@@ -688,6 +683,8 @@ export class MenuRegistry {
       others += 1;
       return others <= MAX_ENTRIES_PER_MENU;
     });
+    // Replacements whose title is their own target's label (see `keepsOwnLabel`).
+    const exemptSequences = new Set<number>();
     const resolved = capped.flatMap((entry): (ResolvedMenuItem & { sequence: number })[] => {
       const { item, extensionId, builtIn } = entry;
       const group = customizedGroup(customization, keyOf(item), extensionId) ?? item.group;
@@ -784,6 +781,13 @@ export class MenuRegistry {
       }
       const command = this.resolveCommand(item.command, lookup);
       const ownTooltip = builtIn || ownsCommand(extensionId, item.command, owners);
+      // A replacement keeps the replaced built-in's label: its own title is no look-alike of it.
+      const keepsOwnLabel =
+        entry.replacedCommand !== undefined &&
+        titleSkeleton(command.title) ===
+          titleSkeleton(this.commandInfo(entry.replacedCommand)?.title ?? entry.replacedCommand) &&
+        !mixesScripts(command.title);
+      if (keepsOwnLabel) exemptSequences.add(entry.sequence);
       return [
         {
           ...base,
@@ -804,7 +808,8 @@ export class MenuRegistry {
     });
     // A third party's title reading like a built-in entry's in this menu is refused (rule 5).
     const honest = resolved.filter((item) => {
-      if (item.builtIn || !this.looksLikeHost(item.title, builtInTitles)) return true;
+      if (item.builtIn || exemptSequences.has(item.sequence)) return true;
+      if (!this.looksLikeHost(item.title, builtInTitles)) return true;
       this.refuse(item.extensionId, item.id, `titled "${item.title}" looks like a built-in entry`);
       return false;
     });

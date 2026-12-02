@@ -7,6 +7,11 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { configurationService } from "@/configuration/configurationService";
 import { MENU_CUSTOMIZATIONS_SETTING } from "@/menus/menuCustomizations";
+import {
+  mergeProductMenuConfigs,
+  parseProductMenus,
+  standaloneProductMenus,
+} from "@/menus/productMenus";
 import { startBuiltIns, type BuiltInHarness } from "@/test/builtInExtensions";
 import { contributedTitleBarEntries } from "@/workbench/titleBar";
 import { MENU_RECOVERY_CONTEXT_KEY, OPEN_SETTINGS_COMMAND } from "@/workbench/recoveryCommands";
@@ -24,6 +29,7 @@ let harness: BuiltInHarness | undefined;
 afterEach(async () => {
   cleanup();
   configurationService.setPolicy("product", null);
+  standaloneProductMenus.set(null);
   useMountRequests.setState({ request: null });
   runtime.current = undefined;
   await harness?.dispose();
@@ -84,5 +90,20 @@ describe("the recovery item in the title bar, from the real manifest", () => {
     expect(h.runtime.contextKeys.lookup()(MENU_RECOVERY_CONTEXT_KEY)).toBeFalsy();
     draw();
     expect(screen.queryByRole("button", { name: "Open Settings" })).toBeNull();
+  });
+
+  it("draws under a product's menus policy that closes the menus, with the window's key unset", async () => {
+    const h = await started();
+    // A malformed `hidden` entry closes every menu (`closed`); no setting, so the key stays unset.
+    const product = mergeProductMenuConfigs([parseProductMenus({ hidden: ["nocolon"] }, "test")]);
+    act(() => standaloneProductMenus.set(product));
+    expect(h.runtime.contextKeys.lookup()(MENU_RECOVERY_CONTEXT_KEY)).toBeFalsy();
+    const published = contributedTitleBarEntries
+      .getSnapshot()
+      .filter((entry) => entry.command === OPEN_SETTINGS_COMMAND);
+    expect(published.some((entry) => entry.active)).toBe(true);
+    draw();
+    fireEvent.click(screen.getByRole("button", { name: "Open Settings" }));
+    expect(useMountRequests.getState().request?.action).toBe("openSettings");
   });
 });

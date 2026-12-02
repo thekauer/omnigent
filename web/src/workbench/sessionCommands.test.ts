@@ -61,7 +61,7 @@ describe("runSessionAction", () => {
     const remove = setSessionActions("s2", standaloneWorkbenchScope, () => offered);
     offered = {};
     const host = vi.fn(async () => {});
-    const removeHost = setSessionCommandHost(host);
+    const removeHost = setSessionCommandHost(standaloneWorkbenchScope, host);
     await runSessionAction("omnigent.session.rename", "rename", { sessionId: "s2" });
     expect(host).toHaveBeenCalledWith("s2", "rename");
     remove();
@@ -126,7 +126,7 @@ describe("registerSessionCommands", () => {
 describe("the host path", () => {
   it("runs the action through the host when no surface is mounted", async () => {
     const host = vi.fn(async () => {});
-    const remove = setSessionCommandHost(host);
+    const remove = setSessionCommandHost(standaloneWorkbenchScope, host);
     await runSessionAction("omnigent.session.mute", "mute", { sessionId: "hosted" });
     expect(host).toHaveBeenCalledWith("hosted", "mute");
     remove();
@@ -140,7 +140,7 @@ describe("the host path", () => {
 
   it("hands an action no mounted surface offers to the host", async () => {
     const host = vi.fn(async () => {});
-    const removeHost = setSessionCommandHost(host);
+    const removeHost = setSessionCommandHost(standaloneWorkbenchScope, host);
     const removeSurface = setSessionActions("row", standaloneWorkbenchScope, () => ({
       pin: vi.fn(),
     }));
@@ -152,8 +152,11 @@ describe("the host path", () => {
 
   it("keeps the host installed until its own removal runs", async () => {
     const first = vi.fn(async () => {});
-    const removeFirst = setSessionCommandHost(first);
-    const removeSecond = setSessionCommandHost(vi.fn(async () => {}));
+    const removeFirst = setSessionCommandHost(standaloneWorkbenchScope, first);
+    const removeSecond = setSessionCommandHost(
+      standaloneWorkbenchScope,
+      vi.fn(async () => {}),
+    );
     removeSecond();
     removeFirst();
     await expect(
@@ -219,5 +222,45 @@ describe("palette rows", () => {
     for (const action of SESSION_ACTION_NAMES) {
       expect(declared.get(sessionCommandId(action))).toBe(true);
     }
+  });
+});
+
+describe("the session command hosts, per mount", () => {
+  it("runs an action in the mount it is run in, and only there", async () => {
+    const mountA = {};
+    const mountB = {};
+    const hostA = vi.fn(async () => {});
+    const hostB = vi.fn(async () => {});
+    const removeA = setSessionCommandHost(mountA, hostA);
+    const removeB = setSessionCommandHost(mountB, hostB);
+    await runSessionAction("omnigent.session.mute", "mute", { sessionId: "s1" }, mountB);
+    expect(hostB).toHaveBeenCalledWith("s1", "mute");
+    expect(hostA).not.toHaveBeenCalled();
+    removeA();
+    removeB();
+  });
+
+  it("refuses in a mount with no host, even when another mount has one", async () => {
+    const hostA = vi.fn(async () => {});
+    const removeA = setSessionCommandHost({}, hostA);
+    await expect(
+      runSessionAction("omnigent.session.mute", "mute", { sessionId: "s1" }, {}),
+    ).rejects.toThrow("omnigent.session.mute: the session is not open here");
+    expect(hostA).not.toHaveBeenCalled();
+    removeA();
+  });
+
+  it("a surface of one mount never runs for another", async () => {
+    const mountA = {};
+    const mountB = {};
+    const pin = vi.fn();
+    const removeSurface = setSessionActions("s2", mountA, () => ({ pin }));
+    await expect(
+      runSessionAction("omnigent.session.pin", "pin", { sessionId: "s2" }, mountB),
+    ).rejects.toThrow("not open here");
+    expect(pin).not.toHaveBeenCalled();
+    await runSessionAction("omnigent.session.pin", "pin", { sessionId: "s2" }, mountA);
+    expect(pin).toHaveBeenCalledOnce();
+    removeSurface();
   });
 });

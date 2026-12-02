@@ -332,3 +332,43 @@ describe("the product's lockViewLocations", () => {
     }
   });
 });
+
+describe("the migration under a product lock on workbench.view.hidden", () => {
+  it("keeps the navigation hide out of the menus: the lock's value is the user's, and the slot holds", () => {
+    const service = configuration();
+    service.setPolicy("product", { locked: { [VIEW_HIDDEN_SETTING]: ["omnigent.files.view"] } });
+    const store = new LayoutStateStore();
+    store.set(LAYOUT_SLOTS.hiddenNavigationEntries, { "omnigent.openUsage": true });
+    const refs = [{ id: "omnigent.openUsage", extensionId: "omnigent.workbench" }];
+    expect(migrateLayoutIntent(store, service, refs, undefined, true)).toBe("kept");
+    // Nothing was written into the menus key, so the product's lock on the view key isn't undone.
+    expect(service.inspect(MENU_CUSTOMIZATIONS_SETTING).userValue).toBeUndefined();
+    expect(store.get(LAYOUT_SLOTS.hiddenNavigationEntries)).toEqual({ "omnigent.openUsage": true });
+    expect(service.getValue(VIEW_HIDDEN_SETTING)).toEqual(["omnigent.files.view"]);
+  });
+});
+
+describe("the migration keeps the comments of the settings JSON", () => {
+  it("adds the moved views to a list with comments in it, and keeps the comments", () => {
+    storeSettingsText(
+      [
+        "{",
+        '  "workbench.view.hidden": [',
+        "    // the user's own note",
+        '    "omnigent.files.view"',
+        "  ]",
+        "}",
+        "",
+      ].join("\n"),
+    );
+    const service = configuration();
+    const store = legacyStore();
+    expect(migrateLayoutIntent(store, service)).toBe("migrated");
+    const text = JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY) ?? "{}").text as string;
+    expect(text).toContain("// the user's own note");
+    expect(service.inspect(VIEW_HIDDEN_SETTING).userValue).toEqual([
+      "omnigent.files.view",
+      "acme.tools.list",
+    ]);
+  });
+});
