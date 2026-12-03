@@ -40,7 +40,8 @@ describe("ContributedWelcome", () => {
       viewsWelcome: [
         {
           view: "omnigent.newSession.landing",
-          contents: "Welcome to [Acme](command:acme.welcome.about)\n[Start a project](command:acme.welcome.start)",
+          contents:
+            "Welcome to [Acme](command:acme.welcome.about)\n[Start a project](command:acme.welcome.start)",
         },
       ],
     });
