@@ -1,13 +1,21 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
-import { capToastText, MAX_TOAST_TEXT, runWithProgress, toastNotifications } from "./progress";
+import {
+  capToastText,
+  MAX_TOAST_ITEM,
+  MAX_TOAST_TEXT,
+  runWithProgress,
+  toastItems,
+  toastNotifications,
+} from "./progress";
 import { recordingNotifications } from "./testServices";
 
 vi.mock("sonner", () => ({
   toast: {
     loading: vi.fn(() => "toast-1"),
     success: vi.fn(),
+    warning: vi.fn(),
     error: vi.fn(),
     dismiss: vi.fn(),
   },
@@ -103,5 +111,41 @@ describe("extension toast titles", () => {
     toastNotifications.openProgress(long).close("failed");
     expect(toast.loading).toHaveBeenCalledWith(capped);
     expect(toast.error).toHaveBeenCalledWith(capped, expect.anything());
+  });
+});
+
+describe("toast items", () => {
+  it("resolves to the item the button chose, and to undefined on dismiss", async () => {
+    const chosen = toastNotifications.choose("info", "Saved", ["Undo", "View"]);
+    const options = vi.mocked(toast.success).mock.calls[0]![1]!;
+    expect(options.action).toMatchObject({ label: "Undo" });
+    expect(options.cancel).toMatchObject({ label: "View" });
+    (options.cancel as unknown as { onClick: () => void }).onClick();
+    // The button's click also dismisses the toast; the first answer stands.
+    options.onDismiss?.({} as never);
+    await expect(chosen).resolves.toBe("View");
+
+    const dismissed = toastNotifications.choose("error", "Failed", ["Retry"]);
+    vi.mocked(toast.error).mock.calls[0]![1]!.onDismiss?.({} as never);
+    await expect(dismissed).resolves.toBeUndefined();
+  });
+
+  it("shows a warning with its items through the warning toast", async () => {
+    void toastNotifications.choose("warning", "Careful", ["Go"]);
+    expect(toast.warning).toHaveBeenCalledWith(
+      "Careful",
+      expect.objectContaining({ action: expect.objectContaining({ label: "Go" }) }),
+    );
+  });
+
+  it("refuses a non-string item, an empty one, and more than two", () => {
+    expect(() => toastItems("showInformationMessage", ["ok", 3])).toThrow(TypeError);
+    expect(() => toastItems("showInformationMessage", ["  "])).toThrow(/non-empty string/);
+    expect(() => toastItems("showInformationMessage", ["a", "b", "c"])).toThrow(/at most 2/);
+  });
+
+  it("caps each title at the menu title length", () => {
+    const [title] = toastItems("showInformationMessage", ["y".repeat(200)]);
+    expect(title).toBe("y".repeat(MAX_TOAST_ITEM));
   });
 });

@@ -138,6 +138,56 @@ describe("commands API", () => {
   });
 });
 
+describe("window message items (menus plan MN12, decision 16)", () => {
+  it("resolves to the chosen item, and undefined when the toast is dismissed", async () => {
+    const { api, notifications } = setup();
+    notifications.answer("Retry");
+    await expect(api.window.showErrorMessage("Failed", "Retry", "Cancel")).resolves.toBe("Retry");
+    notifications.answer(undefined);
+    await expect(api.window.showWarningMessage("Careful", "Undo")).resolves.toBeUndefined();
+    expect(notifications.shown.map(({ kind, toast, items }) => [kind, toast, items])).toEqual([
+      ["choose", "error", ["Retry", "Cancel"]],
+      ["choose", "warning", ["Undo"]],
+    ]);
+  });
+
+  it("shows a message without items as a plain toast of its kind", async () => {
+    const { api, notifications } = setup();
+    await expect(api.window.showWarningMessage("Heads up")).resolves.toBeUndefined();
+    await expect(api.window.showInformationMessage("Done")).resolves.toBeUndefined();
+    expect(notifications.shown.map(({ kind, title }) => [kind, title])).toEqual([
+      ["warning", "Heads up"],
+      ["info", "Done"],
+    ]);
+  });
+
+  it("refuses more than two items, and an item that is not a title", async () => {
+    const { api, notifications } = setup();
+    await expect(api.window.showInformationMessage("Pick", "a", "b", "c")).rejects.toThrow(
+      /at most 2 items/,
+    );
+    await expect(
+      api.window.showInformationMessage("Pick", { title: "Object" } as unknown as string),
+    ).rejects.toThrow(/non-empty string/);
+    await expect(api.window.showInformationMessage("Pick", "  \u202E ")).rejects.toThrow(
+      /non-empty string/,
+    );
+    // A modal options object is not an item: the second argument is refused, not ignored.
+    await expect(
+      api.window.showErrorMessage("Pick", { modal: true } as unknown as string),
+    ).rejects.toThrow(/non-empty string/);
+    expect(notifications.shown).toEqual([]);
+  });
+
+  it("draws each item's title as a plain one-line title of at most 80 characters", async () => {
+    const { api, notifications } = setup();
+    const long = `Open\u202E ${"x".repeat(120)}`;
+    await api.window.showInformationMessage("Pick", "Line\none", long);
+    const [shown] = notifications.shown;
+    expect(shown?.items).toEqual(["Line one", `Open ${"x".repeat(75)}`]);
+  });
+});
+
 describe("window API", () => {
   it("withProgress resolves with the task's value and shows failures", async () => {
     const { api, notifications } = setup();

@@ -37,6 +37,8 @@ import {
   type ProgressNotification,
   type ProgressReport,
   type ProgressReporter,
+  toastItems,
+  type ToastKind,
 } from "./progress";
 import { SessionHeaderItemAlignment, type SessionHeaderItemRegistry } from "./sessionHeaderItems";
 import type { SessionsService } from "./sessionsService";
@@ -677,13 +679,32 @@ export function createExtensionApi(
     return tracked;
   }
 
-  function showMessage(kind: "info" | "error", message: string): Promise<undefined> {
+  /**
+   * A toast of `kind`. Without items it is a plain toast (as before); with items it resolves to
+   * the chosen item, or undefined when it is dismissed (menus plan, decision 16).
+   */
+  function showMessage(
+    kind: ToastKind,
+    name: string,
+    message: unknown,
+    items: readonly unknown[],
+  ): Promise<string | undefined> {
     if (disposed) {
-      refuse(kind === "info" ? "showInformationMessage" : "showErrorMessage");
-    } else {
-      services.notifications[kind](String(message));
+      refuse(name);
+      return Promise.resolve(undefined);
     }
-    return Promise.resolve(undefined);
+    let choices: string[];
+    try {
+      choices = toastItems(name, items);
+    } catch (error) {
+      return Promise.reject(error);
+    }
+    const text = String(message);
+    if (choices.length === 0) {
+      services.notifications[kind](text);
+      return Promise.resolve(undefined);
+    }
+    return services.notifications.choose(kind, text, choices);
   }
 
   const api: OmnigentApi = {
@@ -712,8 +733,12 @@ export function createExtensionApi(
       createPlanView,
       createPullRequestView,
       withProgress,
-      showInformationMessage: (message: string) => showMessage("info", message),
-      showErrorMessage: (message: string) => showMessage("error", message),
+      showInformationMessage: (message: string, ...items: string[]) =>
+        showMessage("info", "showInformationMessage", message, items),
+      showWarningMessage: (message: string, ...items: string[]) =>
+        showMessage("warning", "showWarningMessage", message, items),
+      showErrorMessage: (message: string, ...items: string[]) =>
+        showMessage("error", "showErrorMessage", message, items),
       layout: Object.freeze({
         isPartVisible: (part: omnigent.WorkbenchPart) => isPart(part) && layout.isVisible(part),
         getPartSize: (part: omnigent.WorkbenchPart): omnigent.PartSize | undefined => {

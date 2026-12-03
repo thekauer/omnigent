@@ -28,6 +28,19 @@ export function plainText(value: unknown, max: number): string | undefined {
 }
 
 /**
+ * A run of inline text (a piece of a line that continues around a link): format characters, bidi
+ * controls and `$(icon)` syntax dropped, runs of spaces and tabs made one space, its spaces at the
+ * ends kept, at most `max` characters.
+ */
+export function plainRun(value: string, max: number): string {
+  const text = value
+    .replace(INVISIBLE, "")
+    .replace(ICON_SYNTAX, "")
+    .replace(/[ \t]{2,}/g, " ");
+  return Array.from(text).slice(0, max).join("");
+}
+
+/**
  * Letters other scripts draw like Latin ones: a hand-kept subset of Unicode's confusables
  * (Cyrillic, Greek, Armenian, Lisu, Devanagari, IPA, small capitals, Cherokee), plus digits and
  * signs read as letters. A title of one script alone is mapped too (`titleSkeleton("օո")`).

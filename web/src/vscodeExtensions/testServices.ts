@@ -20,7 +20,11 @@ import { ViewContainerRegistry } from "@/workbench/viewContainers";
 import { WorkspaceService } from "./workspaceService";
 
 export interface RecordedNotification {
-  kind: "progress" | "info" | "error";
+  kind: "progress" | "info" | "warning" | "error" | "choose";
+  /** The buttons a toast with items drew (the chosen one is the answer, not recorded here). */
+  items?: readonly string[];
+  /** The kind of a toast with items. */
+  toast?: "info" | "warning" | "error";
   title: string;
   messages: (string | undefined)[];
   closed: boolean;
@@ -28,10 +32,18 @@ export interface RecordedNotification {
 }
 
 /** Notifications that record what an extension showed. */
-export function recordingNotifications(): Notifications & { shown: RecordedNotification[] } {
+export function recordingNotifications(): Notifications & {
+  shown: RecordedNotification[];
+  /** Queues the answers the next toasts with items resolve to, in order. */
+  answer: (...chosen: (string | undefined)[]) => void;
+} {
   const shown: RecordedNotification[] = [];
+  const answers: (string | undefined)[] = [];
   return {
     shown,
+    answer(...chosen) {
+      answers.push(...chosen);
+    },
     openProgress(title) {
       const entry: RecordedNotification = { kind: "progress", title, messages: [], closed: false };
       shown.push(entry);
@@ -49,8 +61,23 @@ export function recordingNotifications(): Notifications & { shown: RecordedNotif
     info(message) {
       shown.push({ kind: "info", title: message, messages: [], closed: true });
     },
+    warning(message) {
+      shown.push({ kind: "warning", title: message, messages: [], closed: true });
+    },
     error(message) {
       shown.push({ kind: "error", title: message, messages: [], closed: true });
+    },
+    // The next queued answer (none queued: a dismissal).
+    choose(kind, message, items) {
+      shown.push({
+        kind: "choose",
+        title: message,
+        messages: [],
+        closed: true,
+        items,
+        toast: kind,
+      });
+      return Promise.resolve(answers.shift());
     },
   };
 }

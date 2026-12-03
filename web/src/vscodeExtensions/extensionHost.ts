@@ -20,6 +20,7 @@ import { registerFileCommands } from "@/workbench/fileCommands";
 import { registerReviewFileCommands } from "@/workbench/reviewFileCommands";
 import { registerWorkspaceTabCommands } from "@/workbench/workspaceTabCommands";
 import { registerAccountCommands } from "@/workbench/accountCommands";
+import { registerHostToastCommands } from "@/workbench/hostToastCommands";
 import { registerRowMenuCommands } from "@/workbench/rowMenuFamilies";
 import { registerSectionCommands } from "@/workbench/sectionCommands";
 import { registerSessionCommands } from "@/workbench/sessionCommands";
@@ -150,6 +151,8 @@ export function createExtensionRuntime(options: ExtensionRuntimeOptions = {}): E
   // The row menus' commands (automation, workflow, grid, inbox) and the account commands (MN11).
   const rowMenuCommands = registerRowMenuCommands(commands);
   const accountCommands = registerAccountCommands(commands);
+  // The host's toast buttons as commands (`omnigent.toast.*`, menus plan MN12).
+  const toastCommands = registerHostToastCommands(commands);
   // The diff review file and folder commands (`omnigent.scm.*`, menus plan MN10).
   const reviewFileCommands = registerReviewFileCommands(commands);
   // The settings JSON's completions for the layout keys: the views and containers there are.
@@ -378,6 +381,7 @@ export function createExtensionRuntime(options: ExtensionRuntimeOptions = {}): E
       workspaceTabCommands.dispose();
       rowMenuCommands.dispose();
       accountCommands.dispose();
+      toastCommands.dispose();
       reviewFileCommands.dispose();
       layoutSettingsSchema.dispose();
       settingsSubscription.dispose();

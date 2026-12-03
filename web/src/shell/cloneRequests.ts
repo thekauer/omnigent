@@ -1,4 +1,9 @@
 import { toast } from "sonner";
+import {
+  OPEN_CLONE_COMMAND,
+  hostToastAction,
+  registerHostToastCommand,
+} from "@/workbench/hostToastCommands";
 
 /** Receives a clone's outcome while a form shows the clone. */
 export interface CloneListener {
@@ -20,6 +25,20 @@ export interface CloneRequest {
 // Running clones by source, cutoff and kind, so a reopened form shows the running
 // clone instead of starting a duplicate.
 export const pendingClones = new Map<string, CloneRequest>();
+// The Open action of each success toast still up, by fork id (the toast's button runs `omnigent.toast.openClone`).
+const openClones = new Map<string, () => void>();
+
+/** The `{ forkId }` the Open command gets: it opens a clone whose success toast is up, once. */
+function runOpenClone(arg: unknown): void {
+  const forkId =
+    typeof arg === "object" && arg !== null ? (arg as { forkId?: unknown }).forkId : undefined;
+  if (typeof forkId !== "string") return;
+  const open = openClones.get(forkId);
+  openClones.delete(forkId);
+  open?.();
+}
+
+registerHostToastCommand(OPEN_CLONE_COMMAND, (arg) => runOpenClone(arg));
 const subscribers = new Set<() => void>();
 
 export function cloneKey(
@@ -75,12 +94,14 @@ export function finishClone(
   if ("forkId" in outcome) {
     const { forkId } = outcome;
     if (listener) listener.onSuccess(forkId);
-    else
+    else {
+      openClones.set(forkId, () => request.openClone(forkId));
       toast.success("Session created", {
         id: toastId,
         duration: 10_000,
-        action: { label: "Open", onClick: () => request.openClone(forkId) },
+        action: hostToastAction("Open", OPEN_CLONE_COMMAND, { forkId }),
       });
+    }
   } else if (listener) {
     listener.onError(outcome.error);
   } else {

@@ -849,11 +849,27 @@ declare module "omnigent" {
       task: (progress: Progress<ProgressReport>) => R | Promise<R>,
     ): Promise<R>;
 
-    /** Show a short success or information message. Resolves at once. */
-    export function showInformationMessage(message: string): Promise<undefined>;
+    /**
+     * Show a short success or information message. With items (at most two buttons, each a
+     * short title), resolves to the title of the button chosen, or `undefined` when the toast is
+     * dismissed or times out. Without items it resolves to `undefined` at once.
+     */
+    export function showInformationMessage(
+      message: string,
+      ...items: string[]
+    ): Promise<string | undefined>;
 
-    /** Show an error message. Resolves at once. */
-    export function showErrorMessage(message: string): Promise<undefined>;
+    /** Show a warning message; items and the result as `showInformationMessage`. */
+    export function showWarningMessage(
+      message: string,
+      ...items: string[]
+    ): Promise<string | undefined>;
+
+    /** Show an error message; items and the result as `showInformationMessage`. */
+    export function showErrorMessage(
+      message: string,
+      ...items: string[]
+    ): Promise<string | undefined>;
 
     /**
      * Create a session header item.

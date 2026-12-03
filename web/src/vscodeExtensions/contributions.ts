@@ -1,6 +1,7 @@
 // Reads an extension's `contributes` (views, commands, menus) from its manifest
 // into checked plain data. Problems are warnings: the rest still loads.
 import { isExtensionViewId } from "@/shell/railTabs";
+import { isHostWelcomeId } from "./welcomeContents";
 import { isRailViewIconName } from "@/shell/railViewIcons";
 import { appShortcutsOwning, BUILT_IN_CHORD_OVERRIDES } from "./appKeyChords";
 import { parseWhen, type WhenClause } from "./when";
@@ -447,8 +448,10 @@ function parseViewsWelcome(raw: unknown, warnings: string[]): ViewWelcomeContrib
   }
   raw.slice(0, MAX_ENTRIES).forEach((entry: unknown, index) => {
     const where = `contributes.viewsWelcome[${index}]`;
-    if (!isRecord(entry) || !isExtensionViewId(entry.view)) {
-      warnings.push(`${where}: "view" must be a view id`);
+    // A view id, or a host empty state's id (menus plan MN12: the new session landing and the chat
+    // and side chat empty states draw a contributed welcome only).
+    if (!isRecord(entry) || !(isExtensionViewId(entry.view) || isHostWelcomeId(entry.view))) {
+      warnings.push(`${where}: "view" must be a view id or a host empty state`);
       return;
     }
     if (typeof entry.contents !== "string" || entry.contents.trim() === "") {

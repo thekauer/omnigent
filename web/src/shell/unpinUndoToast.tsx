@@ -8,12 +8,34 @@ import {
 } from "@/hooks/useConversations";
 import { PINNED_LABEL_KEY } from "@/lib/sessionListCache";
 import { readPinnedConversationIds } from "./sidebarNav";
+import {
+  UNDO_UNPIN_COMMAND,
+  hostToastAction,
+  registerHostToastCommand,
+} from "@/workbench/hostToastCommands";
 
 /** How long the post-unpin Undo pill stays up — long enough to catch a mis-click. */
 const UNPIN_UNDO_DURATION_MS = 5000;
 
 /** Stable id so a newer unpin replaces the pill instead of stacking another. */
 const UNPIN_UNDO_TOAST_ID = "unpin-undo";
+
+// The session whose Undo pill is up, and its undo (the toast's button runs `omnigent.toast.undoUnpin`).
+let pendingUnpin: { sessionId: string; undo: () => void } | null = null;
+
+/** The `{ sessionId }` the Undo command gets: it undoes the unpin the pill shows for that session. */
+function runUndoUnpin(arg: unknown): void {
+  const sessionId =
+    typeof arg === "object" && arg !== null
+      ? (arg as { sessionId?: unknown }).sessionId
+      : undefined;
+  if (typeof sessionId !== "string" || pendingUnpin?.sessionId !== sessionId) return;
+  const { undo } = pendingUnpin;
+  pendingUnpin = null;
+  undo();
+}
+
+registerHostToastCommand(UNDO_UNPIN_COMMAND, (arg) => runUndoUnpin(arg));
 
 /** The pin toggle's `mutateAsync` (`useTogglePinnedConversation`). */
 type WritePin = (vars: { id: string; pinned: boolean; pinnedAt?: number }) => Promise<unknown>;
@@ -57,18 +79,22 @@ export function unpinWithUndo(
   const pinnedAt = Number.isFinite(previous) && previous > 0 ? previous : undefined;
   writePin({ id, pinned: false })
     .then(() => {
+      pendingUnpin = {
+        sessionId: id,
+        undo: () => {
+          if (isPinnedNow(queryClient, id, before?.labels?.[PINNED_LABEL_KEY])) return;
+          void writePin({ id, pinned: true, pinnedAt }).catch(() => {});
+        },
+      };
       toast("Unpinned session", {
         id: UNPIN_UNDO_TOAST_ID,
         description: before?.title || undefined,
         duration: UNPIN_UNDO_DURATION_MS,
-        action: {
-          label: "Undo",
-          onClick: () => {
-            if (isPinnedNow(queryClient, id, before?.labels?.[PINNED_LABEL_KEY])) return;
-            void writePin({ id, pinned: true, pinnedAt }).catch(() => {});
-          },
-        },
+        action: hostToastAction("Undo", UNDO_UNPIN_COMMAND, { sessionId: id }),
         testId: "unpin-undo-toast-item",
+        onDismiss: () => {
+          if (pendingUnpin?.sessionId === id) pendingUnpin = null;
+        },
       });
     })
     // The toggle's own onError already rolls the row back and reports it.

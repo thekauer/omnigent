@@ -1,5 +1,6 @@
 // Progress and message notifications for extensions, on the app's toasts.
 import { toast } from "sonner";
+import { plainTitle } from "@/menus/plainText";
 
 /** One open progress notification. */
 export interface ProgressNotification {
@@ -8,10 +9,45 @@ export interface ProgressNotification {
   close: (error?: string) => void;
 }
 
+/** A toast's kind: VS Code's information, warning and error messages. */
+export type ToastKind = "info" | "warning" | "error";
+
+/** Most buttons a toast with items draws (the app's toasts have one action and one cancel). */
+export const MAX_TOAST_ITEMS = 2;
+
+/** The most characters of a toast button's title (menus plan rule 11: as a menu title). */
+export const MAX_TOAST_ITEM = 80;
+
+/**
+ * The button titles of a toast: plain one-line text, at most {@link MAX_TOAST_ITEM} characters
+ * each. Anything else (a non-string, an empty title, too many items) is refused with a TypeError,
+ * so an extension never gets a toast that quietly drops its choices.
+ */
+export function toastItems(name: string, items: readonly unknown[]): string[] {
+  if (items.length > MAX_TOAST_ITEMS) {
+    throw new TypeError(`${name} takes at most ${MAX_TOAST_ITEMS} items`);
+  }
+  return items.map((item) => {
+    const title = typeof item === "string" ? plainTitle(item, MAX_TOAST_ITEM) : undefined;
+    if (title === undefined) throw new TypeError(`${name}: an item must be a non-empty string`);
+    return title;
+  });
+}
+
 export interface Notifications {
   openProgress: (title: string) => ProgressNotification;
   info: (message: string) => void;
+  warning: (message: string) => void;
   error: (message: string) => void;
+  /**
+   * A toast of `kind` with buttons for `items` (plain titles, at most {@link MAX_TOAST_ITEMS}).
+   * Resolves to the chosen item, or undefined when the toast is dismissed or times out.
+   */
+  choose: (
+    kind: ToastKind,
+    message: string,
+    items: readonly string[],
+  ) => Promise<string | undefined>;
 }
 
 const ERROR_DURATION_MS = 12_000;
@@ -55,8 +91,34 @@ export const toastNotifications: Notifications = {
   info(message) {
     toast.success(capToastText(message));
   },
+  warning(message) {
+    toast.warning(capToastText(message), { duration: ERROR_DURATION_MS });
+  },
   error(message) {
     toast.error(capToastText(message), { duration: ERROR_DURATION_MS });
+  },
+  choose(kind, message, items) {
+    return new Promise<string | undefined>((resolve) => {
+      // The first answer wins: a button click also dismisses the toast.
+      let answered = false;
+      const answer = (item: string | undefined) => {
+        if (answered) return;
+        answered = true;
+        resolve(item);
+      };
+      const [first, second] = items;
+      const options = {
+        duration: kind === "info" ? undefined : ERROR_DURATION_MS,
+        action: first === undefined ? undefined : { label: first, onClick: () => answer(first) },
+        cancel: second === undefined ? undefined : { label: second, onClick: () => answer(second) },
+        onDismiss: () => answer(undefined),
+        onAutoClose: () => answer(undefined),
+      };
+      const text = capToastText(message);
+      if (kind === "info") toast.success(text, options);
+      else if (kind === "warning") toast.warning(text, options);
+      else toast.error(text, options);
+    });
   },
 };
 

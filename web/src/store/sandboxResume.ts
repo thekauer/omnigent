@@ -5,6 +5,11 @@
 import { useEffect } from "react";
 import { toast } from "sonner";
 import { create } from "zustand";
+import {
+  RETRY_RESUME_COMMAND,
+  hostToastAction,
+  registerHostToastCommand,
+} from "@/workbench/hostToastCommands";
 
 import { useSessionHostOnline } from "@/hooks/RunnerHealthProvider";
 import { refreshRunnerHealth } from "@/hooks/useRunnerHealth";
@@ -73,13 +78,24 @@ function dispatch(sessionId: string, event: SandboxResumeEvent): void {
     // covers a resume started from ⌘K or a panel that has since closed.
     toast.error(next.message, {
       id: `sandbox-resume:${sessionId}`,
-      action: { label: "Retry", onClick: () => void resumeSandbox(sessionId) },
+      action: hostToastAction("Retry", RETRY_RESUME_COMMAND, { sessionId }),
     });
   }
   if (isSandboxResumeActive(next) || next === undefined) {
     toast.dismiss(`sandbox-resume:${sessionId}`);
   }
 }
+
+// The toast's Retry runs `omnigent.toast.retryResume`: only for a session whose resume is failed.
+registerHostToastCommand(RETRY_RESUME_COMMAND, (arg) => {
+  const sessionId =
+    typeof arg === "object" && arg !== null
+      ? (arg as { sessionId?: unknown }).sessionId
+      : undefined;
+  if (typeof sessionId !== "string") return;
+  if (useSandboxResumeStore.getState().bySession[sessionId]?.phase !== "failed") return;
+  void resumeSandbox(sessionId);
+});
 
 function launchFor(sessionId: string): SandboxStatus | null {
   const chat = useChatStore.getState();

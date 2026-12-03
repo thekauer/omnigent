@@ -37,6 +37,7 @@ import { type KeybindingSource, lookupPrimaryKeybinding } from "@/menus/keybindi
 import { runMenuEntry } from "@/menus/menuRunner";
 import type { ProductKeyedEntries } from "@/menus/productKeyedEntries";
 import type { ProductMenusConfig } from "@/menus/productMenus";
+import { productAllowsContribution, productHidesCommand } from "@/menus/productMenuRules";
 import { mountContextLookup } from "@/workbench/recoveryCommands";
 import { plainTitle, titleSkeleton } from "@/menus/plainText";
 import type { CommandCaller } from "./commands";
@@ -44,6 +45,12 @@ import { createTreeViewModel } from "./treeView";
 import { planContentOf } from "./planContent";
 import { pullRequestContentOf } from "./pullRequestContent";
 import { WORKSPACE_SETTING_NAMES } from "./workspaceService";
+import {
+  type ContributedWelcomeBlock,
+  contributedHostWelcome,
+  isHostWelcomeId,
+  parseWelcomeContents,
+} from "./welcomeContents";
 import {
   type ViewContainerRegistry,
   viewContainers as windowViewContainers,
@@ -171,6 +178,8 @@ export interface ViewsServiceOptions {
   isBuiltInCommand?: (command: string) => boolean;
   /** Where other extensions' `titleBar/*` entries go; the window's by default. */
   titleBar?: ProductKeyedEntries<ContributedTitleBarEntry>;
+  /** Where the host empty states' contributed welcome blocks go; the window's by default. */
+  hostWelcome?: ProductKeyedEntries<ContributedWelcomeBlock>;
   contextKeys: ContextKeyService;
   /** Runs a command with JSON arguments for an extension (the window's command registry). */
   executeCommand: (
@@ -411,6 +420,7 @@ export class ViewsService {
   private readonly unsubscribe: () => void;
   private readonly navigation: ProductKeyedEntries<ContributedNavigationEntry>;
   private readonly titleBar: ProductKeyedEntries<ContributedTitleBarEntry>;
+  private readonly hostWelcome: ProductKeyedEntries<ContributedWelcomeBlock>;
   private workspaceSession: string | undefined;
 
   constructor(options: ViewsServiceOptions) {
@@ -425,6 +435,8 @@ export class ViewsService {
     this.titleBar = options.titleBar ?? contributedTitleBarEntries;
     this.navigation.setResolver((product) => this.navigationEntries(product));
     this.titleBar.setResolver((product) => this.titleBarEntries(product));
+    this.hostWelcome = options.hostWelcome ?? contributedHostWelcome;
+    this.hostWelcome.setResolver((product) => this.hostWelcomeEntries(product));
     // The settings' menu hiding and order changes what every menu draws.
     const customizationsSubscription = this.menuRegistry.onDidChangeCustomizations(() =>
       this.refreshActions(),
@@ -1014,8 +1026,57 @@ export class ViewsService {
     );
   }
 
+  /**
+   * The host empty states' welcome blocks under `product`: each block whose `when` holds, that the
+   * product's `contributions` takes from its extension, with the links of the commands the product
+   * doesn't hide (menus plan, "Product control"; a welcome is keyed by its host id there).
+   */
+  private hostWelcomeEntries(product: ProductMenusConfig): ContributedWelcomeBlock[] {
+    const lookup = this.options.contextKeys.lookup();
+    const blocks: ContributedWelcomeBlock[] = [];
+    for (const { extensionId, entry } of this.welcome) {
+      if (!isHostWelcomeId(entry.view)) continue;
+      if (entry.when && !entry.when.evaluate(lookup)) continue;
+      if (!productAllowsContribution(product, entry.view, extensionId)) continue;
+      // A link runs only a command its owner declares (or a built-in), and the product doesn't hide.
+      const runnable = (command: string) =>
+        this.menuRegistry.commandInfo(command) !== undefined &&
+        !productHidesCommand(product, command);
+      const lines = parseWelcomeContents(entry.contents).flatMap((line) => {
+        if (line.button) return runnable(line.button.command) ? [line] : [];
+        // A link that doesn't run keeps its text, as a plain part.
+        const parts = line.parts.map((part) =>
+          part.command !== undefined && !runnable(part.command)
+            ? { id: part.id, text: part.text }
+            : part,
+        );
+        return [{ ...line, parts }];
+      });
+      if (lines.length === 0) continue;
+      blocks.push(
+        Object.freeze({
+          hostId: entry.view,
+          extensionId,
+          key: `${extensionId}:${blocks.length}`,
+          lines: Object.freeze(lines),
+          run: (command: string) => this.runWelcomeLink(extensionId, command),
+        }),
+      );
+    }
+    return blocks;
+  }
+
+  /** Runs a welcome link's command for the extension whose welcome it is, if it is enabled. */
+  private runWelcomeLink(extensionId: string, command: string): void {
+    if (!this.menuRegistry.isEnabled(command, this.options.contextKeys.lookup())) return;
+    this.options.executeCommand(command, [], { extensionId }).catch((error: unknown) => {
+      this.options.showError(`${command}: ${errorText(error)}`);
+    });
+  }
+
   private refreshActions(): void {
     const lookup = this.options.contextKeys.lookup();
+    this.hostWelcome.refresh();
     for (const [viewId, entry] of this.views) {
       const actions = this.titleActions(viewId);
       const key = actionsKeyOf(actions);

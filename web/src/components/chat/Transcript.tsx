@@ -67,6 +67,7 @@ import {
 } from "@/components/chat/chatBubbleParts";
 import { TranscriptPaletteCommands } from "@/components/chat/TranscriptPaletteCommands";
 import { usePeerSessionMessageDisplay } from "@/lib/peerSessionMessagePreferences";
+import { ContributedWelcome } from "@/vscodeExtensions/ContributedWelcome";
 import { SCROLL_RESTORE_BUDGET_MS } from "@/shell/useScrollRestore";
 import {
   isActiveWorkbenchScope,
@@ -472,6 +473,7 @@ function TranscriptImpl({
                         : "Send a message to get started."}
                     </p>
                   </div>
+                  <ContributedWelcome hostId="omnigent.chat.empty" />
                 </ConversationEmptyState>
               )
             ) : (

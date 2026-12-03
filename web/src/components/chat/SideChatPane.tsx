@@ -66,6 +66,7 @@ import { ComposerAttachments } from "@/components/ComposerAttachments";
 import { ComposerLocalReviewChips } from "@/components/composer/ComposerLocalReviewChips";
 import { ReplyDraftBlocks } from "@/components/composer/ReplyDraftBlocks";
 import { Button } from "@/components/ui/button";
+import { ContributedWelcome } from "@/vscodeExtensions/ContributedWelcome";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import {
   EMPTY_SIDE_CHAT_COMPOSER,
@@ -654,6 +655,7 @@ export function SideChatPane({
               {!fullSession && (
                 <p className="max-w-[36ch] text-sm text-muted-foreground">{EMPTY_STATE_BODY}</p>
               )}
+              <ContributedWelcome hostId="omnigent.sideChat.empty" />
             </div>
           ) : (
             <div ref={listRef} className="flex flex-col gap-4">

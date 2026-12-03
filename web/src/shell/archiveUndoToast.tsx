@@ -3,6 +3,12 @@ import { toast } from "sonner";
 
 import type { useNavigate } from "@/lib/routing";
 import { undoArchiveConversations, type Conversation } from "@/hooks/useConversations";
+import {
+  UNDO_ARCHIVE_COMMAND,
+  VIEW_ARCHIVED_COMMAND,
+  hostToastAction,
+  registerHostToastCommand,
+} from "@/workbench/hostToastCommands";
 
 type NavigateFn = ReturnType<typeof useNavigate>;
 
@@ -117,13 +123,17 @@ export function showArchiveUndoToast(
   toast(`Archived ${count} ${count === 1 ? "session" : "sessions"}`, {
     id: ARCHIVE_UNDO_TOAST_ID,
     duration: remaining,
-    action: { label: "Undo", onClick: runUndo },
-    cancel: { label: "View archived", onClick: runViewArchived },
+    action: hostToastAction("Undo", UNDO_ARCHIVE_COMMAND),
+    cancel: hostToastAction("View archived", VIEW_ARCHIVED_COMMAND),
     testId: "archive-undo-toast-item",
     onAutoClose: clearBatch,
     onDismiss: clearBatch,
   });
 }
+
+// The toast's buttons are host commands (menus plan MN12); each handler is the one it ran before.
+registerHostToastCommand(UNDO_ARCHIVE_COMMAND, () => runUndo());
+registerHostToastCommand(VIEW_ARCHIVED_COMMAND, () => runViewArchived());
 
 /** Test-only: drop the pending Undo batch so cases don't leak module state. */
 export function resetArchiveUndoBatchForTests(): void {

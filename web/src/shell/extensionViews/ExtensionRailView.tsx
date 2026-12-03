@@ -74,6 +74,8 @@ import { ViewPullRequests } from "./ViewPullRequests";
 import type { WorkspaceBridge } from "../workspaceBridge";
 import { ViewPlan } from "./ViewPlan";
 import { ariaKeyShortcuts } from "@/menus/keybindingLabels";
+import { WelcomeLines } from "@/vscodeExtensions/ContributedWelcome";
+import { parseWelcomeContents } from "@/vscodeExtensions/welcomeContents";
 import {
   entryTooltip,
   type MenuViewEntry,
@@ -488,56 +490,16 @@ function ViewMessageLine({
  * show: a line holding only a command link is a button, other links are inline.
  */
 function ViewWelcome({ view }: { view: RailView }) {
+  const lines = view.welcome.flatMap((block) => parseWelcomeContents(block.contents));
   return (
     <div data-slot="view-welcome" className="flex flex-col gap-2 p-2 text-sm text-muted-foreground">
-      {view.welcome.flatMap((block, blockIndex) =>
-        block.contents
-          .split("\n")
-          .filter((line) => line.trim() !== "")
-          .map((line, lineIndex) => {
-            const key = `${blockIndex}:${lineIndex}`;
-            const alone = /^\s*\[([^\]]+)\]\(command:([A-Za-z0-9._-]+)\)\s*$/.exec(line);
-            if (alone) {
-              return (
-                <Button
-                  key={key}
-                  type="button"
-                  size="sm"
-                  className="w-full"
-                  onClick={() => view.host?.runCommand(alone[2])}
-                >
-                  {alone[1]}
-                </Button>
-              );
-            }
-            return <WelcomeLine key={key} view={view} line={line} />;
-          }),
-      )}
+      <WelcomeLines
+        lines={lines}
+        run={(command) => view.host?.runCommand(command)}
+        buttonClassName="w-full"
+      />
     </div>
   );
-}
-
-function WelcomeLine({ view, line }: { view: RailView; line: string }) {
-  const parts: ReactNode[] = [];
-  let last = 0;
-  for (const match of line.matchAll(MESSAGE_LINK)) {
-    const index = match.index ?? 0;
-    if (index > last) parts.push(line.slice(last, index));
-    const command = match[2];
-    parts.push(
-      <button
-        key={index}
-        type="button"
-        className="cursor-pointer text-foreground underline"
-        onClick={() => view.host?.runCommand(command)}
-      >
-        {match[1]}
-      </button>,
-    );
-    last = index + match[0].length;
-  }
-  if (last < line.length) parts.push(line.slice(last));
-  return <p className="break-words">{parts}</p>;
 }
 
 /** A task the view shows progress for (`withProgress` with the view's location). */

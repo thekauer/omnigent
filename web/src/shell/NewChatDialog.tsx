@@ -110,6 +110,7 @@ import {
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ContributedWelcome } from "@/vscodeExtensions/ContributedWelcome";
 import { Spinner } from "@/components/ui/spinner";
 import { iconForAgent } from "@/components/agentIcon";
 import claudeCodeLogo from "@/assets/claude-code-logo.svg";
@@ -7630,6 +7631,7 @@ function NewChatLandingContent({
               </p>
             )}
             {isMobileViewport && workspaceControls}
+            {floating ? null : <ContributedWelcome hostId="omnigent.newSession.landing" />}
           </div>
         )}
         {/* Drop cue, spanning the landing surface. */}
