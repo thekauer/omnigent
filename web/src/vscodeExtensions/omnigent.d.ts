@@ -853,6 +853,12 @@ declare module "omnigent" {
      * Show a short success or information message. With items (at most two buttons, each a
      * short title), resolves to the title of the button chosen, or `undefined` when the toast is
      * dismissed or times out. Without items it resolves to `undefined` at once.
+     *
+     * The message is plain text (at most 500 characters); an item is a plain one-line title (at
+     * most 80 characters) and may not read like a button of the host's own toasts ("Undo",
+     * "View archived", "Open", "Retry"), which rejects. At most 5 of an extension's toasts
+     * (messages and progress) are shown at once: past that a toast is not shown and resolves to
+     * `undefined`.
      */
     export function showInformationMessage(
       message: string,
@@ -984,8 +990,88 @@ declare module "omnigent" {
     /**
      * Run a command registered in the page or by an extension's Node entry.
      * Rejects when the command does not exist or fails.
+     *
+     * Arguments and the result are plain JSON copies (frozen for the handler). A built-in
+     * command takes the args its menus pass (see {@link MenuArgs}) and validates them. The
+     * product's `hiddenCommands` refuse a command and its `replace` runs another in its place;
+     * while the product's policy is still loading the call waits for it (at most 10 seconds,
+     * then it rejects). A built-in command that deletes, runs or changes something without a
+     * dialog of its own asks the user in the host's confirmation first, and rejects when the
+     * user cancels; the account commands (`omnigent.signOut`, `omnigent.switchServer`,
+     * `omnigent.addServer`) and the host's toast buttons (`omnigent.toast.*`) reject an
+     * extension's call.
      */
     export function executeCommand<T = unknown>(command: string, ...rest: unknown[]): Promise<T>;
+  }
+
+  /** The menu ids `contributes.menus` takes; others warn and are left out. */
+  export type MenuId = keyof MenuArgs;
+
+  /**
+   * The first argument a menu entry's command gets, by menu id: a frozen plain-JSON copy of the
+   * surface's ids (content only where the gesture is the content: a code block, a selection).
+   * `undefined` for a menu without args.
+   */
+  export interface MenuArgs {
+    readonly commandPalette: undefined;
+    readonly "view/title": undefined;
+    readonly "viewContainer/title": undefined;
+    readonly "sidebar/navigation": undefined;
+    readonly "titleBar/left": undefined;
+    readonly "titleBar/center": undefined;
+    readonly "titleBar/right": undefined;
+    readonly "session/context": { readonly sessionId: string };
+    readonly "session/new": { readonly projectId?: string };
+    readonly "project/context": { readonly projectId: string };
+    readonly "conversations/section/title": undefined;
+    readonly "chat/title": { readonly sessionId: string };
+    readonly "chat/message/title": {
+      readonly sessionId: string;
+      readonly messageId: string;
+      readonly role: "user" | "assistant" | "error";
+    };
+    readonly "chat/codeBlock/title": {
+      readonly sessionId: string;
+      readonly messageId: string;
+      readonly language: string;
+      readonly code: string;
+    };
+    readonly "chat/selection": { readonly sessionId: string; readonly text: string };
+    readonly "chat/input": { readonly sessionId?: string };
+    readonly "chat/input/add": { readonly sessionId?: string };
+    readonly "explorer/context": {
+      readonly path: string;
+      readonly isDirectory: boolean;
+      readonly relativePath: string | null;
+    };
+    readonly "editor/title": { readonly path: string };
+    readonly "editor/context": { readonly path: string };
+    readonly "editor/title/context": { readonly tabId: string };
+    readonly "view/item/context": {
+      readonly view: string;
+      readonly item: {
+        readonly id: string;
+        readonly label: string;
+        readonly contextValue: string | null;
+        /** The row's resource path, when it has one. */
+        readonly resourceUri: string | null;
+      };
+    };
+    readonly "workspace/newTab": undefined;
+    readonly "scm/resourceState/context": {
+      readonly path: string;
+      readonly previousPath?: string;
+      readonly change: "added" | "modified" | "deleted";
+    };
+    readonly "scm/resourceFolder/context": { readonly path: string };
+    readonly "scm/title": undefined;
+    readonly "terminal/context": { readonly terminalId: string };
+    readonly "terminal/title/context": { readonly paneId: string };
+    readonly "accounts/context": undefined;
+    readonly "automation/context": { readonly automationId: string };
+    readonly "workflow/context": { readonly workflowId: string };
+    readonly "grid/context": { readonly gridId: string };
+    readonly "inbox/item/context": { readonly itemId: string };
   }
 
   /** A session's host, as a reconnect provider sees it. Plain data. */

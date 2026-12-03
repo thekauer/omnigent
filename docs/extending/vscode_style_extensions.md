@@ -1362,6 +1362,227 @@ dev/
 
 Plain ESM with `// @ts-check`; no build step.
 
+## Menus reference
+
+Every menu, toolbar and action strip of the app is one menu of one registry (`web/src/menus/`,
+[menus plan](menus_plan.md)). This section is the extension author's reference; the plan has the
+decisions, the milestones and the open items. The typings name the ids and args: `MenuId` and
+`MenuArgs` in `omnigent.d.ts`.
+
+### Menu ids
+
+A `contributes.menus` key that isn't one of these warns and is left out. "Kind" is how the menu
+draws: a `toolbar` draws its `navigation` group inline and the rest in a "..." overflow, a `list`
+is a dropdown or right-click menu. "Built-in entries from" is the built-in extension whose
+manifest holds the stock items; a menu with none is drawn only when a third party contributes
+(stock shows nothing new). Every menu has the window's context keys too (`config.*`, the
+extensions' own keys).
+
+| Menu id | Kind | Built-in entries from | Context keys | Args | Host icons refused |
+|---|---|---|---|---|---|
+| `view/title` | toolbar, submenus | omnigent.files, omnigent.changes, omnigent.agents | `view` | none | none |
+| `viewContainer/title` | toolbar | (none) | `viewContainer` | none | none |
+| `commandPalette` | list | omnigent.workbench, omnigent.projects (gates only) | none | none | none |
+| `sidebar/navigation` | list | omnigent.conversations | none | none | none |
+| `session/context` | list, submenus | omnigent.sessions | `omnigent.sessionMenu`, `omnigent.session.archived`, `omnigent.session.pinned`, `omnigent.session.owner`, `omnigent.session.running` | `{ sessionId }` | none |
+| `project/context` | list, submenus | omnigent.projects | `omnigent.project.custom` | `{ projectId }` | none |
+| `conversations/section/title` | toolbar, submenus | omnigent.projects | `omnigent.conversationSection`, `omnigent.projects.*` (menu, canSort, canExpandAll, canCollapseAll, canSelect) | none | none |
+| `session/new` | list, submenus | (none) | none | `{ projectId? }` | none |
+| `chat/message/title` | toolbar | omnigent.chat | `chatMessageRole`, `chatMessagePending` | `{ sessionId, messageId, role }` | `check` |
+| `chat/codeBlock/title` | toolbar | omnigent.chat | `chatCodeBlockLanguage`, `omnigent.chat.canRunInShell`, `omnigent.chat.codeWrap` | `{ sessionId, messageId, language, code }` | none |
+| `chat/selection` | toolbar | omnigent.chat | `omnigent.chat.canAskInSideChat` | `{ sessionId, text }` | `messages-square` |
+| `chat/input` | toolbar | omnigent.chat (`builtInItem` `addMenu`) | `omnigent.chatInput.*` (attachShown, attachAvailable, sideChatShown, sideChatAvailable, goalShown, goalAvailable, planShown, planAvailable, planActive, goalActive, workflow, workflowList, projects, disabled) | `{ sessionId? }` | `plus` |
+| `chat/input/add` | list | omnigent.chat | `omnigent.chatInput.*` (attachShown, attachAvailable, sideChatShown, sideChatAvailable, goalShown, goalAvailable, planShown, planAvailable, planActive, goalActive, workflow, workflowList, projects, disabled) | `{ sessionId? }` | none |
+| `chat/title` | toolbar | omnigent.sessions (host controls as `builtInItem`s) | `omnigent.sessionMenu`, `omnigent.session.owner`, `omnigent.session.archived`, `omnigent.session.canShare`, `omnigent.session.canFork`, `omnigent.layoutWidth` | `{ sessionId }` | `messages-square` |
+| `explorer/context` | list, submenus | omnigent.files | `explorerResourceIsFolder`, `resourceFilename`, `resourceExtname`, `resourcePath`, `omnigent.files.can*` (OpenInNewTab, OpenAsRoot, CopyPath, CopyRelativePath, CopyLink, Reveal, OpenInVSCode, OpenInCursor) | `{ path, isDirectory, relativePath }` | none |
+| `editor/title` | toolbar | (none) | `resourceFilename`, `resourceExtname` | `{ path }` | `eye`, `eye-off`, `code`, `list`, `file-diff`, `search`, `folder-tree` |
+| `editor/context` | list, submenus | (none) | `resourceFilename`, `resourceExtname` | `{ path }` | none |
+| `editor/title/context` | list | omnigent.workspace | `omnigent.tabPinned`, `omnigent.tab.can*` (Close, CloseOthers, TogglePin, MoveLeft, MoveRight, Reopen) | `{ tabId }` | none |
+| `view/item/context` | list, submenus | (none) | `view`, `viewItem` | `{ view, item: { id, label, contextValue, resourceUri } }` | none |
+| `workspace/newTab` | list, submenus | (none) | none | none | none |
+| `scm/resourceState/context` | list, submenus | omnigent.changes | `omnigent.diffSource`, `omnigent.scm.can*` (ViewFile, OpenInNewTab, ToggleRich, OpenOnCodeHost, CopyPath, CopyRelativePath, CopyPreviousPath, CopyLink, Reveal, OpenInVSCode, OpenInCursor) | `{ path, previousPath?, change }` | none |
+| `scm/resourceFolder/context` | list, submenus | omnigent.changes | `omnigent.diffSource`, `omnigent.scm.can*` (ToggleFolder, CopyPath, CopyRelativePath) | `{ path }` | none |
+| `scm/title` | toolbar, submenus | (none) | `omnigent.diffSource` | none | `list-tree`, `search`, `filter`, `arrow-down-wide-narrow`, `file-diff` |
+| `terminal/context` | list, submenus | (none) | `terminalFocus` | `{ terminalId }` | none |
+| `terminal/title/context` | list, submenus | (none; the strip draws its own items) | `omnigent.pane.primary`, `omnigent.pane.zoomed` | `{ paneId }` | none |
+| `titleBar/left` | toolbar | omnigent.workbench | none | none | none |
+| `titleBar/center` | toolbar | omnigent.workbench | none | none | none |
+| `titleBar/right` | toolbar | omnigent.workbench | none | none | none |
+| `accounts/context` | list | omnigent.accounts (servers as `builtInSubmenu` `servers`) | `omnigent.signedIn`, `omnigent.accounts.native` | none | none |
+| `automation/context` | list | omnigent.automations | `omnigent.automation.*` (triggerMode, readOnly, shareShown, shareBlocked, cloneShown, paused) | `{ automationId }` | none |
+| `workflow/context` | list | omnigent.workflows | `omnigent.workflow.*` (draft, cloning, canCreateAutomation, canDelete) | `{ workflowId }` | none |
+| `grid/context` | list | omnigent.grid | none | `{ gridId }` | none |
+| `inbox/item/context` | list | omnigent.inbox | none | `{ itemId }` | none |
+
+Reserved, not registered: `chat/message/context` (no message right-click exists), `scm/change/title`
+(hunk actions), `menuBar/*` (the desktop app's menu). They warn as unknown ids.
+
+Context key families (each set by the surface from its own model, for that surface's evaluation
+only, never written to the window's store):
+
+- `omnigent.session.*`: the session the menu is for: `owner`, `archived`, `pinned`, `running`,
+  `pending`, `can<Action>` (whether the menu offers the action now: `canPin`, `canShare`,
+  `canFork`, `canDelete`, ...), `shareBlocked` and `forkBlocked` (shown, disabled), `hasPrevious`
+  and `hasNext` (custom order), `hasTasks`, `hasWorkspace`, and the phone menu's folded views
+  (`viewItems`, `workspaceItems`).
+- `omnigent.sessionMenu`: the place: `sidebar`, `header` or `kanban`.
+- `omnigent.project.custom` (a first-class project, with an id) and `omnigent.projects.*` (the
+  Projects header: `menu`, `canSort`, `canExpandAll`, `canCollapseAll`, `canSelect`);
+  `omnigent.conversationSection` (`projects`; `sessions` is reserved).
+- `chatMessageRole` (`user`, `assistant`, `error`), `chatMessagePending`, `chatCodeBlockLanguage`,
+  `omnigent.chat.can*` and `omnigent.chat.codeWrap`; `omnigent.chatInput.*` (each "+" action
+  `<action>Shown` and `<action>Available`, `planActive`, `goalActive`, `workflow`, `workflowList`,
+  `projects`, `disabled`).
+- `explorerResourceIsFolder`, `resourceFilename`, `resourceExtname`, `resourcePath` (VS Code's),
+  `omnigent.files.can*`; `omnigent.diffSource` (`changes`; `pullRequest` reserved) and
+  `omnigent.scm.can*`; `omnigent.tabPinned` and `omnigent.tab.can*`; `omnigent.pane.primary`,
+  `omnigent.pane.zoomed`; `terminalFocus`.
+- `omnigent.signedIn`, `omnigent.accounts.native`; `omnigent.automation.*`,
+  `omnigent.workflow.*` (each row's state); `omnigent.layoutWidth`; `omnigent.menus.recovery`
+  (a product's menus value failed closed: the recovery item draws).
+
+### Entries
+
+`contributes.menus["<menu id>"]` is a list of entries (VS Code's shape):
+
+| Field | Meaning |
+|---|---|
+| `command` | The command; its title, icon, `toggled` and `enablement` come from the command's owner |
+| `submenu` | Instead of `command`: a `contributes.submenus` id, in a menu that takes submenus |
+| `alt` | The command shown and run while Alt is held; a third party's must be its own command |
+| `when` | Shown while it holds, under the menu's context keys (1024 characters, depth 32) |
+| `group` | `name@order`: groups sort by name, `navigation` first; `inline` draws on a row (`view/item/context`) |
+| `tooltip` | Plain text; drawn only on the command owner's entry |
+
+- Sorting: by group, then `@order`, then title, then registration. A third party's entries in a
+  host menu draw after the built-in groups, in groups of their own (a product's `order` may place
+  them); a third party's `navigation` entry joins its own group, never the built-ins'.
+- One entry per command per menu: an entry whose `when` holds, then the owner's or a built-in's.
+- Caps: 20 entries per extension per menu, 200 per menu, 10 submenus per extension (ids under the
+  extension's id), nested 3 deep; 2 inline buttons per third party per toolbar (and per title bar
+  region).
+- `tone` (`destructive`) and `builtInItem` / `builtInSubmenu` are for built-in extensions only.
+- A click resolves the entry again under the drawing surface's keys and its mount's product
+  policy: an entry gone, disabled or without its `alt` runs nothing. The command gets the menu's
+  args (the table) as its first argument, a frozen plain-JSON copy; a menu without args passes
+  none. A row shows the command's key: the app's shortcut for a built-in, else the first
+  `contributes.keybindings` entry whose `when` holds and that the key would run.
+- A third party's entry shows its extension's name: secondary text in a menu, the tooltip on a
+  toolbar.
+
+`contributes.submenus`: `{ id, label, icon? }`, `id` under the extension's id; drawn as a nested
+menu (a dropdown naming the toggled entry in a title bar).
+
+### Commands and the Command Palette
+
+`contributes.commands`: `{ command, title, icon?, toggled?, category?, enablement? }`. `title` is
+plain text, one line, at most 80 characters (format and bidi characters and `$(icon)` dropped);
+`icon` a name from the icon allowlist; `toggled` a `when` (the button gets `aria-pressed`);
+`category` prefixes the palette row (`Category: Title`); `enablement` a `when` that disables the
+command in every menu, button, navigation row, palette row and keybinding (a disabled command's
+key passes on). `commands.executeCommand` still runs a disabled command, as in VS Code.
+
+Every command a third party declares has a row in both palettes, under "Extensions", with its icon,
+its key and its extension's name, unless:
+
+- its owner's `contributes.menus["commandPalette"]` entry's `when` doesn't hold (`"false"` hides
+  it), or the settings hide it (`workbench.menus.customizations` under `commandPalette`), or the
+  product hides it (`hiddenCommands`);
+- it declares `"omnigent.requiresArgs": true` (it needs a menu's args).
+
+The row is greyed ("Not available now") while `enablement` doesn't hold, and is re-checked when
+accepted. Built-in commands keep the palette's own rows; a product's `hiddenCommands` and
+`replace` apply to them too.
+
+Built-in commands take the same args from every caller (a menu, the palette, an extension's
+`executeCommand`) and validate them. The families, each listed in the mapping rows above:
+`omnigent.session.*` and `omnigent.project.*` (`{ sessionId }`, `{ projectId }`),
+`omnigent.chat.*` (the message, code block, selection and composer args), `omnigent.files.*`
+(`{ path, isDirectory? }`), `omnigent.scm.*` (`{ path }`), `omnigent.workspace.*` (`{ tabId }`),
+`omnigent.automation.*`, `omnigent.workflow.*`, `omnigent.grid.*`, `omnigent.inbox.dismiss.*`
+(the row's id), the account commands and `omnigent.toast.*`. What a caller may run:
+
+| Commands | An extension's call (or its menu entry, item or link) |
+|---|---|
+| Session `stop`, `delete`, `leave`; project `delete` | Open the host's confirmation, as for every caller |
+| Automation `runNow`, `clone`, `pauseToggle`, `delete`; workflow `run`, `clone`; grid `delete`; every inbox dismiss reason | Open the host's confirmation in the mount first (the row's label, the extension's id); refused when cancelled (and the extension's next requests for 5 seconds), when another confirmation is open, or when the row stops offering the action or changes what was confirmed. The host's own runs (the row's menu, the palette) don't ask, as before |
+| Automation `edit`, `share`; workflow `createAutomation`, `delete`; grid `rename` | Open the host's own dialog or inline editor, as a click does |
+| `omnigent.signOut`, `omnigent.switchServer`, `omnigent.addServer` | Refused: the host's account menu only |
+| `omnigent.toast.*` | Refused: the host's own toasts only |
+| Surface-only commands (session `rename`, `showAgentInfo`, `moveUp`, `moveDown`; `omnigent.files.openInNewTab`, `.openAsRoot`; `omnigent.workspace.*`; row commands) | Run only while the surface that offers them is on screen in the mount, else refused |
+| `omnigent.files.*`, `omnigent.scm.*` | A plain workspace path (no `..` segment, also with trailing dots or spaces; no control characters) that a surface of the mount shows; refused when two sessions' surfaces show it |
+
+Built-in extensions' callers (the `omnigent` and `workbench` publishers) count as the host, except
+for the account and toast commands, which refuse any caller.
+
+### Hiding and order: `workbench.menus.customizations`
+
+Settings JSON only, no UI: `{ "<menu id or submenu id>": { "hidden": [<command or submenu id,
+or * pattern>], "order": { "<id>": "group@order" } } }`; `"*"` as the menu id hides in every
+menu. The title bar's built-in items are `builtInItem:<kind>`, the side bar navigation's built-in
+rows are their command ids. Layers, lowest first: the manifests, then every
+`configurationDefaults` (an extension's naming only its own entries; a built-in's any), then the
+product's default (`product.settings`), then the user's value; a menu's `hidden` in a higher
+layer replaces the lower layers' for that menu. Under a product lock of the key (or of the menu,
+`product.menus.lock`) the user's value isn't read. The settings JSON editor completes the menu
+ids and each menu's ids, and reports unknown menus, ids or patterns that name nothing, and
+malformed `group@order` values. Removing the key resets.
+
+### Product control: `product.menus`
+
+From the embed's `product` prop, `web/product.json` and the server's `product: menus:` on
+`/v1/info` (snake_case there), merged per key and per mount:
+
+| Key | Effect |
+|---|---|
+| `hidden` | `"<menu id>:<id or pattern>"`: removed from that menu |
+| `hiddenCommands` | Ids or patterns (case-insensitive): gone from every menu, both palettes and keybindings, and refused to run, `executeCommand` included |
+| `replace` | `{ "<built-in command>": "<command>" }`: in place everywhere (menus, palette rows, keys, `executeCommand`); a chain or an unregistered target hides the item |
+| `order` | `{ "<menu id>": { "<id>": "group@order" } }`: a trusted rule, so it places third-party entries too |
+| `contributions` | `{ "<menu id or *>": { allow?, deny? } }`: extension id patterns for third-party entries (also the host welcome ids) |
+| `lock` | `true` or menu ids: the user's hiding and order are not read there |
+
+The product's `hidden`, `hiddenCommands`, `replace` and `lock` apply over the user's setting.
+Malformed input fails closed (a menu closes to all but the recovery item, or to third-party
+entries); the full table is in the plan's "Product control". While a product's policy is pending
+(the server hasn't answered `/v1/info`), a third party's command run waits for it, at most 10
+seconds, then is refused; a host run waits at most 1.5 seconds and only where a product source
+holds a menus block, so stock never waits.
+
+### Empty states and toasts
+
+- `contributes.viewsWelcome` on the host ids `omnigent.newSession.landing`,
+  `omnigent.chat.empty` and `omnigent.sideChat.empty` (`contributes.viewsWelcome` above): plain text with command
+  links, at most 3 blocks per extension per host id; the product's `contributions` keyed by the
+  host id and its `hiddenCommands` apply.
+- `window.showInformationMessage`, `showWarningMessage`, `showErrorMessage`: up to two item
+  titles (plain, at most 80 characters, not reading like the host's toast buttons "Undo",
+  "View archived", "Open" or "Retry"); at most 5 of an extension's toasts (messages and
+  `withProgress` notifications) shown at once, past that a message is not shown and resolves to
+  `undefined`, and a progress task runs with no notification.
+
+### Security rules
+
+The plan's table ("Security rules") in short: a command's title, icon, tooltip, `enablement` and
+`toggled` are its owner's (the longest loaded extension id it starts with); one entry per command
+per menu, never the first registered; third-party entries after the built-ins, with provenance;
+plain one-line titles, refused when they read like a host label of the same surface (case-folded,
+confusables skeleton, mixed scripts) or use a host toolbar's icon (the "Host icons refused" column);
+`tone: "destructive"` and host toolbars' `navigation` for built-ins only; the caps above; menu ids
+host-registered, submenu ids under the extension's id; an extension's `setContext` writes only keys
+under its own id; args are frozen JSON copies and built-in commands validate them, destructive ones
+confirming in host UI whoever calls; welcome contents and toast text plain; product locks never fail
+open.
+
+### Per mount
+
+The registry and the extension host are one per window; each mounted app (an embed, the standalone
+app) evaluates its menus under its own context keys and its own `product.menus`. A menu, palette row,
+title bar button or navigation row runs its command in the mount that drew it (that mount activates
+first); a built-in command acts only on the surfaces of the mount it runs in, and its dialogs open
+there. Menus portal into the mount's overlay root. The user's `workbench.menus.customizations` is
+the window's (settings are per window).
+
 ## VS Code to Omnigent mapping
 
 | VS Code                                                              | Omnigent prototype                                            | Notes                                               |
@@ -1385,13 +1606,13 @@ Plain ESM with `// @ts-check`; no build step.
 | `commands.registerCommand`, `commands.executeCommand`                | same                                                          | JSON args and results; page or Node                 |
 | `window.withProgress`                                                | same                                                          | Notification by default; `{ title }`                |
 | `ProgressLocation.Window`                                            | `withProgress({ location: { hostId } })`                      | Inline at one host's badge and menu                 |
-| `window.showInformationMessage`, `showWarningMessage`, `showErrorMessage` | same                                                 | Toasts; up to two item titles, resolving to the chosen one or `undefined` |
+| `window.showInformationMessage`, `showWarningMessage`, `showErrorMessage` | same                                                 | Toasts; up to two item titles, resolving to the chosen one or `undefined`; at most 5 shown per extension; host toast labels refused |
 | `window.createOutputChannel(name, { log: true })`                    | `window.createOutputChannel(name)` (Node only)                | Lines go to the dev server output                   |
 | `workspace.registerRemoteAuthorityResolver`                          | `hosts.registerReconnectProvider`                             | For "Reconnect host"; plain host data               |
 | `import * as vscode from "vscode"` in `main`                         | `import * as omnigent from "omnigent/node"`                   | A smaller API than the page's                       |
 | `contributes.views` (view containers)                                | same, keyed by `omnigent.rightPanel`, `omnigent.conversations` or a contributed container; `when`, `visibility`, `contextualTitle`, `initialSize` (layout plan L3) | Rail views are tabs; side bar views stack. No `type: "webview"` |
 | `contributes.viewsContainers` (`activitybar`, `panel`)               | same, plus `secondarySidebar` (layout plan L3)                | VS Code moves views to the secondary side bar instead |
-| `contributes.viewsWelcome`                                           | same; host ids `omnigent.newSession.landing`, `omnigent.chat.empty`, `omnigent.sideChat.empty` | `[text](command:id)` links; no other markdown; in host empty states only when contributed |
+| `contributes.viewsWelcome`                                           | same; host ids `omnigent.newSession.landing`, `omnigent.chat.empty`, `omnigent.sideChat.empty` | `[text](command:id)` links; no other markdown; in host empty states only when contributed, at most 3 blocks per extension per host id |
 | `contributes.menus["viewContainer/title"]`                           | same, group `navigation`                                      | `viewContainer` context key                         |
 | Activity bar, `workbench.activityBar.location` (`default`, `top`, `bottom`, `hidden`) | same (layout plan L4); `hidden` by default | `workbench.activityBar.order` and `.hidden` in the settings JSON (no drag or menu); Accounts and Manage at the bottom at `default` |
 | `workbench.view.<container>`, `workbench.action.toggleActivityBarVisibility`, `focusActivityBar`; `activeViewlet`, `activityBarVisible` | same (layout plan L4) | View: Reset Layout is `workbench.action.resetLayout` |
@@ -1448,7 +1669,7 @@ Plain ESM with `// @ts-check`; no build step.
 | (none)                                                               | `window.layout`: `isPartVisible(part)`, `getPartSize(part)`, `sideBarLocation`, `activeViewContainer`, `width`; `onDidChangePartVisibility`, `onDidChangeActiveViewContainer`, `onDidChangeLayout` (layout plan L10) | Plain data and change events, no setters; `part` is a `workbench.parts.*` id; follows the active app |
 | `auxiliaryBarMaximized`, `sideBarFocus`, `auxiliaryBarFocus`, `focusedView` context keys | same (layout plan L10) | Focus inside the part's or the view's element of the active app |
 | (none)                                                               | `titleBarVisible` and `omnigent.layoutWidth` (`phone`, `band`, `desktop`) context keys | The title bar part on screen; the width class `window.layout.width` reads (layout plan L10) |
-| `contributes.submenus` and submenu menus                             | same, in `view/title`                                         | Drawn as a dropdown naming the toggled entry        |
+| `contributes.submenus` and submenu menus                             | same, in the menus that take submenus ([Menus reference](#menus-reference)) | Drawn as a nested menu, or a dropdown naming the toggled entry in a title bar |
 | `TreeView.message` as a `MarkdownString` with command links          | `[text](command:id)` in a plain string                        | No other markdown                                   |
 | `SourceControl.inputBox`                                             | `TreeView.searchInput` with `contributes.views[].searchInput` | Query, toggles and fields; per chat session         |
 | `workspace.findTextInFiles`, `TextSearchQuery`                       | same, plus `validateTextSearchQuery`                          | One result list, not a match callback               |
