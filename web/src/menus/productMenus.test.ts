@@ -9,6 +9,8 @@ import {
   ProductMenusPolicy,
   productMenusCost,
   standaloneProductMenus,
+  PRODUCT_MENUS_EXTENSION_WAIT_MS,
+  whenActiveProductMenusAllowRun,
   whenActiveProductMenusSettled,
 } from "./productMenus";
 
@@ -263,5 +265,40 @@ describe("whenActiveProductMenusSettled", () => {
     vi.advanceTimersByTime(1);
     await expect(waiting).resolves.toBeUndefined();
     expect(standaloneProductMenus.settled()).toBe(false);
+  });
+});
+
+describe("whenActiveProductMenusAllowRun", () => {
+  afterEach(() => {
+    standaloneProductMenus.setSettled(true);
+    standaloneProductMenus.setAnswered(true);
+    vi.useRealTimers();
+  });
+
+  it("never waits once the server has answered", () => {
+    expect(whenActiveProductMenusAllowRun(true)).toBeUndefined();
+    expect(whenActiveProductMenusAllowRun(false)).toBeUndefined();
+  });
+
+  it("holds a third party's run until the server answers, even with no menus source yet", async () => {
+    // Settled (no source holds menus) but not answered: a host run goes, a third party's waits.
+    standaloneProductMenus.setAnswered(false);
+    expect(whenActiveProductMenusAllowRun(false)).toBeUndefined();
+    const waiting = whenActiveProductMenusAllowRun(true);
+    expect(waiting).toBeDefined();
+    standaloneProductMenus.setAnswered(true);
+    await expect(waiting).resolves.toBeUndefined();
+  });
+
+  it("refuses a third party's run when the answer doesn't come in time", async () => {
+    vi.useFakeTimers();
+    standaloneProductMenus.setAnswered(false);
+    const waiting = whenActiveProductMenusAllowRun(true);
+    const outcome = waiting?.then(
+      () => "ran",
+      (error: unknown) => (error instanceof Error ? error.message : "refused"),
+    );
+    vi.advanceTimersByTime(PRODUCT_MENUS_EXTENSION_WAIT_MS);
+    await expect(outcome).resolves.toMatch(/has not arrived yet/);
   });
 });

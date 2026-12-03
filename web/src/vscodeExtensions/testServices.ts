@@ -58,14 +58,17 @@ export function recordingNotifications(): Notifications & {
         },
       };
     },
-    info(message) {
+    info(message, onClose) {
       shown.push({ kind: "info", title: message, messages: [], closed: true });
+      onClose?.();
     },
-    warning(message) {
+    warning(message, onClose) {
       shown.push({ kind: "warning", title: message, messages: [], closed: true });
+      onClose?.();
     },
-    error(message) {
+    error(message, onClose) {
       shown.push({ kind: "error", title: message, messages: [], closed: true });
+      onClose?.();
     },
     // The next queued answer (none queued: a dismissal).
     choose(kind, message, items) {

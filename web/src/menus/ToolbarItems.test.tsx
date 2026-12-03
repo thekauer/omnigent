@@ -104,15 +104,21 @@ describe("a third party's inline toolbar button", () => {
 });
 
 describe("a host toolbar's icons a third party may not use", () => {
-  it.each([
+  it.each<[string, string]>([
     [MenuIds.chatInput, "plus"],
     [MenuIds.chatSelection, "messages-square"],
     [MenuIds.chatTitle, "messages-square"],
     [MenuIds.chatMessageTitle, "check"],
+    ...["eye", "eye-off", "code", "list", "file-diff", "search", "folder-tree"].map(
+      (icon): [string, string] => [MenuIds.editorTitle, icon],
+    ),
+    ...["list-tree", "search", "filter", "arrow-down-wide-narrow", "file-diff"].map(
+      (icon): [string, string] => [MenuIds.scmTitle, icon],
+    ),
   ])("refuses the %s icon '%s' on that toolbar, with a dev warning", (menuId, icon) => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     // A command id of its own per menu: the registry warns once per refused entry.
-    const id = `acme.icons.${menuId.replace(/[^a-z]/gi, "")}`;
+    const id = `acme.icons.${`${menuId}${icon}`.replace(/[^a-z]/gi, "")}`;
     contribute("acme.icons", {
       commands: [{ command: id, title: "Reserved icon", icon }],
       menus: { [menuId]: [{ command: id, group: "acme@0" }] },

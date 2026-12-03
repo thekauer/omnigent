@@ -141,14 +141,56 @@ describe("commands API", () => {
 describe("window message items (menus plan MN12, decision 16)", () => {
   it("resolves to the chosen item, and undefined when the toast is dismissed", async () => {
     const { api, notifications } = setup();
-    notifications.answer("Retry");
-    await expect(api.window.showErrorMessage("Failed", "Retry", "Cancel")).resolves.toBe("Retry");
+    notifications.answer("Try again");
+    await expect(api.window.showErrorMessage("Failed", "Try again", "Cancel")).resolves.toBe(
+      "Try again",
+    );
     notifications.answer(undefined);
-    await expect(api.window.showWarningMessage("Careful", "Undo")).resolves.toBeUndefined();
+    await expect(api.window.showWarningMessage("Careful", "Revert")).resolves.toBeUndefined();
     expect(notifications.shown.map(({ kind, toast, items }) => [kind, toast, items])).toEqual([
-      ["choose", "error", ["Retry", "Cancel"]],
-      ["choose", "warning", ["Undo"]],
+      ["choose", "error", ["Try again", "Cancel"]],
+      ["choose", "warning", ["Revert"]],
     ]);
+  });
+
+  it("refuses an item that reads like a host toast button", async () => {
+    const { api, notifications } = setup();
+    await Promise.all(
+      ["Undo", "view archived", "Оpen", "RETRY"].map((label) =>
+        expect(api.window.showInformationMessage("Pick", label)).rejects.toThrow(
+          /reads like a button of the host's toasts/,
+        ),
+      ),
+    );
+    expect(notifications.shown).toEqual([]);
+  });
+
+  it("refuses a toast while five of the extension's toasts are up", async () => {
+    const { api, notifications } = setup();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      // Toasts with items stay up until answered: queue no answer for the first five.
+      let release: (() => void) | undefined;
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const choose = notifications.choose.bind(notifications);
+      notifications.choose = (kind, message, items) =>
+        held.then(() => choose(kind, message, items));
+      const open = Array.from({ length: 5 }, (_, index) =>
+        api.window.showInformationMessage(`Toast ${index}`, "Pick"),
+      );
+      await expect(api.window.showInformationMessage("Sixth")).resolves.toBeUndefined();
+      expect(notifications.shown).toEqual([]);
+      expect(warn).toHaveBeenCalledOnce();
+      release?.();
+      await Promise.all(open);
+      // Closed toasts free their places.
+      await api.window.showInformationMessage("Again");
+      expect(notifications.shown.map((entry) => entry.title)).toContain("Again");
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it("shows a message without items as a plain toast of its kind", async () => {

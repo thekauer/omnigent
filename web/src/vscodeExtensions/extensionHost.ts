@@ -68,7 +68,7 @@ import {
 import { brandNamesNow } from "@/lib/branding";
 import { MenuRegistry } from "@/menus/menuRegistry";
 import { routeProductCommand } from "@/menus/productMenuRules";
-import { activeProductMenus, whenActiveProductMenusSettled } from "@/menus/productMenus";
+import { activeProductMenus, whenActiveProductMenusAllowRun } from "@/menus/productMenus";
 import { WorkspaceService } from "./workspaceService";
 
 export interface ExtensionRuntime {
@@ -222,11 +222,12 @@ export function createExtensionRuntime(options: ExtensionRuntimeOptions = {}): E
   );
   // The product's `hiddenCommands` (refused) and `replace` apply to the window's runs, under the
   // active mount's policy (menus plan, "Product control").
-  // A run waits for the product's answer (`/v1/info`) before it is routed: a command the server now
-  // hides never runs under the last-known policy (menus plan, "Product control").
+  // A third party's run waits for the server's answer (`/v1/info`) before it is routed, and is
+  // refused if it doesn't come; a host run waits briefly only where a source holds product menus
+  // (menus plan, "Settled gate").
   commands.setGate(
     (id) => routeProductCommand(activeProductMenus.get(), id),
-    whenActiveProductMenusSettled,
+    whenActiveProductMenusAllowRun,
   );
   const keybindings = new KeybindingService({
     contextKeys,

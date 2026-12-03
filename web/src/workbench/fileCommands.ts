@@ -103,11 +103,14 @@ export function fileArgs(
   return Object.freeze({ path, directory: isDirectory === true });
 }
 
-/** A path with no control characters and no `..` segment (either separator). */
+/**
+ * A path with no control characters and no `..` segment (either separator). A segment is read as
+ * Windows reads it, with trailing dots and spaces trimmed, so `.. ` and `...` count as `..`.
+ */
 export function isPlainPath(path: string): boolean {
   // eslint-disable-next-line no-control-regex -- control characters are what this refuses
   if (/[\u0000-\u001f\u007f]/.test(path)) return false;
-  return !path.split(/[\\/]/).includes("..");
+  return !path.split(/[\\/]/).some((segment) => /^\.\.[. ]*$/.test(segment));
 }
 
 /**
@@ -140,16 +143,22 @@ export function runFileCommand(name: string, args: unknown): void {
     }
     throw new Error(`${command}: the file is not open here`);
   }
-  for (const current of surfaces.ofMount(mount)) {
-    const target = current().targetOf(path, directory);
-    if (target) {
-      if (!insideWorkspace(target))
-        throw new Error(`${command}: the file is outside the workspace`);
-      requestFileAction(target, row.model as HostedFileCommandId);
-      return;
-    }
+  const targets = surfaces
+    .ofMount(mount)
+    .map((current) => current().targetOf(path, directory))
+    .filter((target) => target !== null);
+  const [target] = targets;
+  if (target === undefined) throw new Error(`${command}: the file is not open here`);
+  // Two sessions' surfaces showing the same path: which file is meant is unclear, so none runs.
+  if (
+    targets.some(
+      (other) => other.conversationId !== target.conversationId || other.hostId !== target.hostId,
+    )
+  ) {
+    throw new Error(`${command}: more than one session here shows the path`);
   }
-  throw new Error(`${command}: the file is not open here`);
+  if (!insideWorkspace(target)) throw new Error(`${command}: the file is outside the workspace`);
+  requestFileAction(target, row.model as HostedFileCommandId);
 }
 
 /** Registers every file command as a built-in command. */

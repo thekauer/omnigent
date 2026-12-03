@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { CommandRegistry } from "@/vscodeExtensions/commands";
+import { setHostConfirmation } from "@/workbench/hostConfirmation";
 import { standaloneWorkbenchScope } from "@/workbench/workbenchScope";
 import {
   registerRowCommands,
@@ -94,6 +95,147 @@ describe("registerRowCommands", () => {
         remove();
       }
     } finally {
+      disposable.dispose();
+    }
+  });
+});
+
+describe("confirmed row actions (rule 10)", () => {
+  const CONFIRMED = rowCommandFamily("omnigent.item.", "itemId", ["open", "delete"] as const, {
+    delete: (label, detail) => ({
+      title: "Delete item?",
+      description: `“${label}” (${detail ?? "none"}) will be deleted.`,
+      confirmLabel: "Delete",
+      destructive: true,
+    }),
+  });
+  const THIRD_PARTY = { extensionId: "acme.rows" };
+
+  function withRow(remove: () => void, run: () => Promise<void>) {
+    return run().finally(remove);
+  }
+
+  it("asks the mount's dialog for a third party's run, and runs once confirmed", async () => {
+    const deleteRow = vi.fn();
+    const removeRow = setRowActions(
+      CONFIRMED,
+      "i1",
+      standaloneWorkbenchScope,
+      () => ({ delete: deleteRow }),
+      () => ({ label: "Report", details: { delete: "draft" } }),
+    );
+    const open = vi.fn(async () => true);
+    const removeDialog = setHostConfirmation(standaloneWorkbenchScope, () => open);
+    await withRow(
+      () => {
+        removeRow();
+        removeDialog();
+      },
+      async () => {
+        await runRowCommand(
+          CONFIRMED,
+          "delete",
+          { itemId: "i1" },
+          standaloneWorkbenchScope,
+          THIRD_PARTY,
+        );
+        expect(open).toHaveBeenCalledWith({
+          title: "Delete item?",
+          description: "“Report” (draft) will be deleted.",
+          confirmLabel: "Delete",
+          destructive: true,
+          extensionId: "acme.rows",
+        });
+        expect(deleteRow).toHaveBeenCalledOnce();
+      },
+    );
+  });
+
+  it("refuses a third party's run the user cancels, or with no dialog in the mount", async () => {
+    const deleteRow = vi.fn();
+    const removeRow = setRowActions(CONFIRMED, "i1", standaloneWorkbenchScope, () => ({
+      delete: deleteRow,
+    }));
+    try {
+      await expect(
+        runRowCommand(CONFIRMED, "delete", { itemId: "i1" }, standaloneWorkbenchScope, THIRD_PARTY),
+      ).rejects.toThrow(/no confirmation is available/);
+      const removeDialog = setHostConfirmation(standaloneWorkbenchScope, () => async () => false);
+      try {
+        await expect(
+          runRowCommand(
+            CONFIRMED,
+            "delete",
+            { itemId: "i1" },
+            standaloneWorkbenchScope,
+            THIRD_PARTY,
+          ),
+        ).rejects.toThrow(/cancelled/);
+      } finally {
+        removeDialog();
+      }
+      expect(deleteRow).not.toHaveBeenCalled();
+    } finally {
+      removeRow();
+    }
+  });
+
+  it("runs the host's own and a built-in extension's runs without asking, as before", async () => {
+    const deleteRow = vi.fn();
+    const open = vi.fn(async () => true);
+    const removeRow = setRowActions(CONFIRMED, "i1", standaloneWorkbenchScope, () => ({
+      delete: deleteRow,
+    }));
+    const removeDialog = setHostConfirmation(standaloneWorkbenchScope, () => open);
+    try {
+      await runRowCommand(CONFIRMED, "delete", { itemId: "i1" }, standaloneWorkbenchScope);
+      await runRowCommand(CONFIRMED, "delete", { itemId: "i1" }, standaloneWorkbenchScope, {
+        extensionId: "omnigent.automations",
+      });
+      expect(deleteRow).toHaveBeenCalledTimes(2);
+      expect(open).not.toHaveBeenCalled();
+    } finally {
+      removeDialog();
+      removeRow();
+    }
+  });
+
+  it("refuses when the row stops offering the action while the dialog is open", async () => {
+    let offered = true;
+    const deleteRow = vi.fn();
+    const removeRow = setRowActions(CONFIRMED, "i1", standaloneWorkbenchScope, () =>
+      offered ? { delete: deleteRow } : {},
+    );
+    const removeDialog = setHostConfirmation(standaloneWorkbenchScope, () => async () => {
+      offered = false;
+      return true;
+    });
+    try {
+      await expect(
+        runRowCommand(CONFIRMED, "delete", { itemId: "i1" }, standaloneWorkbenchScope, THIRD_PARTY),
+      ).rejects.toThrow(/doesn't offer it now/);
+      expect(deleteRow).not.toHaveBeenCalled();
+    } finally {
+      removeDialog();
+      removeRow();
+    }
+  });
+
+  it("passes an extension's caller through the registry", async () => {
+    const commands = new CommandRegistry();
+    const disposable = registerRowCommands(commands, CONFIRMED);
+    const deleteRow = vi.fn();
+    const removeRow = setRowActions(CONFIRMED, "i1", standaloneWorkbenchScope, () => ({
+      delete: deleteRow,
+    }));
+    try {
+      await expect(
+        commands.execute("omnigent.item.delete", [{ itemId: "i1" }], () => {}, THIRD_PARTY),
+      ).rejects.toThrow(/no confirmation is available/);
+      await commands.execute("omnigent.item.delete", [{ itemId: "i1" }], () => {});
+      expect(deleteRow).toHaveBeenCalledOnce();
+    } finally {
+      removeRow();
       disposable.dispose();
     }
   });

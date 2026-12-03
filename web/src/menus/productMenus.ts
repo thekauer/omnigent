@@ -457,6 +457,8 @@ export class ProductMenusPolicy {
   private readonly listeners = new Set<() => void>();
   private isSettled = true;
   private settledWaiters: (() => void)[] = [];
+  private isAnswered = true;
+  private answeredWaiters: (() => void)[] = [];
 
   get(): ProductMenusConfig {
     return this.config;
@@ -490,6 +492,33 @@ export class ProductMenusPolicy {
     if (this.isSettled) return Promise.resolve();
     return new Promise<void>((release) => {
       this.settledWaiters.push(release);
+    });
+  }
+
+  /**
+   * Whether the server's answer (or its failed probe) is in, whatever the sources hold: a third
+   * party's run waits for it even where no source holds a menus block yet, since the server's
+   * answer may bring one.
+   */
+  answered(): boolean {
+    return this.isAnswered;
+  }
+
+  /** Sets whether the server has answered; answering releases the runs waiting for it. */
+  setAnswered(value: boolean): void {
+    if (value === this.isAnswered) return;
+    this.isAnswered = value;
+    if (!value) return;
+    const waiters = this.answeredWaiters;
+    this.answeredWaiters = [];
+    for (const release of waiters) release();
+  }
+
+  /** Resolves once the server has answered (at once when it has). */
+  whenAnswered(): Promise<void> {
+    if (this.isAnswered) return Promise.resolve();
+    return new Promise<void>((release) => {
+      this.answeredWaiters.push(release);
     });
   }
 
@@ -549,6 +578,14 @@ class ActiveProductMenus {
 
   settled(): boolean {
     return this.active.settled();
+  }
+
+  answered(): boolean {
+    return this.active.answered();
+  }
+
+  whenAnswered(): Promise<void> {
+    return this.active.whenAnswered();
   }
 
   /** Makes `next` the policy read, without notifying (see {@link announce}). */
@@ -611,6 +648,41 @@ export function whenActiveProductMenusSettled(
     timer = setTimeout(resolve, waitMs);
   });
   return Promise.race([activeProductMenus.whenSettled(), timeout]).finally(() => {
+    clearTimeout(timer);
+  });
+}
+
+/**
+ * The longest a third party's run waits for the server's answer. Past it the run is refused (fail
+ * closed): a policy the server has not sent yet may hide the command, and the extension can retry.
+ */
+export const PRODUCT_MENUS_EXTENSION_WAIT_MS = 10_000;
+
+/**
+ * What a command run waits for under the window's active policy (the command gate's wait). A host
+ * run (`thirdParty` false) waits while the policy hasn't settled, at most
+ * {@link PRODUCT_MENUS_SETTLE_WAIT_MS}, then runs under the last-known policy; a stock window never
+ * waits. A third party's run waits while the server hasn't answered, whatever the sources hold, and
+ * is refused after {@link PRODUCT_MENUS_EXTENSION_WAIT_MS}.
+ */
+export function whenActiveProductMenusAllowRun(
+  thirdParty: boolean,
+  waitMs: number = PRODUCT_MENUS_EXTENSION_WAIT_MS,
+): Promise<void> | undefined {
+  if (!thirdParty) return whenActiveProductMenusSettled();
+  if (activeProductMenus.answered() && activeProductMenus.settled()) return undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<void>((_resolve, reject) => {
+    timer = setTimeout(
+      () => reject(new Error("the product's menus policy has not arrived yet")),
+      waitMs,
+    );
+  });
+  const answered = Promise.all([
+    activeProductMenus.whenAnswered(),
+    activeProductMenus.whenSettled(),
+  ]).then(() => undefined);
+  return Promise.race([answered, timeout]).finally(() => {
     clearTimeout(timer);
   });
 }

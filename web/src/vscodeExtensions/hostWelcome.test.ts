@@ -50,6 +50,27 @@ const welcome = (contents: string, when?: string, declared: string[] = []) => ({
 const NONE: ProductMenusConfig = {};
 
 describe("host welcome contributions", () => {
+  it("draws at most three blocks per extension on one host id", () => {
+    const { hostWelcome, load } = setup();
+    load("acme.welcome", {
+      viewsWelcome: [
+        ...["One", "Two", "Three", "Four"].map((contents) => ({ view: LANDING, contents })),
+        { view: "omnigent.chat.empty", contents: "Chat" },
+      ],
+    });
+    load("acme.other", { viewsWelcome: [{ view: LANDING, contents: "Other" }] });
+    const blocks = hostWelcome.snapshotFor(NONE);
+    expect(
+      blocks.map((block) => [block.extensionId, block.hostId, block.lines[0]?.parts[0]?.text]),
+    ).toEqual([
+      ["acme.welcome", LANDING, "One"],
+      ["acme.welcome", LANDING, "Two"],
+      ["acme.welcome", LANDING, "Three"],
+      ["acme.welcome", "omnigent.chat.empty", "Chat"],
+      ["acme.other", LANDING, "Other"],
+    ]);
+  });
+
   it("draws nothing for a stock window (no contribution)", () => {
     const { hostWelcome } = setup();
     expect(hostWelcome.snapshotFor(NONE)).toEqual([]);

@@ -304,6 +304,16 @@ describe("the product config's settled signal", () => {
     expect(menus.settled()).toBe(true);
   });
 
+  it("holds third parties' runs until the server answers, even with no product menus yet", () => {
+    // A product whose menus come only from the server: settled for host runs, not answered.
+    const menus = new ProductMenusPolicy();
+    restore = setProductConfigSinks({ configuration: configuration(), standaloneMenus: menus });
+    applyBootProductConfigs();
+    expect([menus.settled(), menus.answered()]).toEqual([true, false]);
+    applyServerProductConfig(FALLBACK_SERVER_INFO);
+    expect([menus.settled(), menus.answered()]).toEqual([true, true]);
+  });
+
   it("never waits in a window with no product menus, before the server answers (stock)", async () => {
     // Stock: no product file, and the probe is still pending. Nothing is waiting on it.
     const menus = new ProductMenusPolicy();

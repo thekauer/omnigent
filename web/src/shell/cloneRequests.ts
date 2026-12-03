@@ -4,6 +4,7 @@ import {
   hostToastAction,
   registerHostToastCommand,
 } from "@/workbench/hostToastCommands";
+import { HOST_TOAST_LABELS } from "@/workbench/hostToastLabels";
 
 /** Receives a clone's outcome while a form shows the clone. */
 export interface CloneListener {
@@ -101,7 +102,7 @@ export function finishClone(
       toast.success("Session created", {
         id: toastId,
         duration: 10_000,
-        action: hostToastAction("Open", OPEN_CLONE_COMMAND, { forkId }),
+        action: hostToastAction(HOST_TOAST_LABELS.open, OPEN_CLONE_COMMAND, { forkId }),
         onDismiss: dropOpen,
         onAutoClose: dropOpen,
       });

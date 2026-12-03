@@ -84,6 +84,22 @@ export interface CommandCaller {
   readonly extensionId: string;
 }
 
+/**
+ * Whether `caller` is a third party: an extension outside the built-in publishers (`omnigent`,
+ * `workbench`, which only built-in extensions may use). No caller is the host.
+ */
+export function isThirdPartyCaller(caller: CommandCaller | undefined): boolean {
+  if (caller === undefined) return false;
+  const id = String(caller.extensionId).toLowerCase();
+  return !RESERVED_COMMAND_PREFIXES.some((prefix) => id.startsWith(prefix));
+}
+
+/**
+ * What a run waits for before it is routed, by who runs it (`thirdParty`): a promise while the
+ * product's policy is pending, or undefined. A rejected promise refuses the run.
+ */
+export type CommandSettleWait = (thirdParty: boolean) => Promise<void> | undefined;
+
 /** Where a command runs under the product's policy: the command it runs instead, or a refusal. */
 export type CommandGate = (
   id: string,
@@ -96,16 +112,17 @@ export class CommandRegistry {
   >();
   private node: NodeCommandRoute | undefined;
   private gate: CommandGate | undefined;
-  private awaitSettled: (() => Promise<void> | undefined) | undefined;
+  private awaitSettled: CommandSettleWait | undefined;
   private loadedOwners: () => Iterable<string> = () => [];
 
   /**
-   * Routes `execute` (not the shell's built-in runs) through the product's policy. `awaitSettled`
-   * gives a promise while the product's policy hasn't settled (the server's answer is pending):
-   * a run then waits for it and is routed under the policy it settles to, never under the last
-   * known one, so a command the server now hides doesn't run (menus plan, "Product control").
+   * Routes every run through the product's policy. `awaitSettled` gives a promise while the
+   * product's policy is pending: a run waits for it, then is routed under the policy it settled
+   * to. A third party's run waits for the server's answer and is refused if it doesn't come in
+   * time; a host run waits at most the boot probe's wait, then runs under the last-known policy
+   * (menus plan, "Settled gate").
    */
-  setGate(gate: CommandGate | undefined, awaitSettled?: () => Promise<void> | undefined): void {
+  setGate(gate: CommandGate | undefined, awaitSettled?: CommandSettleWait): void {
     this.gate = gate;
     this.awaitSettled = awaitSettled;
   }
@@ -196,8 +213,16 @@ export class CommandRegistry {
     const plainArgs = frozenPlainJson([...args], "command arguments") as unknown[];
     let id = requested;
     if (gated && this.gate) {
-      const settling = this.awaitSettled?.();
-      if (settling) await settling;
+      const settling = this.awaitSettled?.(isThirdPartyCaller(caller));
+      if (settling) {
+        try {
+          await settling;
+        } catch (error) {
+          const reason = `'${requested}': ${error instanceof Error ? error.message : String(error)}`;
+          console.warn(`[omnigent-extensions] ${reason}; not running it`);
+          throw new Error(reason, { cause: error });
+        }
+      }
       const route = this.gate(requested);
       if ("refused" in route) {
         console.warn(`[omnigent-extensions] ${route.refused}; not running it`);

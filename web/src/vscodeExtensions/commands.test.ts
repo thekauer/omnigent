@@ -1,6 +1,12 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
-import { CommandRegistry, commandIdProblem, frozenPlainJson, toPlainJson } from "./commands";
+import {
+  CommandRegistry,
+  commandIdProblem,
+  frozenPlainJson,
+  isThirdPartyCaller,
+  toPlainJson,
+} from "./commands";
 import { createNodeCommandRoute } from "./nodeCommands";
 import type { NodeCommandRoute } from "./nodeCommands";
 import { routeProductCommand } from "@/menus/productMenuRules";
@@ -344,5 +350,53 @@ describe("the settled gate", () => {
       () => undefined,
     );
     await expect(commands.execute("acme.tools.run", [], () => {})).resolves.toBe("ran");
+  });
+
+  it("tells the wait who runs: a third party, or the host and built-in extensions", async () => {
+    const commands = new CommandRegistry();
+    commands.register("acme.tools", "acme.tools.run", () => "ran");
+    const seen: boolean[] = [];
+    commands.setGate(
+      (id) => ({ command: id }),
+      (thirdParty) => {
+        seen.push(thirdParty);
+        return undefined;
+      },
+    );
+    await commands.execute("acme.tools.run", [], () => {});
+    await commands.execute("acme.tools.run", [], () => {}, { extensionId: "acme.tools" });
+    await commands.execute("acme.tools.run", [], () => {}, { extensionId: "omnigent.files" });
+    expect(seen).toEqual([false, true, false]);
+  });
+
+  it("refuses a run whose wait is refused", async () => {
+    const commands = new CommandRegistry();
+    const handler = vi.fn();
+    commands.register("acme.tools", "acme.tools.run", handler);
+    commands.setGate(
+      (id) => ({ command: id }),
+      () => Promise.reject(new Error("the product's menus policy has not arrived yet")),
+    );
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      await expect(
+        commands.execute("acme.tools.run", [], () => {}, { extensionId: "acme.tools" }),
+      ).rejects.toThrow(/'acme.tools.run': the product's menus policy has not arrived yet/);
+      expect(handler).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
+  });
+});
+
+describe("isThirdPartyCaller", () => {
+  it.each([
+    [undefined, false],
+    [{ extensionId: "omnigent.files" }, false],
+    [{ extensionId: "Workbench.Thing" }, false],
+    [{ extensionId: "acme.tools" }, true],
+    [{ extensionId: "omnigentx.tools" }, true],
+  ])("reads %o as third party: %s", (caller, expected) => {
+    expect(isThirdPartyCaller(caller)).toBe(expected);
   });
 });

@@ -424,6 +424,10 @@ describe("embed workbenches", () => {
     });
     const removeExtension = host.menus.addExtension("acme.menus", contributions);
     const removeCommand = host.commands.register("acme.menus", "acme.menus.stop", stopped);
+    // The fetcher never answers; a third party's run (the palette rows below) waits for the
+    // server's answer, so stand in for it here: this test is about the mounts, not the wait.
+    firstScope.productMenus.setAnswered(true);
+    secondScope.productMenus.setAnswered(true);
     const drawn = (scope: typeof firstScope) =>
       host.menus
         .resolve("view/title", {

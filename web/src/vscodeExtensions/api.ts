@@ -38,6 +38,7 @@ import {
   type ProgressReport,
   type ProgressReporter,
   MAX_TOAST_TEXT,
+  MAX_TOASTS_IN_FLIGHT,
   toastItems,
   type ToastKind,
 } from "./progress";
@@ -685,6 +686,9 @@ export function createExtensionApi(
    * A toast of `kind`. Without items it is a plain toast (as before); with items it resolves to
    * the chosen item, or undefined when it is dismissed (menus plan, decision 16).
    */
+  let toastsInFlight = 0;
+  let toastCapWarned = false;
+
   function showMessage(
     kind: ToastKind,
     name: string,
@@ -701,13 +705,32 @@ export function createExtensionApi(
     } catch (error) {
       return Promise.reject(error);
     }
+    // At most MAX_TOASTS_IN_FLIGHT of this extension's toasts are up at once; past that a toast
+    // is refused (logged once per burst), resolving as a dismissed one would.
+    if (toastsInFlight >= MAX_TOASTS_IN_FLIGHT) {
+      if (!toastCapWarned) {
+        toastCapWarned = true;
+        console.warn(
+          `[omnigent-extensions] ${extensionId}: ${name} refused, ${MAX_TOASTS_IN_FLIGHT} of its toasts are already shown`,
+        );
+      }
+      return Promise.resolve(undefined);
+    }
+    toastsInFlight += 1;
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
+      toastsInFlight -= 1;
+      if (toastsInFlight === 0) toastCapWarned = false;
+    };
     // Plain text, as menus plan rule 11: format characters and bidi controls dropped, capped.
     const text = plainText(String(message), MAX_TOAST_TEXT) ?? "";
     if (choices.length === 0) {
-      services.notifications[kind](text);
+      services.notifications[kind](text, release);
       return Promise.resolve(undefined);
     }
-    return services.notifications.choose(kind, text, choices);
+    return services.notifications.choose(kind, text, choices).finally(release);
   }
 
   const api: OmnigentApi = {

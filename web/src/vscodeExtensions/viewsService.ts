@@ -139,6 +139,9 @@ interface MenuSurface {
   readonly enter?: () => void;
 }
 
+/** The most welcome blocks one extension draws on one host empty state (rule 7's caps). */
+export const MAX_HOST_WELCOME_BLOCKS_PER_EXTENSION = 3;
+
 /** The mount an action set is drawn in: its product policy, and how a run reaches it. */
 export interface MountActionScope {
   readonly product: ProductMenusConfig;
@@ -1035,10 +1038,14 @@ export class ViewsService {
   private hostWelcomeEntries(product: ProductMenusConfig): ContributedWelcomeBlock[] {
     const lookup = this.options.contextKeys.lookup();
     const blocks: ContributedWelcomeBlock[] = [];
+    // Blocks drawn per extension and host id: past the cap an extension's further blocks are left out.
+    const drawn = new Map<string, number>();
     for (const { extensionId, entry } of this.welcome) {
       if (!isHostWelcomeId(entry.view)) continue;
       if (entry.when && !entry.when.evaluate(lookup)) continue;
       if (!productAllowsContribution(product, entry.view, extensionId)) continue;
+      const drawnKey = JSON.stringify([extensionId, entry.view]);
+      if ((drawn.get(drawnKey) ?? 0) >= MAX_HOST_WELCOME_BLOCKS_PER_EXTENSION) continue;
       // A link's target is the product's route for its command (a replacement in place; a hidden
       // command refused), and must be a command its owner declares or a built-in.
       const target = (command: string): string | undefined => {
@@ -1062,6 +1069,7 @@ export class ViewsService {
         return [{ ...line, parts }];
       });
       if (lines.length === 0) continue;
+      drawn.set(drawnKey, (drawn.get(drawnKey) ?? 0) + 1);
       blocks.push(
         Object.freeze({
           hostId: entry.view,

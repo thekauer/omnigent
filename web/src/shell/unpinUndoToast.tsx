@@ -13,6 +13,7 @@ import {
   hostToastAction,
   registerHostToastCommand,
 } from "@/workbench/hostToastCommands";
+import { HOST_TOAST_LABELS } from "@/workbench/hostToastLabels";
 
 /** How long the post-unpin Undo pill stays up — long enough to catch a mis-click. */
 const UNPIN_UNDO_DURATION_MS = 5000;
@@ -94,7 +95,7 @@ export function unpinWithUndo(
         id: UNPIN_UNDO_TOAST_ID,
         description: before?.title || undefined,
         duration: UNPIN_UNDO_DURATION_MS,
-        action: hostToastAction("Undo", UNDO_UNPIN_COMMAND, { sessionId: id }),
+        action: hostToastAction(HOST_TOAST_LABELS.undo, UNDO_UNPIN_COMMAND, { sessionId: id }),
         testId: "unpin-undo-toast-item",
         // The pill's Undo is armed only while it is up.
         onDismiss: forgetPendingUnpin,

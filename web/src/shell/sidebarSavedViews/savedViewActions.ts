@@ -9,6 +9,7 @@ import {
   type SaveViewProblem,
   type SidebarSavedView,
 } from "@/lib/sidebarSavedViews";
+import { HOST_TOAST_LABELS } from "@/workbench/hostToastLabels";
 
 /** Why a name can't be saved, as the save dialog says it. */
 export const SAVE_VIEW_PROBLEM_TEXT: Record<SaveViewProblem, string> = {
@@ -47,7 +48,7 @@ export function deleteViewWithUndo(scope: SavedViewScope, view: SidebarSavedView
     id: `sidebar-view-deleted:${view.id}`,
     duration: DELETE_UNDO_DURATION_MS,
     action: {
-      label: "Undo",
+      label: HOST_TOAST_LABELS.undo,
       onClick: () => {
         const restored = restore();
         if (!restored.ok) toast.error(restoreProblemText(view.name, restored.problem));

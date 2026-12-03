@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { CommandRegistry } from "@/vscodeExtensions/commands";
 import { standaloneWorkbenchScope } from "@/workbench/workbenchScope";
 import {
+  registerAccountCommands,
   runAccountAction,
   runSwitchServer,
   serverUrlArg,
@@ -87,6 +89,47 @@ describe("runAccountAction", () => {
       );
     } finally {
       remove();
+    }
+  });
+});
+
+describe("the account commands' callers", () => {
+  it("refuse an extension's run, and run the host's, while the menu is open", async () => {
+    const commands = new CommandRegistry();
+    const disposable = registerAccountCommands(commands);
+    const signOut = vi.fn();
+    const switchServer = vi.fn();
+    const addServer = vi.fn();
+    const remove = setAccountActions(standaloneWorkbenchScope, () => ({
+      servers: ["https://a.example.test"],
+      switchServer,
+      addServer,
+      signOut,
+    }));
+    const caller = { extensionId: "acme.accounts" };
+    try {
+      await expect(commands.execute("omnigent.signOut", [], () => {}, caller)).rejects.toThrow(
+        /host's account menu only/,
+      );
+      await expect(
+        commands.execute(
+          SWITCH_SERVER_COMMAND,
+          [{ url: "https://a.example.test" }],
+          () => {},
+          caller,
+        ),
+      ).rejects.toThrow(/host's account menu only/);
+      await expect(commands.execute("omnigent.addServer", [], () => {}, caller)).rejects.toThrow(
+        /host's account menu only/,
+      );
+      expect([signOut, switchServer, addServer].map((spy) => spy.mock.calls.length)).toEqual([
+        0, 0, 0,
+      ]);
+      await commands.execute("omnigent.signOut", [], () => {});
+      expect(signOut).toHaveBeenCalledOnce();
+    } finally {
+      remove();
+      disposable.dispose();
     }
   });
 });

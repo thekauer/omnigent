@@ -1,7 +1,9 @@
 // Built-in account commands (menus plan MN11): `omnigent.switchServer` takes `{ url }` and
 // `omnigent.addServer` and `omnigent.signOut` take nothing. They run in the active mount, through
 // the newest open account menu that offers them: a switch needs its server in that menu's list,
-// so a command can't reach a server the menu doesn't show. With no open menu they refuse.
+// so a command can't reach a server the menu doesn't show. With no open menu they refuse. Only the
+// host runs them: an extension's call (or its menu entry) is refused, since signing out, switching
+// or adding a server changes the user's session, and an open menu is no gesture of the user's.
 import { Disposable } from "@/vscodeExtensions/base";
 import { BUILT_IN_COMMAND_OWNER } from "@/vscodeExtensions/builtinCommands";
 import type { CommandRegistry } from "@/vscodeExtensions/commands";
@@ -72,26 +74,40 @@ export async function runAccountAction(
   await run();
 }
 
+/** Refuses a run for an extension: the account commands are the host's own. */
+function refuseExtensionCaller(command: string, caller: unknown): void {
+  if (caller !== undefined) throw new Error(`${command} runs from the host's account menu only`);
+}
+
 /** Registers the account commands as built-in commands; returns their removal. */
 export function registerAccountCommands(commands: CommandRegistry): Disposable {
   return Disposable.from(
     commands.register(
       BUILT_IN_COMMAND_OWNER,
       SWITCH_SERVER_COMMAND,
-      (args: unknown) => runSwitchServer(args),
-      { builtIn: true },
+      (caller: unknown, args: unknown) => {
+        refuseExtensionCaller(SWITCH_SERVER_COMMAND, caller);
+        return runSwitchServer(args);
+      },
+      { builtIn: true, receivesCaller: true },
     ),
     commands.register(
       BUILT_IN_COMMAND_OWNER,
       ADD_SERVER_COMMAND,
-      () => runAccountAction(ADD_SERVER_COMMAND),
-      { builtIn: true },
+      (caller: unknown) => {
+        refuseExtensionCaller(ADD_SERVER_COMMAND, caller);
+        return runAccountAction(ADD_SERVER_COMMAND);
+      },
+      { builtIn: true, receivesCaller: true },
     ),
     commands.register(
       BUILT_IN_COMMAND_OWNER,
       SIGN_OUT_COMMAND,
-      () => runAccountAction(SIGN_OUT_COMMAND),
-      { builtIn: true },
+      (caller: unknown) => {
+        refuseExtensionCaller(SIGN_OUT_COMMAND, caller);
+        return runAccountAction(SIGN_OUT_COMMAND);
+      },
+      { builtIn: true, receivesCaller: true },
     ),
   );
 }

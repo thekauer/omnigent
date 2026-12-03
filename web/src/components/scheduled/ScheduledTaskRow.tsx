@@ -27,7 +27,12 @@ import {
 import { MenuIds } from "@/menus/menuItems";
 import type { ResolvedMenuItem } from "@/menus/menuRegistry";
 import automationsManifest from "@/builtinExtensions/omnigent.automations/package.json";
-import { AUTOMATION_ROW, type AutomationRowAction } from "@/workbench/rowMenuFamilies";
+import {
+  AUTOMATION_PAUSE,
+  AUTOMATION_RESUME,
+  AUTOMATION_ROW,
+  type AutomationRowAction,
+} from "@/workbench/rowMenuFamilies";
 import { type RowActions, useRowActions } from "@/workbench/rowCommands";
 import {
   CirclePlayIcon,
@@ -209,7 +214,10 @@ export function ScheduledTaskRow({
           onDelete(task);
         },
   };
-  useRowActions(AUTOMATION_ROW, task.id, automationActions);
+  useRowActions(AUTOMATION_ROW, task.id, automationActions, {
+    label: task.name,
+    details: { pauseToggle: paused ? AUTOMATION_RESUME : AUTOMATION_PAUSE },
+  });
 
   const menuItemProps = {
     task,

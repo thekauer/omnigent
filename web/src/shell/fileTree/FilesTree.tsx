@@ -491,12 +491,12 @@ export function FilesTree(props: FilesTreeProps) {
   const sessionHostId = useSessionHostId();
   const fileSurface: FileSurface = {
     targetOf: (path, directory) => {
+      // A path outside the folder this tree browses isn't shown here.
       const treePath = treePathOf(path, props.browseLocation);
-      const deleted =
-        treePath !== null &&
-        props.changedFiles.some(
-          (change) => change.path === treePath && change.status === "deleted",
-        );
+      if (treePath === null) return null;
+      const deleted = props.changedFiles.some(
+        (change) => change.path === treePath && change.status === "deleted",
+      );
       return resolveFileCommandTarget(path, {
         root: workspaceRoot,
         conversationId: props.conversationId ?? null,

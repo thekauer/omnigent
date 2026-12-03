@@ -133,7 +133,7 @@ function GridSidebarRow({
     rename: () => setEditing(true),
     delete: () => grids.deleteGrid(grid.id),
   };
-  useRowActions(GRID_ROW, grid.id, gridActions);
+  useRowActions(GRID_ROW, grid.id, gridActions, { label: title });
   useGridPaletteCommands({
     gridId: grid.id,
     title,

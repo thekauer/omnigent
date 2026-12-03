@@ -84,7 +84,7 @@ export function WorkflowRow({
         }
       : undefined,
   };
-  useRowActions(WORKFLOW_ROW, workflow.id, actions);
+  useRowActions(WORKFLOW_ROW, workflow.id, actions, { label: workflow.name });
 
   return (
     <ContextMenu>

@@ -22,6 +22,7 @@ import {
 import { retrySession } from "@/lib/sessionsApi";
 import type { SandboxStatus } from "@/lib/types";
 import { useChatStore } from "@/store/chatStore";
+import { HOST_TOAST_LABELS } from "@/workbench/hostToastLabels";
 
 /** How often a running resume checks its time limits. */
 export const SANDBOX_RESUME_TICK_MS = 5_000;
@@ -78,7 +79,7 @@ function dispatch(sessionId: string, event: SandboxResumeEvent): void {
     // covers a resume started from ⌘K or a panel that has since closed.
     toast.error(next.message, {
       id: `sandbox-resume:${sessionId}`,
-      action: hostToastAction("Retry", RETRY_RESUME_COMMAND, { sessionId }),
+      action: hostToastAction(HOST_TOAST_LABELS.retry, RETRY_RESUME_COMMAND, { sessionId }),
     });
   }
   if (isSandboxResumeActive(next) || next === undefined) {

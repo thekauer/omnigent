@@ -55,12 +55,19 @@ describe("fileArgs", () => {
     expect(() => fileArgs("omnigent.files.copyPath", args)).toThrow(TypeError);
   });
 
-  it.each([["../secret.env"], ["src/../../x"], ["a\\..\\b"], ["a\u0000b"], ["a\nb"]])(
-    "refuses the path %j, which leaves the workspace or is malformed",
-    (path) => {
-      expect(() => fileArgs("omnigent.files.copyPath", { path })).toThrow(TypeError);
-    },
-  );
+  it.each([
+    ["../secret.env"],
+    ["src/../../x"],
+    ["a\\..\\b"],
+    ["a\u0000b"],
+    ["a\nb"],
+    // Windows trims a segment's trailing dots and spaces: each of these is `..` there.
+    [".. /secret.env"],
+    ["src/.../x"],
+    ["a\\.. .\\b"],
+  ])("refuses the path %j, which leaves the workspace or is malformed", (path) => {
+    expect(() => fileArgs("omnigent.files.copyPath", { path })).toThrow(TypeError);
+  });
 
   it("refuses a directory flag that isn't a boolean", () => {
     expect(() => fileArgs("omnigent.files.copyPath", { path: "a", isDirectory: "yes" })).toThrow(
@@ -104,6 +111,46 @@ describe("file commands", () => {
       expect(useFileActionStore.getState().pending).toEqual([]);
     } finally {
       remove();
+    }
+  });
+
+  it("keeps a segment that only starts or ends with dots", () => {
+    expect(fileArgs("omnigent.files.copyPath", { path: "src/..config/a." }).path).toBe(
+      "src/..config/a.",
+    );
+  });
+
+  it("refuses a path two sessions' surfaces both show in the mount", () => {
+    const removeFirst = setFileSurface(standaloneWorkbenchScope, () => ({
+      targetOf: (path) => target(path),
+    }));
+    const removeSecond = setFileSurface(standaloneWorkbenchScope, () => ({
+      targetOf: (path) => target(path, { conversationId: "s2" }),
+    }));
+    try {
+      expect(() => runFileCommand("copyPath", { path: "src/a.ts" })).toThrow(
+        /more than one session here shows the path/,
+      );
+      expect(useFileActionStore.getState().pending).toEqual([]);
+    } finally {
+      removeSecond();
+      removeFirst();
+    }
+  });
+
+  it("runs a path two surfaces of one session show", () => {
+    const removeFirst = setFileSurface(standaloneWorkbenchScope, () => ({
+      targetOf: (path) => target(path),
+    }));
+    const removeSecond = setFileSurface(standaloneWorkbenchScope, () => ({
+      targetOf: (path) => target(path),
+    }));
+    try {
+      runFileCommand("copyPath", { path: "src/a.ts" });
+      expect(useFileActionStore.getState().pending).toHaveLength(1);
+    } finally {
+      removeSecond();
+      removeFirst();
     }
   });
 

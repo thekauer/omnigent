@@ -180,6 +180,7 @@ import { revealPullRequest } from "./revealPullRequest";
 import type { ChangedSort } from "@/lib/changedSort";
 import { openSessionFromView, SubagentPanelOpenerContext } from "./subagentPanelOpener";
 import { isMobileViewport, Sidebar } from "./Sidebar";
+import { HostConfirmationHost } from "./HostConfirmationHost";
 import { ProjectCommandHost } from "./ProjectCommandHost";
 import { SessionCommandHost } from "./SessionCommandHost";
 import { MobilePanelDrawer } from "./MobilePanelDrawer";
@@ -384,6 +385,7 @@ export function AppShell() {
         <ShellCommandDraftContext.Provider value={draftContext}>
           <SessionCommandHost />
           <ProjectCommandHost />
+          <HostConfirmationHost />
           <AppShellImpl />
         </ShellCommandDraftContext.Provider>
       </MobileHeaderControlsProvider>

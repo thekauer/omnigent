@@ -604,6 +604,8 @@ registerMenu({
   submenus: false,
   builtInSubmenus: [OPEN_IN_BUILT_IN_SUBMENU],
   hostLabels: [...FILES_MENU_LABELS, ...VIEWER_MENU_LABELS],
+  // The viewer's own toolbar controls: preview and source, outline, diff, find and reveal.
+  hostIcons: ["eye", "eye-off", "code", "list", "file-diff", "search", "folder-tree"],
   description:
     "The file viewer's toolbar. Context keys `resourceFilename` and `resourceExtname`. Args `{ path }`.",
 });
@@ -693,6 +695,8 @@ registerMenu({
   contextKeys: ["omnigent.diffSource"],
   submenus: true,
   hostLabels: REVIEW_TOOLBAR_LABELS,
+  // The review toolbar's own controls: the file tree, search, filters, sort and the Changes tab.
+  hostIcons: ["list-tree", "search", "filter", "arrow-down-wide-narrow", "file-diff"],
   description:
     'The diff review toolbar: third parties\' buttons (two inline, the rest in "More"). Context key `omnigent.diffSource`. Args none.',
 });

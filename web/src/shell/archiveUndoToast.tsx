@@ -9,6 +9,7 @@ import {
   hostToastAction,
   registerHostToastCommand,
 } from "@/workbench/hostToastCommands";
+import { HOST_TOAST_LABELS } from "@/workbench/hostToastLabels";
 
 type NavigateFn = ReturnType<typeof useNavigate>;
 
@@ -123,8 +124,8 @@ export function showArchiveUndoToast(
   toast(`Archived ${count} ${count === 1 ? "session" : "sessions"}`, {
     id: ARCHIVE_UNDO_TOAST_ID,
     duration: remaining,
-    action: hostToastAction("Undo", UNDO_ARCHIVE_COMMAND),
-    cancel: hostToastAction("View archived", VIEW_ARCHIVED_COMMAND),
+    action: hostToastAction(HOST_TOAST_LABELS.undo, UNDO_ARCHIVE_COMMAND),
+    cancel: hostToastAction(HOST_TOAST_LABELS.viewArchived, VIEW_ARCHIVED_COMMAND),
     testId: "archive-undo-toast-item",
     onAutoClose: clearBatch,
     onDismiss: clearBatch,

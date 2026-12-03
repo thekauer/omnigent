@@ -663,7 +663,7 @@ export function InboxPage() {
             />
           )}
           <InboxActions>
-            <InboxDismissMenu itemId={item.id} resolve={resolve} />
+            <InboxDismissMenu itemId={item.id} title={item.title} resolve={resolve} />
             {item.actions.map((action, index) => (
               <Button
                 // Agent actions are a fixed list per item; the label can repeat.
@@ -1581,9 +1581,11 @@ const DISMISS_RESOLUTION: Record<
  */
 function InboxDismissMenu({
   itemId,
+  title,
   resolve,
 }: {
   itemId: string;
+  title: string;
   resolve: (change: SuggestionUpdate) => void;
 }) {
   const { trackClick } = useOmnigentAnalytics();
@@ -1598,7 +1600,15 @@ function InboxDismissMenu({
       },
     ]),
   );
-  useRowActions(INBOX_ITEM_ROW, itemId, actions);
+  useRowActions(INBOX_ITEM_ROW, itemId, actions, {
+    label: title,
+    details: Object.fromEntries(
+      INBOX_DISMISS_REASONS.map((name) => [
+        name,
+        DISMISS_REASONS.find((reason) => reason.resolution === DISMISS_RESOLUTION[name])?.label,
+      ]),
+    ),
+  });
   const items = resolveBuiltInMenu(MenuIds.inboxItemContext, INBOX_SOURCE, {}, product);
   return (
     <DropdownMenu>

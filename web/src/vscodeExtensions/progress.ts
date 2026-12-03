@@ -1,6 +1,7 @@
 // Progress and message notifications for extensions, on the app's toasts.
 import { toast } from "sonner";
-import { plainTitle } from "@/menus/plainText";
+import { plainTitle, titleSkeleton } from "@/menus/plainText";
+import { HOST_TOAST_LABELS } from "@/workbench/hostToastLabels";
 
 /** One open progress notification. */
 export interface ProgressNotification {
@@ -15,6 +16,9 @@ export type ToastKind = "info" | "warning" | "error";
 /** Most buttons a toast with items draws (the app's toasts have one action and one cancel). */
 export const MAX_TOAST_ITEMS = 2;
 
+/** The most toasts one extension has up at once (menus plan rule 7's caps, for toasts). */
+export const MAX_TOASTS_IN_FLIGHT = 5;
+
 /** The most characters of a toast button's title (menus plan rule 11: as a menu title). */
 export const MAX_TOAST_ITEM = 80;
 
@@ -23,6 +27,11 @@ export const MAX_TOAST_ITEM = 80;
  * each. Anything else (a non-string, an empty title, too many items) is refused with a TypeError,
  * so an extension never gets a toast that quietly drops its choices.
  */
+/** The host toast buttons' labels as the look-alike check compares them. */
+const HOST_TOAST_SKELETONS: ReadonlySet<string> = new Set(
+  Object.values(HOST_TOAST_LABELS).map(titleSkeleton),
+);
+
 export function toastItems(name: string, items: readonly unknown[]): string[] {
   if (items.length > MAX_TOAST_ITEMS) {
     throw new TypeError(`${name} takes at most ${MAX_TOAST_ITEMS} items`);
@@ -30,15 +39,19 @@ export function toastItems(name: string, items: readonly unknown[]): string[] {
   return items.map((item) => {
     const title = typeof item === "string" ? plainTitle(item, MAX_TOAST_ITEM) : undefined;
     if (title === undefined) throw new TypeError(`${name}: an item must be a non-empty string`);
+    if (HOST_TOAST_SKELETONS.has(titleSkeleton(title))) {
+      throw new TypeError(`${name}: the item "${title}" reads like a button of the host's toasts`);
+    }
     return title;
   });
 }
 
 export interface Notifications {
   openProgress: (title: string) => ProgressNotification;
-  info: (message: string) => void;
-  warning: (message: string) => void;
-  error: (message: string) => void;
+  /** A plain toast; `onClose` runs once when it is dismissed or times out. */
+  info: (message: string, onClose?: () => void) => void;
+  warning: (message: string, onClose?: () => void) => void;
+  error: (message: string, onClose?: () => void) => void;
   /**
    * A toast of `kind` with buttons for `items` (plain titles, at most {@link MAX_TOAST_ITEMS}).
    * Resolves to the chosen item, or undefined when the toast is dismissed or times out.
@@ -61,6 +74,21 @@ export function capToastText(text: string): string {
   return characters.length <= MAX_TOAST_TEXT
     ? text
     : `${characters.slice(0, MAX_TOAST_TEXT).join("")}…`;
+}
+
+/** Sonner's close callbacks for `onClose` (once, whichever comes first); none without it. */
+function closeOptions(onClose: (() => void) | undefined): {
+  onDismiss?: () => void;
+  onAutoClose?: () => void;
+} {
+  if (onClose === undefined) return {};
+  let closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    onClose();
+  };
+  return { onDismiss: close, onAutoClose: close };
 }
 
 /** Notifications through the app's sonner toasts. */
@@ -88,14 +116,18 @@ export const toastNotifications: Notifications = {
       },
     };
   },
-  info(message) {
-    toast.success(capToastText(message));
+  info(message, onClose) {
+    if (onClose === undefined) toast.success(capToastText(message));
+    else toast.success(capToastText(message), closeOptions(onClose));
   },
-  warning(message) {
-    toast.warning(capToastText(message), { duration: ERROR_DURATION_MS });
+  warning(message, onClose) {
+    toast.warning(capToastText(message), {
+      duration: ERROR_DURATION_MS,
+      ...closeOptions(onClose),
+    });
   },
-  error(message) {
-    toast.error(capToastText(message), { duration: ERROR_DURATION_MS });
+  error(message, onClose) {
+    toast.error(capToastText(message), { duration: ERROR_DURATION_MS, ...closeOptions(onClose) });
   },
   choose(kind, message, items) {
     return new Promise<string | undefined>((resolve) => {
