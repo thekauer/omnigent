@@ -130,10 +130,7 @@ function GridSidebarRow({
   const [editing, setEditing] = useState(false);
   const active = grids.activeGrid?.id === grid.id;
   const gridActions: RowActions<GridRowAction> = {
-    rename: () => {
-      onOpenSidebar?.();
-      setEditing(true);
-    },
+    rename: () => setEditing(true),
     delete: () => grids.deleteGrid(grid.id),
   };
   useRowActions(GRID_ROW, grid.id, gridActions);

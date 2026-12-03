@@ -238,8 +238,9 @@ export function SidebarServerPicker({
     switchServer: (url) => {
       void switchServer(switchTargetOf(url));
     },
-    addServer: () => openServerSetup(),
-    signOut: handleSignOut,
+    // The rows show only on a native picker and when signed in; the commands follow them.
+    addServer: nativeServerPicker ? () => openServerSetup() : undefined,
+    signOut: canSignOut ? handleSignOut : undefined,
   };
   const accountKeys = {
     "omnigent.signedIn": canSignOut,

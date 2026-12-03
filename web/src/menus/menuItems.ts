@@ -1086,6 +1086,7 @@ registerMenu({
     "omnigent.automation.paused",
   ],
   submenus: false,
+  hostLabels: ["Run now", "Edit", "Share", "Clone", "Pause", "Resume", "Delete"],
   description:
     "An automation row's menu. Context keys `omnigent.automation.*` (the row's state). Args `{ automationId }`.",
 });
@@ -1099,6 +1100,7 @@ registerMenu({
     "omnigent.workflow.canDelete",
   ],
   submenus: false,
+  hostLabels: ["Run", "Create automation", "Clone", "Delete"],
   description:
     "A saved workflow row's menu. Context keys `omnigent.workflow.*` (the row's state). Args `{ workflowId }`.",
 });
@@ -1107,6 +1109,7 @@ registerMenu({
   kind: "list",
   contextKeys: [],
   submenus: false,
+  hostLabels: ["Rename", "Delete grid"],
   description: "A saved grid's row menu. Args `{ gridId }`.",
 });
 registerMenu({
@@ -1114,5 +1117,6 @@ registerMenu({
   kind: "list",
   contextKeys: [],
   submenus: false,
+  hostLabels: ["Already done", "Useful, no action needed", "Not relevant", "Incorrect", "Not now"],
   description: "An inbox suggestion's dismiss menu. Args `{ itemId }`.",
 });

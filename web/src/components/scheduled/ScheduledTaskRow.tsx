@@ -365,6 +365,12 @@ const AUTOMATION_OWNER_REASON: Record<AutomationRowAction, string> = {
   delete: OWNER_ONLY_REASONS.delete,
 };
 
+/** The owner-only reason for an action a shared automation shows disabled. */
+function ownerOnlyReasonOf(name: AutomationRowAction, paused: boolean): string {
+  if (name === "pauseToggle" && paused) return OWNER_ONLY_REASONS.resume;
+  return AUTOMATION_OWNER_REASON[name];
+}
+
 function TaskMenuItems({
   Item,
   family,
@@ -407,7 +413,7 @@ function TaskMenuItems({
     const content = automationContent(name, paused);
     if (!item.enabled) {
       const reason = readOnly
-        ? AUTOMATION_OWNER_REASON[name]
+        ? ownerOnlyReasonOf(name, paused)
         : name === "share"
           ? shareDisabledReason
           : undefined;
