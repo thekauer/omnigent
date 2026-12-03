@@ -1,7 +1,11 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { CommandRegistry } from "@/vscodeExtensions/commands";
-import { setHostConfirmation } from "@/workbench/hostConfirmation";
+import {
+  HOST_CONFIRMATION_COOLDOWN_MS,
+  resetHostConfirmationsForTests,
+  setHostConfirmation,
+} from "@/workbench/hostConfirmation";
 import { standaloneWorkbenchScope } from "@/workbench/workbenchScope";
 import {
   registerRowCommands,
@@ -110,6 +114,10 @@ describe("confirmed row actions (rule 10)", () => {
     }),
   });
   const THIRD_PARTY = { extensionId: "acme.rows" };
+  afterEach(() => {
+    resetHostConfirmationsForTests();
+    vi.useRealTimers();
+  });
 
   function withRow(remove: () => void, run: () => Promise<void>) {
     return run().finally(remove);
@@ -237,6 +245,55 @@ describe("confirmed row actions (rule 10)", () => {
     } finally {
       removeRow();
       disposable.dispose();
+    }
+  });
+
+  it("refuses when the confirmed detail changed while the dialog was open", async () => {
+    let paused = false;
+    const toggle = vi.fn();
+    const removeRow = setRowActions(
+      CONFIRMED,
+      "i1",
+      standaloneWorkbenchScope,
+      () => ({ delete: toggle }),
+      () => ({ label: "Report", details: { delete: paused ? "resume" : "pause" } }),
+    );
+    const removeDialog = setHostConfirmation(standaloneWorkbenchScope, () => async () => {
+      paused = true;
+      return true;
+    });
+    try {
+      await expect(
+        runRowCommand(CONFIRMED, "delete", { itemId: "i1" }, standaloneWorkbenchScope, THIRD_PARTY),
+      ).rejects.toThrow(/changed while it was being confirmed/);
+      expect(toggle).not.toHaveBeenCalled();
+    } finally {
+      removeDialog();
+      removeRow();
+    }
+  });
+
+  it("refuses the extension's requests for a while after the user cancels one", async () => {
+    vi.useFakeTimers();
+    const open = vi.fn(async () => false);
+    const removeRow = setRowActions(CONFIRMED, "i1", standaloneWorkbenchScope, () => ({
+      delete: vi.fn(),
+    }));
+    const removeDialog = setHostConfirmation(standaloneWorkbenchScope, () => open);
+    const run = (caller: { extensionId: string }) =>
+      runRowCommand(CONFIRMED, "delete", { itemId: "i1" }, standaloneWorkbenchScope, caller);
+    try {
+      await expect(run(THIRD_PARTY)).rejects.toThrow(/cancelled it/);
+      await expect(run({ extensionId: "ACME.rows" })).rejects.toThrow(/just cancelled/);
+      // Another extension still asks.
+      await expect(run({ extensionId: "acme.other" })).rejects.toThrow(/cancelled it/);
+      expect(open).toHaveBeenCalledTimes(2);
+      vi.advanceTimersByTime(HOST_CONFIRMATION_COOLDOWN_MS + 1);
+      await expect(run(THIRD_PARTY)).rejects.toThrow(/cancelled it/);
+      expect(open).toHaveBeenCalledTimes(3);
+    } finally {
+      removeDialog();
+      removeRow();
     }
   });
 });

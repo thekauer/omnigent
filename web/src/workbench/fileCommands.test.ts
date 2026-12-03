@@ -138,9 +138,9 @@ describe("file commands", () => {
     }
   });
 
-  it("runs a path two surfaces of one session show", () => {
+  it("runs a path two surfaces of one session show, one not knowing its host yet", () => {
     const removeFirst = setFileSurface(standaloneWorkbenchScope, () => ({
-      targetOf: (path) => target(path),
+      targetOf: (path) => target(path, { hostId: null }),
     }));
     const removeSecond = setFileSurface(standaloneWorkbenchScope, () => ({
       targetOf: (path) => target(path),

@@ -165,6 +165,35 @@ describe("window message items (menus plan MN12, decision 16)", () => {
     expect(notifications.shown).toEqual([]);
   });
 
+  it("counts progress toasts in the cap: past it the task runs with none shown", async () => {
+    const { api, notifications } = setup();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      let release: (() => void) | undefined;
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const running = Array.from({ length: 5 }, (_, index) =>
+        api.window.withProgress({ title: `Task ${index}` }, () => held),
+      );
+      await expect(api.window.withProgress({ title: "Sixth" }, () => 6)).resolves.toBe(6);
+      await expect(api.window.showInformationMessage("Seventh")).resolves.toBeUndefined();
+      expect(notifications.shown.map((entry) => entry.title)).toEqual([
+        "Task 0",
+        "Task 1",
+        "Task 2",
+        "Task 3",
+        "Task 4",
+      ]);
+      release?.();
+      await Promise.all(running);
+      await api.window.showInformationMessage("After");
+      expect(notifications.shown.at(-1)?.title).toBe("After");
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   it("refuses a toast while five of the extension's toasts are up", async () => {
     const { api, notifications } = setup();
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});

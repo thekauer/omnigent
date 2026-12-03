@@ -23,6 +23,12 @@ export type HostConfirmationOpener = (request: HostConfirmationRequest) => Promi
 
 const hosts = new MountedSurfaces<HostConfirmationOpener>();
 
+/** After the user cancels an extension's request, its next ones are refused for this long. */
+export const HOST_CONFIRMATION_COOLDOWN_MS = 5_000;
+
+/** Until when each extension's requests are refused (a request cancelled, by its extension id). */
+const cooldowns = new Map<string, number>();
+
 /** Installs `open` as the confirmation of `mount` while it is mounted; returns its removal. */
 export function setHostConfirmation(mount: object, open: () => HostConfirmationOpener): () => void {
   return hosts.registerSingle(mount, open);
@@ -31,7 +37,8 @@ export function setHostConfirmation(mount: object, open: () => HostConfirmationO
 /**
  * Asks the user in `mount`'s dialog before a third party's run of a built-in command. A host run
  * (no caller, or a built-in extension's) passes at once. Refuses when the mount has no dialog, the
- * dialog is busy, or the user cancels.
+ * dialog is busy, or the user cancels; after a cancel the extension's requests are refused for
+ * {@link HOST_CONFIRMATION_COOLDOWN_MS}, so it can't reopen the dialog until the user gives in.
  */
 export async function confirmForCaller(
   caller: CommandCaller | undefined,
@@ -40,10 +47,22 @@ export async function confirmForCaller(
   mount: object,
 ): Promise<void> {
   if (caller === undefined || !isThirdPartyCaller(caller)) return;
+  const extensionId = caller.extensionId.toLowerCase();
+  if ((cooldowns.get(extensionId) ?? 0) > Date.now()) {
+    throw new Error(`${command}: the user just cancelled this extension's request`);
+  }
   const open = hosts.ofMount(mount)[0];
   if (open === undefined) {
     throw new Error(`${command}: no confirmation is available here`);
   }
   const confirmed = await open()({ ...confirmation, extensionId: caller.extensionId });
-  if (!confirmed) throw new Error(`${command}: the user cancelled it`);
+  if (!confirmed) {
+    cooldowns.set(extensionId, Date.now() + HOST_CONFIRMATION_COOLDOWN_MS);
+    throw new Error(`${command}: the user cancelled it`);
+  }
+}
+
+/** For tests: forgets the cooldowns. */
+export function resetHostConfirmationsForTests(): void {
+  cooldowns.clear();
 }

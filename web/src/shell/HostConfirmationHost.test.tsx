@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
-import { confirmForCaller } from "@/workbench/hostConfirmation";
+import { confirmForCaller, resetHostConfirmationsForTests } from "@/workbench/hostConfirmation";
 import { standaloneWorkbenchScope } from "@/workbench/workbenchScope";
 import { HostConfirmationHost } from "./HostConfirmationHost";
 
@@ -12,6 +12,10 @@ const DELETE = {
   destructive: true,
 };
 const CALLER = { extensionId: "acme.rows" };
+
+afterEach(() => {
+  resetHostConfirmationsForTests();
+});
 
 describe("HostConfirmationHost", () => {
   it("draws nothing until an extension asks", () => {
@@ -55,6 +59,7 @@ describe("HostConfirmationHost", () => {
     });
     fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
     await expect(asked).rejects.toThrow(/cancelled/);
+    resetHostConfirmationsForTests();
     act(() => {
       asked = confirmForCaller(
         CALLER,

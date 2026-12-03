@@ -150,9 +150,14 @@ export function runFileCommand(name: string, args: unknown): void {
   const [target] = targets;
   if (target === undefined) throw new Error(`${command}: the file is not open here`);
   // Two sessions' surfaces showing the same path: which file is meant is unclear, so none runs.
+  // A fact a surface doesn't know yet (null) is no conflict.
+  const differ = (a: string | null, b: string | null) => a !== null && b !== null && a !== b;
   if (
     targets.some(
-      (other) => other.conversationId !== target.conversationId || other.hostId !== target.hostId,
+      (other) =>
+        differ(other.conversationId, target.conversationId) ||
+        differ(other.hostId, target.hostId) ||
+        differ(other.absolutePath, target.absolutePath),
     )
   ) {
     throw new Error(`${command}: more than one session here shows the path`);

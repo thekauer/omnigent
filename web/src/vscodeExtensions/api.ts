@@ -479,6 +479,50 @@ export function createExtensionApi(
     "onDidChangeLayout",
   );
 
+  // At most MAX_TOASTS_IN_FLIGHT of this extension's toasts (messages and progress) are up at
+  // once; past that one is not shown (logged once per burst).
+  let toastsInFlight = 0;
+  let toastCapWarned = false;
+  function takeToastSlot(name: string): (() => void) | undefined {
+    if (toastsInFlight >= MAX_TOASTS_IN_FLIGHT) {
+      if (!toastCapWarned) {
+        toastCapWarned = true;
+        console.warn(
+          `[omnigent-extensions] ${extensionId}: ${name} not shown, ${MAX_TOASTS_IN_FLIGHT} of its toasts are already up`,
+        );
+      }
+      return undefined;
+    }
+    toastsInFlight += 1;
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      toastsInFlight -= 1;
+      if (toastsInFlight === 0) toastCapWarned = false;
+    };
+  }
+  /** A progress notification counted in the cap; past it, the task runs with none shown. */
+  function openCountedProgress(title: string, name: string): ProgressNotification {
+    const release = takeToastSlot(name);
+    if (release === undefined) return { report: () => {}, close: () => {} };
+    const notification = services.notifications.openProgress(title);
+    return {
+      report: (message) => notification.report(message),
+      close: (error) => {
+        notification.close(error);
+        release();
+      },
+    };
+  }
+  const countedNotifications: Notifications = {
+    openProgress: (title) => openCountedProgress(title, "withProgress"),
+    info: (message, onClose) => services.notifications.info(message, onClose),
+    warning: (message, onClose) => services.notifications.warning(message, onClose),
+    error: (message, onClose) => services.notifications.error(message, onClose),
+    choose: (kind, message, items) => services.notifications.choose(kind, message, items),
+  };
+
   // Progress this extension shows; a Node command's progress joins the latest one.
   const openProgress: ProgressReporter[] = [];
   const trackProgress = (progress: ProgressReporter) => {
@@ -543,7 +587,7 @@ export function createExtensionApi(
       }
       return Promise.resolve(result).finally(end);
     }
-    return runWithProgress(services.notifications, title, task, trackProgress);
+    return runWithProgress(countedNotifications, title, task, trackProgress);
   }
 
   function registerCommand(
@@ -580,7 +624,7 @@ export function createExtensionApi(
       if (event.kind === "start") {
         notifications.set(
           event.scope,
-          services.notifications.openProgress(event.title || extensionId),
+          openCountedProgress(event.title || extensionId, "Node progress"),
         );
       } else if (event.kind === "report") {
         notifications.get(event.scope)?.report(event.message);
@@ -686,9 +730,6 @@ export function createExtensionApi(
    * A toast of `kind`. Without items it is a plain toast (as before); with items it resolves to
    * the chosen item, or undefined when it is dismissed (menus plan, decision 16).
    */
-  let toastsInFlight = 0;
-  let toastCapWarned = false;
-
   function showMessage(
     kind: ToastKind,
     name: string,
@@ -705,25 +746,9 @@ export function createExtensionApi(
     } catch (error) {
       return Promise.reject(error);
     }
-    // At most MAX_TOASTS_IN_FLIGHT of this extension's toasts are up at once; past that a toast
-    // is refused (logged once per burst), resolving as a dismissed one would.
-    if (toastsInFlight >= MAX_TOASTS_IN_FLIGHT) {
-      if (!toastCapWarned) {
-        toastCapWarned = true;
-        console.warn(
-          `[omnigent-extensions] ${extensionId}: ${name} refused, ${MAX_TOASTS_IN_FLIGHT} of its toasts are already shown`,
-        );
-      }
-      return Promise.resolve(undefined);
-    }
-    toastsInFlight += 1;
-    let released = false;
-    const release = () => {
-      if (released) return;
-      released = true;
-      toastsInFlight -= 1;
-      if (toastsInFlight === 0) toastCapWarned = false;
-    };
+    // Past the cap a toast is not shown, and resolves as a dismissed one would.
+    const release = takeToastSlot(name);
+    if (release === undefined) return Promise.resolve(undefined);
     // Plain text, as menus plan rule 11: format characters and bidi controls dropped, capped.
     const text = plainText(String(message), MAX_TOAST_TEXT) ?? "";
     if (choices.length === 0) {

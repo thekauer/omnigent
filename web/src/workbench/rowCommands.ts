@@ -132,9 +132,18 @@ export async function runRowCommand<Name extends string>(
     );
   }
   // The row as it is now: it may have changed, or gone, while the dialog was open.
-  const run = (confirmation === undefined ? before : offered())?.actions[name];
+  const after = confirmation === undefined ? before : offered();
+  const run = after?.actions[name];
   if (run === undefined) {
     throw new Error(`${command}: the row is not open here, or doesn't offer it now`);
+  }
+  // What the user confirmed must still be what runs (a paused row resumed meanwhile, renamed).
+  if (
+    confirmation !== undefined &&
+    (after?.description?.label !== before.description?.label ||
+      after?.description?.details?.[name] !== before.description?.details?.[name])
+  ) {
+    throw new Error(`${command}: the row changed while it was being confirmed`);
   }
   await run();
 }
