@@ -89,6 +89,52 @@ export const CHAT_INPUT_ITEM_KINDS = Object.freeze(["addMenu"] as const);
 /** The composer "+" menu's host-drawn dynamic submenu: the saved workflows to run. */
 export const RUN_WORKFLOW_SUBMENU = "runWorkflow";
 
+/** The file viewer's and file rows' dynamic submenu: the code editors and the file manager. */
+export const OPEN_IN_BUILT_IN_SUBMENU = "openIn";
+
+/** The file viewer's own labels (its toolbar, its close, navigation and copy controls). */
+export const VIEWER_MENU_LABELS: readonly string[] = Object.freeze([
+  "More actions",
+  "More file actions",
+  "Close file viewer",
+  "Previous file",
+  "Next file",
+  "Copy file path",
+  "Open in…",
+]);
+
+/** The workspace tab menu's stock rows (their closing and pinning labels vary by the tab). */
+export const WORKSPACE_TAB_MENU_LABELS: readonly string[] = Object.freeze([
+  "Close other workspace tabs",
+  "Close other tabs",
+  "Move left",
+  "Move right",
+  "Pin tab",
+  "Unpin tab",
+  "Reopen closed tab",
+]);
+
+/**
+ * The labels the Files row menu draws (the file commands' titles, by the model). A third party's
+ * title reading like one is refused in `explorer/context` (rule 5). The file manager's label
+ * depends on the platform, so its variants are listed too.
+ */
+export const FILES_MENU_LABELS: readonly string[] = Object.freeze([
+  "Open in new tab",
+  "Open folder as root",
+  "Copy path",
+  "Copy relative path",
+  "Copy link to file",
+  "Show in Finder",
+  "Open in Finder",
+  "Show in File Explorer",
+  "Open in File Explorer",
+  "Show in file manager",
+  "Open in file manager",
+  "Open in VS Code",
+  "Open in Cursor",
+]);
+
 /**
  * The composer's labels as the "+" control and menu draw them. The menus refuse a third party's
  * title that reads like one (rule 5), so the menus' `hostLabels` and the markup share this list.
@@ -186,6 +232,7 @@ export const BUILT_IN_SUBMENU_KINDS = Object.freeze([
   ...SESSION_BUILT_IN_SUBMENU_KINDS,
   PROJECT_MOVE_SUBMENU,
   RUN_WORKFLOW_SUBMENU,
+  OPEN_IN_BUILT_IN_SUBMENU,
 ] as const);
 
 export type BuiltInSubmenuKind = (typeof BUILT_IN_SUBMENU_KINDS)[number];
@@ -203,6 +250,7 @@ export const BUILT_IN_SUBMENU_TITLES: Readonly<Record<BuiltInSubmenuKind, string
   moveToProject: "Move to project",
   [PROJECT_MOVE_SUBMENU]: "Move",
   [RUN_WORKFLOW_SUBMENU]: "Run a workflow",
+  [OPEN_IN_BUILT_IN_SUBMENU]: "Open in",
 });
 
 export const MenuIds = Object.freeze({
@@ -233,6 +281,16 @@ export const MenuIds = Object.freeze({
   chatInput: "chat/input",
   /** The composer's "+" menu. */
   chatInputAdd: "chat/input/add",
+  /** A Files row's right-click menu (the Files tree, under the flag, the Files tab). */
+  explorerContext: "explorer/context",
+  /** The file viewer's toolbar (the file's Open in and third parties' buttons). */
+  editorTitle: "editor/title",
+  /** The file viewer's right-click menu: none in stock, drawn only for third parties. */
+  editorContext: "editor/context",
+  /** An extension tree view's row right-click; `inline` entries draw on the row. */
+  viewItemContext: "view/item/context",
+  /** A workspace tab's right-click menu (close, pin, move, reopen). */
+  editorTitleContext: "editor/title/context",
 });
 
 const descriptors = new Map<string, MenuDescriptor>();
@@ -415,6 +473,73 @@ registerMenu({
   hostIcons: ["messages-square"],
   description:
     "The chat header's actions. Context keys `omnigent.sessionMenu` (`header`), `omnigent.session.owner`, `.archived`, `.canShare`, `.canFork` and the host's `omnigent.layoutWidth`. Args `{ sessionId }`. On a phone the third-party entries fold into the session menu.",
+});
+registerMenu({
+  id: MenuIds.explorerContext,
+  kind: "list",
+  contextKeys: [
+    "explorerResourceIsFolder",
+    "resourceFilename",
+    "resourceExtname",
+    "resourcePath",
+    "omnigent.files.canOpenInNewTab",
+    "omnigent.files.canOpenAsRoot",
+    "omnigent.files.canCopyPath",
+    "omnigent.files.canCopyRelativePath",
+    "omnigent.files.canCopyLink",
+    "omnigent.files.canReveal",
+    "omnigent.files.canOpenInVSCode",
+    "omnigent.files.canOpenInCursor",
+  ],
+  submenus: true,
+  hostLabels: FILES_MENU_LABELS,
+  description:
+    "A Files row's right-click menu. Context keys `explorerResourceIsFolder`, `resourceFilename`, `resourceExtname`, `resourcePath` and the `omnigent.files.can*` keys documented in vscode_style_extensions.md. Args `{ path, isDirectory, relativePath }`.",
+});
+registerMenu({
+  id: MenuIds.editorTitle,
+  kind: "toolbar",
+  contextKeys: ["resourceFilename", "resourceExtname"],
+  submenus: false,
+  builtInSubmenus: [OPEN_IN_BUILT_IN_SUBMENU],
+  hostLabels: [...FILES_MENU_LABELS, ...VIEWER_MENU_LABELS],
+  description:
+    "The file viewer's toolbar. Context keys `resourceFilename` and `resourceExtname`. Args `{ path }`.",
+});
+registerMenu({
+  id: MenuIds.editorContext,
+  kind: "list",
+  contextKeys: ["resourceFilename", "resourceExtname"],
+  submenus: true,
+  builtInSubmenus: [OPEN_IN_BUILT_IN_SUBMENU],
+  hostLabels: [...FILES_MENU_LABELS, ...VIEWER_MENU_LABELS],
+  description:
+    "The file viewer's right-click menu (drawn only when a third party contributes). Context keys `resourceFilename` and `resourceExtname`. Args `{ path }`.",
+});
+registerMenu({
+  id: MenuIds.editorTitleContext,
+  kind: "list",
+  contextKeys: [
+    "omnigent.tabPinned",
+    "omnigent.tab.canClose",
+    "omnigent.tab.canCloseOthers",
+    "omnigent.tab.canTogglePin",
+    "omnigent.tab.canMoveLeft",
+    "omnigent.tab.canMoveRight",
+    "omnigent.tab.canReopen",
+  ],
+  submenus: false,
+  hostLabels: WORKSPACE_TAB_MENU_LABELS,
+  description:
+    "A workspace tab's right-click menu. Context keys `omnigent.tabPinned` and the `omnigent.tab.can*` keys (whether the row is in the tab's menu now). Args `{ tabId }`.",
+});
+registerMenu({
+  id: MenuIds.viewItemContext,
+  kind: "list",
+  contextKeys: ["view", "viewItem"],
+  submenus: true,
+  description:
+    "An extension tree view's row right-click menu (drawn only when a third party contributes); `group` `inline` entries draw on the row. Context keys `view` and `viewItem` (the row's `contextValue`). Args `{ view, item: { id, label, contextValue, resourceUri } }`.",
 });
 for (const [id, region] of Object.entries(TITLE_BAR_MENUS)) {
   registerMenu({

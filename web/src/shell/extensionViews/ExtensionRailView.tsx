@@ -67,6 +67,8 @@ import {
   writeExpandState,
 } from "./treeRows";
 import { SessionTreeRow } from "./SessionTreeRow";
+import { ViewItemRow } from "./viewItemMenu";
+import { useMountProductMenus } from "@/menus/builtInMenuList";
 import { ViewSearchForm } from "./ViewSearchForm";
 import { ViewPullRequests } from "./ViewPullRequests";
 import type { WorkspaceBridge } from "../workspaceBridge";
@@ -995,6 +997,8 @@ function ViewTree({
   const dataSession = tree.dataSessionId?.();
   const stale =
     dataSession !== undefined && conversationId !== undefined && dataSession !== conversationId;
+  // The rows' `view/item/context` entries resolve under this mount's product policy (menus MN9).
+  const treeProduct = useMountProductMenus();
   const [expanded, setExpanded] = useState<ReadonlyMap<string, boolean>>(() =>
     readExpandState(conversationId, view.id),
   );
@@ -1270,14 +1274,16 @@ function ViewTree({
                   row.motion === "exit" && "file-tree-row-exit",
                 )}
               >
-                <TreeRow
-                  row={row}
-                  context={contexts[item.index]}
-                  conversationId={conversationId}
-                  onToggle={toggle}
-                  onRun={run}
-                  highlighted={revealed === row.node.handle}
-                />
+                <ViewItemRow view={view} node={row.node} product={treeProduct}>
+                  <TreeRow
+                    row={row}
+                    context={contexts[item.index]}
+                    conversationId={conversationId}
+                    onToggle={toggle}
+                    onRun={run}
+                    highlighted={revealed === row.node.handle}
+                  />
+                </ViewItemRow>
               </div>
             </div>
           );

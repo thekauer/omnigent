@@ -10,7 +10,22 @@
 //   └──────────────────────────────────┴──────────────────┘
 
 import { DEFAULT_FILES_SORT_ORDER } from "@/lib/filesPanelPreferences";
-import { FileViewerContext, useWorkspacePaths, type FilePosition } from "./FileViewerContext";
+import {
+  FileViewerContext,
+  useFileViewerConversationId,
+  useWorkspacePaths,
+  type FilePosition,
+} from "./FileViewerContext";
+import { ToolbarItems } from "@/menus/ToolbarItems";
+import { ContributedMenuAt } from "@/menus/ContributedMenuAt";
+import { resolveBuiltInMenu, useMountProductMenus } from "@/menus/builtInMenuList";
+import { FILES_MENU_SOURCE, fileNameKeys } from "./fileCommands/fileMenuSource";
+import {
+  resolveFileCommandTarget,
+  useSessionHostId as useSessionHostIdForTarget,
+} from "./fileCommands/target";
+import { type FileSurface, setFileSurface } from "@/workbench/fileCommands";
+import { useWorkbenchScope } from "@/workbench/workbenchScope";
 import {
   revealInFileManager,
   revealLabel,
@@ -35,6 +50,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from "react";
 import {
@@ -978,6 +994,60 @@ function FileViewerBody({
       : (changedFiles.data?.data.some((f) => f.path === path) ?? false));
   const revealTarget = useRevealTarget(path);
   const openInActions = useOpenInActions(isDeletedFile ? null : path);
+  // The viewed file's commands (omnigent.files.*) run on it while the viewer shows it (MN9).
+  const viewerMount = useWorkbenchScope();
+  const viewerConversationId = useFileViewerConversationId() ?? null;
+  const viewerHostId = useSessionHostIdForTarget();
+  const viewerSurface: FileSurface = {
+    targetOf: (candidate, directory) =>
+      candidate === path
+        ? resolveFileCommandTarget(path, {
+            root: workspaceRoot,
+            conversationId: viewerConversationId,
+            hostId: viewerHostId,
+            directory,
+            deleted: isDeletedFile,
+          })
+        : null,
+  };
+  const viewerSurfaceRef = useRef(viewerSurface);
+  viewerSurfaceRef.current = viewerSurface;
+  useEffect(() => setFileSurface(viewerMount, () => viewerSurfaceRef.current), [viewerMount]);
+  // The toolbar's third-party entries (`editor/title`): none in stock, so nothing draws.
+  const toolbarKeys = fileNameKeys(path);
+  const toolbarProduct = useMountProductMenus();
+  const toolbarEntries = resolveBuiltInMenu(
+    "editor/title",
+    FILES_MENU_SOURCE,
+    toolbarKeys,
+    toolbarProduct,
+  );
+  const toolbarArgs = useMemo(() => Object.freeze({ path }), [path]);
+  // The right-click menu exists only where a third party contributes to it (no stock menu here).
+  const viewerMenuEntries = resolveBuiltInMenu(
+    "editor/context",
+    FILES_MENU_SOURCE,
+    toolbarKeys,
+    toolbarProduct,
+  );
+  const [viewerMenuPoint, setViewerMenuPoint] = useState<{ x: number; y: number } | null>(null);
+  const viewerMenuContributed = !isDeletedFile && viewerMenuEntries.length > 0;
+  const onViewerContextMenu = (event: ReactMouseEvent<HTMLElement>) => {
+    if (!viewerMenuContributed) return;
+    event.preventDefault();
+    setViewerMenuPoint({ x: event.clientX, y: event.clientY });
+  };
+  const viewerMenu =
+    viewerMenuPoint && viewerMenuContributed ? (
+      <ContributedMenuAt
+        menuId="editor/context"
+        point={viewerMenuPoint}
+        onClose={() => setViewerMenuPoint(null)}
+        items={viewerMenuEntries}
+        args={toolbarArgs}
+        overrides={toolbarKeys}
+      />
+    ) : null;
 
   // Diff is a global toggle — turning it on/off on any file carries over as you
   // navigate to the next file. Source ↔ preview is also shared across previewable
@@ -2044,6 +2114,15 @@ function FileViewerBody({
             ) : (
               renderActionButtons(true)
             )}
+            <ToolbarItems
+              menuId="editor/title"
+              items={toolbarEntries}
+              args={toolbarArgs}
+              overrides={toolbarKeys}
+              renderBuiltIn={() => null}
+              overflowLabel="More file actions"
+              contributable={!isDeletedFile}
+            />
           </div>
           {/* Offscreen measurement clones — rendered out of flow and out of the
               a11y tree purely so the overflow hook can read intrinsic widths
@@ -2324,8 +2403,10 @@ function FileViewerBody({
           "flex flex-col flex-1 min-h-0 overflow-hidden bg-card",
           mobileOverlay && "fixed inset-0 z-50 shadow-lg",
         )}
+        onContextMenuCapture={onViewerContextMenu}
       >
         {innerContent}
+        {viewerMenu}
       </div>
     );
   }
@@ -2347,6 +2428,7 @@ function FileViewerBody({
       )}
       aria-hidden={!open}
       data-collapsed={!open || undefined}
+      onContextMenuCapture={onViewerContextMenu}
     >
       {/* Resize handle — desktop only (mobile is full-screen overlay) */}
       {isDesktop && (
@@ -2356,6 +2438,7 @@ function FileViewerBody({
         />
       )}
       {open && innerContent}
+      {viewerMenu}
     </aside>
   );
 }

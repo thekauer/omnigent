@@ -15,9 +15,9 @@ import {
   NewTabButton,
   PINNED_TAB_WIDTH,
   StripTab,
-  StripTabMenu,
   type TabTitle,
 } from "./WorkspaceStripTab";
+import { WorkspaceTabMenu } from "./WorkspaceTabMenu";
 import {
   BotIcon,
   FileIcon,
@@ -1146,7 +1146,9 @@ function WorkspaceTabsPanelImpl({
                             width={stripWidth.width}
                             onKeyDown={(event) => actions.handleTabKeyDown(event, tab.id)}
                             menu={
-                              <StripTabMenu
+                              <WorkspaceTabMenu
+                                tabId={tab.id}
+                                pinned={pinned}
                                 items={actions.menuItemsFor(tab.id, index, title.label, closable)}
                               />
                             }

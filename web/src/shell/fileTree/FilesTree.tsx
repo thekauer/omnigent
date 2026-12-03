@@ -3,7 +3,15 @@
 // and the panel's sort, change marks, sizes, menus and ⌘K target carry over.
 // Row interactions the tree doesn't offer are delegated from its root.
 
-import { type CSSProperties, type FocusEvent, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type FocusEvent,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   FileTree,
   type FileTreeDirectoryHandle,
@@ -20,7 +28,14 @@ import { useResolvedThemeMode } from "@/components/theme/useResolvedThemeMode";
 import { folderTreePath } from "../breadcrumbPaths";
 import type { ChangedSort } from "@/lib/changedSort";
 import { useFocusedFileSource } from "../fileCommands/focusedFile";
-import { useFileCommandTarget } from "../fileCommands/target";
+import {
+  resolveFileCommandTarget,
+  useFileCommandTarget,
+  useSessionHostId,
+} from "../fileCommands/target";
+import { FileViewerContext } from "../FileViewerContext";
+import { useWorkbenchScope } from "@/workbench/workbenchScope";
+import { type FileSurface, setFileSurface } from "@/workbench/fileCommands";
 import { FileCommandMenuAt } from "../fileCommands/useFileCommandMenu";
 import type { FolderListing } from "../folderTreeSync";
 import {
@@ -94,6 +109,14 @@ const parentFolder = (path: string) => {
   return slash < 0 ? "" : trimmed.slice(0, slash);
 };
 const trimFolder = (path: string) => (path.endsWith("/") ? path.slice(0, -1) : path);
+
+/** A workspace-relative path as the tree names it (relative to the browsed folder), or null outside it. */
+function treePathOf(path: string, browseLocation: string): string | null {
+  if (browseLocation === "") return path;
+  if (path === browseLocation) return "";
+  const prefix = `${browseLocation}/`;
+  return path.startsWith(prefix) ? path.slice(prefix.length) : null;
+}
 /** The rendered tree inside `container`, if it has rendered. */
 const treeRoot = (container: ParentNode | null | undefined): HTMLElement | null =>
   container?.querySelector<HTMLElement>(FILE_TREE_ROOT_SELECTOR) ?? null;
@@ -461,6 +484,51 @@ export function FilesTree(props: FilesTreeProps) {
     cacheKey,
     containerRef,
   });
+
+  // The file commands (omnigent.files.*) see the rows this tree shows, in this mount.
+  const mount = useWorkbenchScope();
+  const workspaceRoot = useContext(FileViewerContext)?.workspaceRoot ?? null;
+  const sessionHostId = useSessionHostId();
+  const fileSurface: FileSurface = {
+    targetOf: (path, directory) => {
+      const treePath = treePathOf(path, props.browseLocation);
+      const deleted =
+        treePath !== null &&
+        props.changedFiles.some(
+          (change) => change.path === treePath && change.status === "deleted",
+        );
+      return resolveFileCommandTarget(path, {
+        root: workspaceRoot,
+        conversationId: props.conversationId ?? null,
+        hostId: sessionHostId,
+        directory,
+        deleted,
+      });
+    },
+    opens: {
+      openInNewTab: (path, directory) => {
+        const treePath = treePathOf(path, props.browseLocation);
+        if (treePath === null || directory) return false;
+        const deleted = props.changedFiles.some(
+          (change) => change.path === treePath && change.status === "deleted",
+        );
+        if (deleted) return false;
+        activate(treePath, true);
+        return true;
+      },
+      openAsRoot: (path, directory) => {
+        const treePath = treePathOf(path, props.browseLocation);
+        if (treePath === null || treePath === "" || !directory || !props.onNavigateDir) {
+          return false;
+        }
+        props.onNavigateDir(treePath);
+        return true;
+      },
+    },
+  };
+  const fileSurfaceRef = useRef(fileSurface);
+  fileSurfaceRef.current = fileSurface;
+  useEffect(() => setFileSurface(mount, () => fileSurfaceRef.current), [mount]);
 
   const menuTarget = useFileCommandTarget(menu?.path ?? null, {
     directory: menu?.directory ?? false,

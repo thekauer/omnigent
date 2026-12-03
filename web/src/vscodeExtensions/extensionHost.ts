@@ -16,6 +16,8 @@ import { registerNavigationCommands } from "@/workbench/navigationCommands";
 import { MENU_RECOVERY_CONTEXT_KEY, registerRecoveryCommands } from "@/workbench/recoveryCommands";
 import { registerProjectCommands } from "@/workbench/projectCommands";
 import { registerChatCommands } from "@/workbench/chatCommands";
+import { registerFileCommands } from "@/workbench/fileCommands";
+import { registerWorkspaceTabCommands } from "@/workbench/workspaceTabCommands";
 import { registerSectionCommands } from "@/workbench/sectionCommands";
 import { registerSessionCommands } from "@/workbench/sessionCommands";
 import { type LayoutService, layoutService } from "@/workbench/layoutService";
@@ -139,6 +141,9 @@ export function createExtensionRuntime(options: ExtensionRuntimeOptions = {}): E
   const sectionCommands = registerSectionCommands(commands);
   // The message toolbars' commands (chat/message/title), run on the message that is drawn.
   const chatCommands = registerChatCommands(commands);
+  // The Files rows' and file viewer's commands (`omnigent.files.*`, menus plan MN9).
+  const fileCommands = registerFileCommands(commands);
+  const workspaceTabCommands = registerWorkspaceTabCommands(commands);
   // The settings JSON's completions for the layout keys: the views and containers there are.
   const layoutSettingsSchema = registerLayoutSettingsSchema(
     options.configuration ?? configurationService,
@@ -361,6 +366,8 @@ export function createExtensionRuntime(options: ExtensionRuntimeOptions = {}): E
       projectCommands.dispose();
       sectionCommands.dispose();
       chatCommands.dispose();
+      fileCommands.dispose();
+      workspaceTabCommands.dispose();
       layoutSettingsSchema.dispose();
       settingsSubscription.dispose();
       shellContextSubscription.dispose();

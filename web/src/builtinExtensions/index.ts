@@ -23,6 +23,8 @@ import * as canvas from "./omnigent.canvas/extension";
 import canvasManifest from "./omnigent.canvas/package.json";
 import * as inbox from "./omnigent.inbox/extension";
 import inboxManifest from "./omnigent.inbox/package.json";
+import * as workspace from "./omnigent.workspace/extension";
+import workspaceManifest from "./omnigent.workspace/package.json";
 import * as workbench from "./omnigent.workbench/extension";
 import workbenchManifest from "./omnigent.workbench/package.json";
 import * as projects from "./omnigent.projects/extension";
@@ -65,6 +67,8 @@ export const BUILT_IN_EXTENSIONS: readonly BuiltInExtension[] = Object.freeze([
   { manifest: chatManifest, module: chat },
   // The project row's built-in items (project/context) and their commands.
   { manifest: projectsManifest, module: projects },
+  // The workspace tab menus' built-in items (editor/title/context) and their commands.
+  { manifest: workspaceManifest, module: workspace },
   // The built-in colour themes: generated from the palettes (lib/themePalette.ts).
   {
     manifest: {

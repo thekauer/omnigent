@@ -115,6 +115,46 @@
       {
         "command": "omnigent.revealInFiles",
         "title": "Reveal in Files"
+      },
+      {
+        "command": "omnigent.files.openInNewTab",
+        "title": "Open in new tab",
+        "omnigent.requiresArgs": true
+      },
+      {
+        "command": "omnigent.files.openAsRoot",
+        "title": "Open folder as root",
+        "omnigent.requiresArgs": true
+      },
+      {
+        "command": "omnigent.files.copyPath",
+        "title": "Copy path",
+        "omnigent.requiresArgs": true
+      },
+      {
+        "command": "omnigent.files.copyRelativePath",
+        "title": "Copy relative path",
+        "omnigent.requiresArgs": true
+      },
+      {
+        "command": "omnigent.files.copyLink",
+        "title": "Copy link to file",
+        "omnigent.requiresArgs": true
+      },
+      {
+        "command": "omnigent.files.reveal",
+        "title": "Show in file manager",
+        "omnigent.requiresArgs": true
+      },
+      {
+        "command": "omnigent.files.openInVSCode",
+        "title": "Open in VS Code",
+        "omnigent.requiresArgs": true
+      },
+      {
+        "command": "omnigent.files.openInCursor",
+        "title": "Open in Cursor",
+        "omnigent.requiresArgs": true
       }
     ],
     "submenus": [
@@ -126,6 +166,48 @@
       }
     ],
     "menus": {
+      "explorer/context": [
+        {
+          "command": "omnigent.files.openInNewTab",
+          "when": "omnigent.files.canOpenInNewTab",
+          "group": "a@0"
+        },
+        {
+          "command": "omnigent.files.openAsRoot",
+          "when": "omnigent.files.canOpenAsRoot",
+          "group": "a@1"
+        },
+        {
+          "command": "omnigent.files.copyPath",
+          "when": "omnigent.files.canCopyPath",
+          "group": "a@2"
+        },
+        {
+          "command": "omnigent.files.copyRelativePath",
+          "when": "omnigent.files.canCopyRelativePath",
+          "group": "a@3"
+        },
+        {
+          "command": "omnigent.files.copyLink",
+          "when": "omnigent.files.canCopyLink",
+          "group": "a@4"
+        },
+        {
+          "command": "omnigent.files.reveal",
+          "when": "omnigent.files.canReveal",
+          "group": "a@5"
+        },
+        {
+          "command": "omnigent.files.openInVSCode",
+          "when": "omnigent.files.canOpenInVSCode",
+          "group": "a@6"
+        },
+        {
+          "command": "omnigent.files.openInCursor",
+          "when": "omnigent.files.canOpenInCursor",
+          "group": "a@7"
+        }
+      ],
       "view/title": [
         {
           "command": "omnigent.files.refresh",

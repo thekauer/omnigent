@@ -1,0 +1,83 @@
+{
+  "name": "workspace",
+  "displayName": "Workspace",
+  "description": "The workspace tab menus: a tab's right-click (close, pin, move, reopen) and the commands they run on the tab they were opened for.",
+  "publisher": "omnigent",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "omnigent": "*"
+  },
+  "activationEvents": [
+    "*"
+  ],
+  "browser": "./extension.ts",
+  "contributes": {
+    "commands": [
+      {
+        "command": "omnigent.workspace.close",
+        "title": "Close",
+        "omnigent.requiresArgs": true
+      },
+      {
+        "command": "omnigent.workspace.closeOthers",
+        "title": "Close others",
+        "omnigent.requiresArgs": true
+      },
+      {
+        "command": "omnigent.workspace.togglePin",
+        "title": "Pin tab",
+        "omnigent.requiresArgs": true
+      },
+      {
+        "command": "omnigent.workspace.moveLeft",
+        "title": "Move left",
+        "omnigent.requiresArgs": true
+      },
+      {
+        "command": "omnigent.workspace.moveRight",
+        "title": "Move right",
+        "omnigent.requiresArgs": true
+      },
+      {
+        "command": "omnigent.workspace.reopen",
+        "title": "Reopen closed tab",
+        "omnigent.requiresArgs": true
+      }
+    ],
+    "menus": {
+      "editor/title/context": [
+        {
+          "command": "omnigent.workspace.close",
+          "when": "omnigent.tab.canClose",
+          "group": "a@0"
+        },
+        {
+          "command": "omnigent.workspace.closeOthers",
+          "when": "omnigent.tab.canCloseOthers",
+          "group": "a@1"
+        },
+        {
+          "command": "omnigent.workspace.togglePin",
+          "when": "omnigent.tab.canTogglePin",
+          "group": "b@0"
+        },
+        {
+          "command": "omnigent.workspace.moveLeft",
+          "when": "omnigent.tab.canMoveLeft",
+          "group": "c@0"
+        },
+        {
+          "command": "omnigent.workspace.moveRight",
+          "when": "omnigent.tab.canMoveRight",
+          "group": "c@1"
+        },
+        {
+          "command": "omnigent.workspace.reopen",
+          "when": "omnigent.tab.canReopen",
+          "group": "d@0"
+        }
+      ]
+    }
+  }
+}

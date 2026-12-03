@@ -138,7 +138,7 @@ describe("parseContributions", () => {
         "omnigent.leftPanel": [],
       },
       commands: [{ command: "pub.ext.c" }],
-      menus: { "view/title": [{ command: "pub.ext.c", when: "a &&" }], "view/item/context": [] },
+      menus: { "view/title": [{ command: "pub.ext.c", when: "a &&" }], "scm/title": [] },
     });
     expect(contributions.views.map((view) => [view.id, view.icon])).toEqual([
       ["pub.ext.ok", undefined],

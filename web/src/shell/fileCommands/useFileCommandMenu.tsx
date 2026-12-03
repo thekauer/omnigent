@@ -9,7 +9,13 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { BuiltInMenuRows, resolveBuiltInMenu, useMountProductMenus } from "@/menus/builtInMenuList";
+import { isCommandAvailable } from "@/store/paletteCommands";
+import type { ContextKeyValue } from "@/vscodeExtensions/contextKeys";
+import { FILE_ROW_COMMANDS, fileCommandId } from "@/workbench/fileCommands";
 import { FileCommandMenuItem } from "./FileCommandMenuItem";
+import { FILES_MENU_SOURCE, fileNameKeys } from "./fileMenuSource";
+import type { FileCommand } from "./model";
 import { useFocusedFileSource } from "./focusedFile";
 import { type FileCommandTarget, useFileCommandTarget } from "./target";
 import { type FileCommandOptions, useFileCommandsForTarget } from "./useFileCommands";
@@ -108,11 +114,65 @@ export function FileCommandMenuAt({
   );
 }
 
-/** Mounted only while the menu is open, so closed rows don't derive their actions. */
+/** The Files row menu's context keys: the row's facts and each item's availability (`when`). */
+function fileRowKeys(
+  target: FileCommandTarget,
+  commands: readonly FileCommand[],
+): Record<string, ContextKeyValue> {
+  const keys: Record<string, ContextKeyValue> = {
+    explorerResourceIsFolder: target.directory,
+    ...fileNameKeys(target.relativePath ?? ""),
+    resourcePath: target.relativePath ?? "",
+  };
+  for (const row of FILE_ROW_COMMANDS) {
+    const command = commands.find((entry) => entry.id === row.model);
+    keys[row.key] = command !== undefined && isCommandAvailable(command.availability);
+  }
+  return keys;
+}
+
+/**
+ * Mounted only while the menu is open, so closed rows don't derive their actions. The built-in
+ * items come from the `explorer/context` menu (`omnigent.files`), so a product's hides and
+ * replacements and a third party's entries apply as in every menu.
+ */
 function FileRowMenuItems({ target, opens }: { target: FileCommandTarget; opens?: FileRowOpens }) {
   // The row opens its file itself, so its menu doesn't repeat that.
   const { commands, run } = useFileCommandsForTarget(target, opens);
-  return commands.map((command) => (
-    <FileCommandMenuItem key={command.id} command={command} onRun={run} Item={DropdownMenuItem} />
-  ));
+  const keys = fileRowKeys(target, commands);
+  const product = useMountProductMenus();
+  const items = resolveBuiltInMenu("explorer/context", FILES_MENU_SOURCE, keys, product);
+  const args = fileRowArgs(target);
+  const commandsById = new Map(commands.map((command) => [command.id, command]));
+  return (
+    <BuiltInMenuRows
+      menuId="explorer/context"
+      items={items}
+      args={args}
+      overrides={keys}
+      family="dropdown"
+      renderBuiltIn={(item) => {
+        const row = FILE_ROW_COMMANDS.find((entry) => fileCommandId(entry.name) === item.id);
+        const command = row && commandsById.get(row.model);
+        if (!command) return null;
+        return (
+          <FileCommandMenuItem
+            key={item.id}
+            command={command}
+            onRun={run}
+            Item={DropdownMenuItem}
+          />
+        );
+      }}
+    />
+  );
+}
+
+/** The `explorer/context` args: the row's path (workspace-relative when it has one), and its facts. */
+function fileRowArgs(target: FileCommandTarget): object {
+  return Object.freeze({
+    path: target.relativePath ?? target.absolutePath ?? "",
+    isDirectory: target.directory,
+    relativePath: target.relativePath,
+  });
 }
