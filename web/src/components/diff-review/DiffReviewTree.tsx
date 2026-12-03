@@ -4,7 +4,7 @@
 // line counts. Choosing a file scrolls the review to it; the search box narrows
 // both the tree and the review.
 
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useContext, useEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import {
   compareTreeEntries,
@@ -24,13 +24,21 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { SessionActionMenuItem } from "@/components/SessionActionMenuItem";
 import { OWNS_COMMAND_ENTER_ATTRIBUTE } from "@/hooks/useApproveHotkey";
 import { rowPathOf } from "@/shell/fileTree/treeRowPath";
 import { useMenuFocusReturn } from "@/shell/fileCommands/useFileCommandMenu";
 import { FILE_TREE_THEME, WORKSPACE_FILE_TREE_CLASS } from "@/components/file-tree/fileTreeStyle";
 import { useTreeRowTooltip } from "@/components/file-tree/treeRowTooltip";
 import type { DiffReviewFileAction } from "./diffReviewFileAction";
+import {
+  REVIEW_FILE_MENU,
+  REVIEW_FOLDER_MENU,
+  ReviewActionRows,
+  ReviewDiffSource,
+  reviewFileArgs,
+  useReviewFileOffers,
+  useReviewMenu,
+} from "./reviewMenus";
 import type { DiffReviewChange, DiffReviewFile } from "./diffReviewModel";
 import { treeCommandClickOpen, treeKeyOpen, treeMiddleClickOpen } from "./treeOpenGesture";
 import {
@@ -268,6 +276,9 @@ function ChangedFileRows({
     actions: readonly DiffReviewFileAction[];
     /** The row to put focus back on when the menu closes. */
     path: string;
+    /** A folder row's menu, else a file's. */
+    folder: boolean;
+    args: object;
     point: { x: number; y: number };
   } | null>(null);
   const treeHolder = useRef<HTMLDivElement>(null);
@@ -299,7 +310,11 @@ function ChangedFileRows({
           ? (latest.current.rowActions?.(row.path) ?? [])
           : [];
     if (actions.length === 0) return;
-    setMenu({ actions, path: row.path, point: { x: anchor.left, y: anchor.bottom } });
+    const folder = row.kind === "directory";
+    const args = folder
+      ? Object.freeze({ path: folderPathOf(row.path) })
+      : reviewFileArgs(row.path, filesByPath.current.get(row.path));
+    setMenu({ actions, path: row.path, folder, args, point: { x: anchor.left, y: anchor.bottom } });
   };
 
   // A row's full path follows the pointer, a name truncated in the middle included.
@@ -442,6 +457,9 @@ function ChangedFileRows({
       {menu && (
         <TreeRowMenu
           actions={menu.actions}
+          path={menu.path}
+          folder={menu.folder}
+          args={menu.args}
           point={menu.point}
           onClose={() => setMenu(null)}
           onRestoreFocus={() => focusRow(menu.path)}
@@ -486,18 +504,30 @@ export function folderRowActions(
 /** A row's menu, opened where the pointer, the row or its actions button was. */
 function TreeRowMenu({
   actions,
+  path,
+  folder,
+  args,
   point,
   onClose,
   onRestoreFocus,
 }: {
   actions: readonly DiffReviewFileAction[];
+  /** The row's tree path (a folder's ends in a slash). */
+  path: string;
+  /** A folder row's menu (`scm/resourceFolder/context`), else a file's (`scm/resourceState/context`). */
+  folder: boolean;
+  args: object;
   point: { x: number; y: number };
   onClose: () => void;
   /** Returns focus to the row the menu opened from. */
   onRestoreFocus: () => void;
 }) {
   const focusReturn = useMenuFocusReturn(onRestoreFocus);
-  if (actions.length === 0) return null;
+  const diffSource = useContext(ReviewDiffSource);
+  const menuId = folder ? REVIEW_FOLDER_MENU : REVIEW_FILE_MENU;
+  const { items, keys } = useReviewMenu(menuId, actions, diffSource);
+  useReviewFileOffers(folder ? folderPathOf(path) : path, actions);
+  if (items.length === 0) return null;
   return createPortal(
     <DropdownMenu open modal={false} onOpenChange={(open) => !open && onClose()}>
       <DropdownMenuTrigger asChild>
@@ -510,17 +540,7 @@ function TreeRowMenu({
         {...{ [OWNS_COMMAND_ENTER_ATTRIBUTE]: "" }}
         {...focusReturn}
       >
-        {actions.map(({ id, label, icon: Icon, disabledReason, link, run }) => (
-          <SessionActionMenuItem
-            key={id}
-            disabledReason={disabledReason}
-            link={link}
-            onSelect={run}
-          >
-            <Icon />
-            {label}
-          </SessionActionMenuItem>
-        ))}
+        <ReviewActionRows menuId={menuId} items={items} keys={keys} listed={actions} args={args} />
       </DropdownMenuContent>
     </DropdownMenu>,
     document.body,

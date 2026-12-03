@@ -54,10 +54,10 @@ describe("menu parse", () => {
         ],
         "acme.tools.more": [{ submenu: "acme.tools.deeper" }, { command: "acme.tools.run" }],
         "acme.tools.deeper": [{ command: "acme.tools.runAll" }],
-        "scm/title": [{ command: "acme.tools.run" }],
+        "scm/change/title": [{ command: "acme.tools.run" }],
       },
     });
-    expect(warnings).toEqual([expect.stringContaining('menu "scm/title" is not supported yet')]);
+    expect(warnings).toEqual([expect.stringContaining('menu "scm/change/title" is not supported yet')]);
     expect(contributions.commands[0]).toMatchObject({ category: "Tools" });
     expect(
       contributions.commands[0].enablement?.evaluate(lookup({ "acme.tools.ready": true })),

@@ -17,6 +17,7 @@ import { MENU_RECOVERY_CONTEXT_KEY, registerRecoveryCommands } from "@/workbench
 import { registerProjectCommands } from "@/workbench/projectCommands";
 import { registerChatCommands } from "@/workbench/chatCommands";
 import { registerFileCommands } from "@/workbench/fileCommands";
+import { registerReviewFileCommands } from "@/workbench/reviewFileCommands";
 import { registerWorkspaceTabCommands } from "@/workbench/workspaceTabCommands";
 import { registerSectionCommands } from "@/workbench/sectionCommands";
 import { registerSessionCommands } from "@/workbench/sessionCommands";
@@ -144,6 +145,8 @@ export function createExtensionRuntime(options: ExtensionRuntimeOptions = {}): E
   // The Files rows' and file viewer's commands (`omnigent.files.*`, menus plan MN9).
   const fileCommands = registerFileCommands(commands);
   const workspaceTabCommands = registerWorkspaceTabCommands(commands);
+  // The diff review file and folder commands (`omnigent.scm.*`, menus plan MN10).
+  const reviewFileCommands = registerReviewFileCommands(commands);
   // The settings JSON's completions for the layout keys: the views and containers there are.
   const layoutSettingsSchema = registerLayoutSettingsSchema(
     options.configuration ?? configurationService,
@@ -368,6 +371,7 @@ export function createExtensionRuntime(options: ExtensionRuntimeOptions = {}): E
       chatCommands.dispose();
       fileCommands.dispose();
       workspaceTabCommands.dispose();
+      reviewFileCommands.dispose();
       layoutSettingsSchema.dispose();
       settingsSubscription.dispose();
       shellContextSubscription.dispose();

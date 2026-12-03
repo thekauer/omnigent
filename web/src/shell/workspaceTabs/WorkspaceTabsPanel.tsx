@@ -18,6 +18,7 @@ import {
   type TabTitle,
 } from "./WorkspaceStripTab";
 import { WorkspaceTabMenu } from "./WorkspaceTabMenu";
+import { NewTabContributions } from "./NewTabMenu";
 import {
   BotIcon,
   FileIcon,
@@ -1164,7 +1165,9 @@ function WorkspaceTabsPanelImpl({
             // Below 160px "+" would run under Full screen, so it gives way; ⌘K and its chord still open a tab.
             !pending && (
               <div className="contents @max-[160px]/rail:hidden">
-                <NewTabButton onClick={newTab} />
+                <NewTabContributions>
+                  <NewTabButton onClick={newTab} />
+                </NewTabContributions>
               </div>
             )
           }

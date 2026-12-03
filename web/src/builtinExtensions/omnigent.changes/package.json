@@ -89,6 +89,66 @@
         "title": "Type",
         "icon": "file-type",
         "toggled": "config.omnigent.files.sortOrder == type"
+      },
+      {
+        "command": "omnigent.scm.toggleRich",
+        "title": "Show rich diff",
+        "omnigent.requiresArgs": true
+      },
+      {
+        "command": "omnigent.scm.openInNewTab",
+        "title": "Open in new tab",
+        "omnigent.requiresArgs": true
+      },
+      {
+        "command": "omnigent.scm.viewFile",
+        "title": "View File",
+        "omnigent.requiresArgs": true
+      },
+      {
+        "command": "omnigent.scm.openOnCodeHost",
+        "title": "Open on code host",
+        "omnigent.requiresArgs": true
+      },
+      {
+        "command": "omnigent.scm.copyPath",
+        "title": "Copy path",
+        "omnigent.requiresArgs": true
+      },
+      {
+        "command": "omnigent.scm.copyRelativePath",
+        "title": "Copy relative path",
+        "omnigent.requiresArgs": true
+      },
+      {
+        "command": "omnigent.scm.copyPreviousPath",
+        "title": "Copy previous path",
+        "omnigent.requiresArgs": true
+      },
+      {
+        "command": "omnigent.scm.copyLink",
+        "title": "Copy link to file",
+        "omnigent.requiresArgs": true
+      },
+      {
+        "command": "omnigent.scm.reveal",
+        "title": "Show in file manager",
+        "omnigent.requiresArgs": true
+      },
+      {
+        "command": "omnigent.scm.openInVSCode",
+        "title": "Open in VS Code",
+        "omnigent.requiresArgs": true
+      },
+      {
+        "command": "omnigent.scm.openInCursor",
+        "title": "Open in Cursor",
+        "omnigent.requiresArgs": true
+      },
+      {
+        "command": "omnigent.scm.toggleFolder",
+        "title": "Collapse or expand folder",
+        "omnigent.requiresArgs": true
       }
     ],
     "submenus": [
@@ -151,6 +211,80 @@
         },
         {
           "command": "omnigent.changes.sortByType"
+        }
+      ],
+      "scm/resourceState/context": [
+        {
+          "command": "omnigent.scm.toggleRich",
+          "when": "omnigent.scm.canToggleRich",
+          "group": "a@0"
+        },
+        {
+          "command": "omnigent.scm.openInNewTab",
+          "when": "omnigent.scm.canOpenInNewTab",
+          "group": "a@1"
+        },
+        {
+          "command": "omnigent.scm.viewFile",
+          "when": "omnigent.scm.canViewFile",
+          "group": "a@2"
+        },
+        {
+          "command": "omnigent.scm.openOnCodeHost",
+          "when": "omnigent.scm.canOpenOnCodeHost",
+          "group": "a@3"
+        },
+        {
+          "command": "omnigent.scm.copyPath",
+          "when": "omnigent.scm.canCopyPath",
+          "group": "a@4"
+        },
+        {
+          "command": "omnigent.scm.copyRelativePath",
+          "when": "omnigent.scm.canCopyRelativePath",
+          "group": "a@5"
+        },
+        {
+          "command": "omnigent.scm.copyPreviousPath",
+          "when": "omnigent.scm.canCopyPreviousPath",
+          "group": "a@6"
+        },
+        {
+          "command": "omnigent.scm.copyLink",
+          "when": "omnigent.scm.canCopyLink",
+          "group": "a@7"
+        },
+        {
+          "command": "omnigent.scm.reveal",
+          "when": "omnigent.scm.canReveal",
+          "group": "a@8"
+        },
+        {
+          "command": "omnigent.scm.openInVSCode",
+          "when": "omnigent.scm.canOpenInVSCode",
+          "group": "a@9"
+        },
+        {
+          "command": "omnigent.scm.openInCursor",
+          "when": "omnigent.scm.canOpenInCursor",
+          "group": "a@10"
+        }
+      ],
+      "scm/resourceFolder/context": [
+        {
+          "command": "omnigent.scm.toggleFolder",
+          "when": "omnigent.scm.canToggleFolder",
+          "group": "a@0"
+        },
+        {
+          "command": "omnigent.scm.copyPath",
+          "when": "omnigent.scm.canCopyPath",
+          "group": "a@1"
+        },
+        {
+          "command": "omnigent.scm.copyRelativePath",
+          "when": "omnigent.scm.canCopyRelativePath",
+          "group": "a@2"
         }
       ]
     }

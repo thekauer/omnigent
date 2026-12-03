@@ -34,6 +34,7 @@ import {
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import { cn } from "@/lib/utils";
+import { useContributedPaneMenu } from "./paneContributions";
 
 import { PANE_ZOOM_LABELS, paneCommandLabel } from "../paneCommandTable";
 import { MOVE_PANE_LABEL, NO_ROOM_TO_MOVE_REASON } from "../paneMove";
@@ -269,7 +270,7 @@ export function PaneTitleStrip({
     pane.focus?.();
   };
   return (
-    <PaneStripMenu pane={pane} zoomed={zoomed}>
+    <PaneStripMenu paneKey={paneKey} pane={pane} zoomed={zoomed}>
       <Toolbar asChild>
         <div
           aria-label={`${pane.name} pane`}
@@ -419,15 +420,19 @@ function keyboardLost(menu: EventTarget | null): boolean {
  * the pane it leaves the keyboard in, and the menu gives it the keyboard as it closes.
  */
 function PaneStripMenu({
+  paneKey,
   pane,
   zoomed,
   children,
 }: {
+  paneKey: string;
   pane: PaneStripPane;
   zoomed: boolean;
   children: ReactNode;
 }) {
   const { commands } = pane;
+  // The third parties' entries for the row (`terminal/title/context`); the built-in items stay here.
+  const contributed = useContributedPaneMenu(paneKey, pane.primary === true, zoomed);
   const keyboardAfterClose = useRef<(() => void) | undefined>(undefined);
   // Opened from another pane's menu: where the keyboard was before is that menu's, now gone.
   const openedFromAMenu = useRef(false);
@@ -553,6 +558,7 @@ function PaneStripMenu({
         {actions.includes("moveToSidebar") ? item("moveToSidebar") : null}
         {closing && (sizing.length > 0 || moving || restore) ? <ContextMenuSeparator /> : null}
         {closing ? item("close") : null}
+        {contributed}
       </ContextMenuContent>
     </ContextMenu>
   );

@@ -50,6 +50,7 @@ import {
   withAttachParams,
 } from "@/lib/terminals";
 import { getSessionHost, markHostKeyless, isHostKeyless } from "@/lib/sessionHost";
+import { useTerminalContextMenu } from "./terminalContextMenu";
 import {
   TerminalClipboardPrompt,
   type TerminalClipboardDecision,
@@ -859,6 +860,8 @@ export function TerminalView({
     };
   }, [state, disposeActiveSession, sessionId]);
 
+  // The right-click menu (`terminal/context`): drawn only where a third party contributes to it.
+  const contextMenu = useTerminalContextMenu(terminalId);
   // `isolate` scopes the status overlay's z-index to this surface so it
   // can't paint over body-portaled UI such as the header's session menu.
   return (
@@ -868,7 +871,9 @@ export function TerminalView({
       data-terminal-id={terminalId}
       data-terminal-theme={isDark ? "dark" : "light"}
       className="relative isolate flex min-h-0 flex-1 flex-col"
+      onContextMenu={contextMenu.onContextMenu}
     >
+      {contextMenu.menu}
       {visibleClipboardPrompt !== null && (
         <TerminalClipboardPrompt
           reason={visibleClipboardPrompt.reason}

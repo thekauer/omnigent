@@ -33,6 +33,7 @@ import {
   type LineBreakdown,
 } from "./diffReviewModel";
 import { GENERATED_FILES_NOTICE } from "./fileClassification";
+import { ReviewToolbarContributions } from "./reviewMenus";
 
 /** Commands with their own toolbar button, in order after the filter menu. */
 const VIEW_BUTTONS: readonly DiffReviewCommandId[] = [
@@ -203,6 +204,7 @@ export function DiffReviewToolbar({
           {extra}
         </span>
       )}
+      <ReviewToolbarContributions />
     </div>
   );
 }

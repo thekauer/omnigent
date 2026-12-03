@@ -4,6 +4,7 @@
 
 import {
   useCallback,
+  useContext,
   useEffect,
   useId,
   useLayoutEffect,
@@ -54,7 +55,6 @@ import { FindBar } from "@/components/FindBar";
 import { PaneResizeHandle } from "@/components/PaneResizeHandle";
 import { hiddenMatchesNote } from "@/components/hiddenMatchesNote";
 import type { SearchHighlightNames } from "@/lib/textRangeSearch";
-import { SessionActionMenuItem } from "@/components/SessionActionMenuItem";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -203,6 +203,14 @@ import {
   type ReviewTextEvent,
   type ReviewTextHighlight,
 } from "./useReviewTextLayer";
+import {
+  REVIEW_FILE_MENU,
+  ReviewActionRows,
+  ReviewDiffSource,
+  reviewFileArgs,
+  useReviewFileOffers,
+  useReviewMenu,
+} from "./reviewMenus";
 
 /** How long to wait for a file to render before revealing a line in it anyway. */
 const REVEAL_RENDER_BUDGET_MS = 3000;
@@ -1911,6 +1919,7 @@ export function DiffReview<A = undefined>({
           )}
           <FileActionsMenu
             path={path}
+            file={file}
             actions={richAction ? [richAction, ...actions] : actions}
             titleShowsCopy={titleShowsCopy}
           />
@@ -2784,18 +2793,24 @@ function isShown(element: HTMLElement): boolean {
 
 function FileActionsMenu({
   path,
+  file,
   actions,
   titleShowsCopy,
 }: {
   path: string;
+  file: DiffReviewFile | undefined;
   actions: readonly DiffReviewFileAction[];
   titleShowsCopy: (path: string) => boolean;
 }) {
   // Read when the menu opens: the header's width decides whether the title shows the copy button.
   const [copyInTitle, setCopyInTitle] = useState(false);
-  if (actions.length === 0) return null;
+  const diffSource = useContext(ReviewDiffSource);
   const others = actions.filter((action) => action.id !== "copy-path");
-  const menuActions = copyInTitle && others.length > 0 ? others : actions;
+  const listed = copyInTitle && others.length > 0 ? others : actions;
+  // The menu's entries (`scm/resourceState/context`): the file's actions, and third parties' entries.
+  const { items, keys } = useReviewMenu(REVIEW_FILE_MENU, listed, diffSource);
+  useReviewFileOffers(path, actions);
+  if (items.length === 0) return null;
   return (
     <DropdownMenu onOpenChange={(open) => open && setCopyInTitle(titleShowsCopy(path))}>
       <DropdownMenuTrigger asChild>
@@ -2811,17 +2826,13 @@ function FileActionsMenu({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        {menuActions.map(({ id, label, icon: Icon, disabledReason, link, run }) => (
-          <SessionActionMenuItem
-            key={id}
-            disabledReason={disabledReason}
-            link={link}
-            onSelect={run}
-          >
-            <Icon />
-            {label}
-          </SessionActionMenuItem>
-        ))}
+        <ReviewActionRows
+          menuId={REVIEW_FILE_MENU}
+          items={items}
+          keys={keys}
+          listed={listed}
+          args={reviewFileArgs(path, file)}
+        />
       </DropdownMenuContent>
     </DropdownMenu>
   );

@@ -114,6 +114,38 @@ export const WORKSPACE_TAB_MENU_LABELS: readonly string[] = Object.freeze([
   "Reopen closed tab",
 ]);
 
+/** The labels the "+" new tab control's menu draws (the New tab page's rows are not menu items). */
+export const NEW_TAB_MENU_LABELS: readonly string[] = Object.freeze(["New tab"]);
+
+/** The labels the diff review's file and folder menus draw (their actions' titles). */
+export const REVIEW_FILE_MENU_LABELS: readonly string[] = Object.freeze([
+  "View File",
+  "Open in new tab",
+  "Show source diff",
+  "Show rich diff",
+  "Open on code host",
+  "Copy path",
+  "Copy relative path",
+  "Copy previous path",
+  "Copy link to file",
+  "Show in Finder",
+  "Open in Finder",
+  "Show in File Explorer",
+  "Open in File Explorer",
+  "Show in file manager",
+  "Open in file manager",
+  "Open in VS Code",
+  "Open in Cursor",
+  "Collapse folder",
+  "Expand folder",
+]);
+
+/** The labels the diff review's toolbar draws on its own controls. */
+export const REVIEW_TOOLBAR_LABELS: readonly string[] = Object.freeze([
+  "More view options",
+  "Compare changes with",
+]);
+
 /**
  * The labels the Files row menu draws (the file commands' titles, by the model). A third party's
  * title reading like one is refused in `explorer/context` (rule 5). The file manager's label
@@ -291,6 +323,18 @@ export const MenuIds = Object.freeze({
   viewItemContext: "view/item/context",
   /** A workspace tab's right-click menu (close, pin, move, reopen). */
   editorTitleContext: "editor/title/context",
+  /** The "+" new tab control's right-click menu (none in stock: drawn only for third parties). */
+  workspaceNewTab: "workspace/newTab",
+  /** A diff review file's menu: the file header's "..." and a changed-files tree row. */
+  scmResourceStateContext: "scm/resourceState/context",
+  /** A diff review folder row's menu. */
+  scmResourceFolderContext: "scm/resourceFolder/context",
+  /** The diff review's toolbar (third parties' controls; the built-in toolbar is drawn in JSX). */
+  scmTitle: "scm/title",
+  /** A terminal's right-click menu (none in stock: drawn only for third parties). */
+  terminalContext: "terminal/context",
+  /** A pane strip's right-click menu (the pane's split, maximize, move, swap and close). */
+  terminalTitleContext: "terminal/title/context",
 });
 
 const descriptors = new Map<string, MenuDescriptor>();
@@ -540,6 +584,76 @@ registerMenu({
   submenus: true,
   description:
     "An extension tree view's row right-click menu (drawn only when a third party contributes); `group` `inline` entries draw on the row. Context keys `view` and `viewItem` (the row's `contextValue`). Args `{ view, item: { id, label, contextValue, resourceUri } }`.",
+});
+registerMenu({
+  id: MenuIds.workspaceNewTab,
+  kind: "list",
+  contextKeys: [],
+  submenus: true,
+  hostLabels: NEW_TAB_MENU_LABELS,
+  description:
+    'The "+" new tab control\'s right-click menu (drawn only when a third party contributes). No context keys. Args none.',
+});
+registerMenu({
+  id: MenuIds.scmResourceStateContext,
+  kind: "list",
+  contextKeys: [
+    "omnigent.diffSource",
+    "omnigent.scm.canViewFile",
+    "omnigent.scm.canOpenInNewTab",
+    "omnigent.scm.canToggleRich",
+    "omnigent.scm.canOpenOnCodeHost",
+    "omnigent.scm.canCopyPath",
+    "omnigent.scm.canCopyRelativePath",
+    "omnigent.scm.canCopyPreviousPath",
+    "omnigent.scm.canCopyLink",
+    "omnigent.scm.canReveal",
+    "omnigent.scm.canOpenInVSCode",
+    "omnigent.scm.canOpenInCursor",
+  ],
+  submenus: true,
+  hostLabels: REVIEW_FILE_MENU_LABELS,
+  description:
+    "A diff review file's menu (the file header's \"...\" and a changed-files tree row). Context keys `omnigent.diffSource` (`changes`, `pullRequest`) and the `omnigent.scm.can*` keys (whether the review lists the action for the file now). Args `{ path, previousPath?, change }`.",
+});
+registerMenu({
+  id: MenuIds.scmResourceFolderContext,
+  kind: "list",
+  contextKeys: [
+    "omnigent.diffSource",
+    "omnigent.scm.canToggleFolder",
+    "omnigent.scm.canCopyPath",
+    "omnigent.scm.canCopyRelativePath",
+  ],
+  submenus: true,
+  hostLabels: REVIEW_FILE_MENU_LABELS,
+  description:
+    "A diff review folder row's menu. Context keys `omnigent.diffSource` and the `omnigent.scm.can*` keys the folder lists. Args `{ path }`.",
+});
+registerMenu({
+  id: MenuIds.scmTitle,
+  kind: "toolbar",
+  contextKeys: ["omnigent.diffSource"],
+  submenus: true,
+  hostLabels: REVIEW_TOOLBAR_LABELS,
+  description:
+    'The diff review toolbar: third parties\' buttons (two inline, the rest in "More"). Context key `omnigent.diffSource`. Args none.',
+});
+registerMenu({
+  id: MenuIds.terminalContext,
+  kind: "list",
+  contextKeys: ["terminalFocus"],
+  submenus: true,
+  description:
+    "A terminal's right-click menu (drawn only when a third party contributes). Context key `terminalFocus`. Args `{ terminalId }`.",
+});
+registerMenu({
+  id: MenuIds.terminalTitleContext,
+  kind: "list",
+  contextKeys: ["omnigent.pane.primary", "omnigent.pane.zoomed"],
+  submenus: true,
+  description:
+    "A pane strip's right-click menu (its own items, then third parties' entries). Context keys `omnigent.pane.primary` and `omnigent.pane.zoomed`. Args `{ paneId }`.",
 });
 for (const [id, region] of Object.entries(TITLE_BAR_MENUS)) {
   registerMenu({
