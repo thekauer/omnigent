@@ -1,11 +1,13 @@
 import {
+  type ComponentProps,
+  type ComponentType,
+  type DragEvent,
+  type MouseEventHandler,
+  type ReactNode,
   useCallback,
   useEffect,
   useRef,
   useState,
-  type ComponentProps,
-  type DragEvent,
-  type MouseEventHandler,
 } from "react";
 import { partHook, Parts } from "@/workbench/layoutService";
 import {
@@ -66,6 +68,17 @@ import { GridSessionPane, type GridWorkspacePanelProps } from "./GridSessionPane
 import { GridDropOverlay, type GridDropTarget } from "./GridDropTargets";
 import { gridTitle, useGridSessions } from "./GridSessionsContext";
 import { useGridPaletteCommands } from "./useGridPaletteCommands";
+import {
+  BuiltInMenuRows,
+  type BuiltInMenuSource,
+  resolveBuiltInMenu,
+  useMountProductMenus,
+} from "@/menus/builtInMenuList";
+import { MenuIds } from "@/menus/menuItems";
+import type { ResolvedMenuItem } from "@/menus/menuRegistry";
+import gridManifest from "@/builtinExtensions/omnigent.grid/package.json";
+import { GRID_ROW, type GridRowAction } from "@/workbench/rowMenuFamilies";
+import { type RowActions, useRowActions } from "@/workbench/rowCommands";
 
 interface GridSidebarProps {
   onNavigate?: MouseEventHandler<HTMLAnchorElement>;
@@ -116,6 +129,14 @@ function GridSidebarRow({
   const grids = useGridSessions()!;
   const [editing, setEditing] = useState(false);
   const active = grids.activeGrid?.id === grid.id;
+  const gridActions: RowActions<GridRowAction> = {
+    rename: () => {
+      onOpenSidebar?.();
+      setEditing(true);
+    },
+    delete: () => grids.deleteGrid(grid.id),
+  };
+  useRowActions(GRID_ROW, grid.id, gridActions);
   useGridPaletteCommands({
     gridId: grid.id,
     title,
@@ -165,14 +186,12 @@ function GridSidebarRow({
           </Link>
         </ContextMenuTrigger>
         <ContextMenuContent>
-          <ContextMenuItem onSelect={() => setEditing(true)}>
-            <PencilIcon className="size-4" />
-            Rename
-          </ContextMenuItem>
-          <ContextMenuItem onSelect={() => grids.deleteGrid(grid.id)}>
-            <Trash2Icon className="size-4" />
-            Delete grid
-          </ContextMenuItem>
+          <GridMenuItems
+            Item={ContextMenuItem}
+            family="context"
+            gridId={grid.id}
+            actions={gridActions}
+          />
         </ContextMenuContent>
       </ContextMenu>
       <DropdownMenu>
@@ -187,17 +206,64 @@ function GridSidebarRow({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start">
-          <DropdownMenuItem onSelect={() => setEditing(true)}>
-            <PencilIcon className="size-4" />
-            Rename
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => grids.deleteGrid(grid.id)}>
-            <Trash2Icon className="size-4" />
-            Delete grid
-          </DropdownMenuItem>
+          <GridMenuItems
+            Item={DropdownMenuItem}
+            family="dropdown"
+            gridId={grid.id}
+            actions={gridActions}
+          />
         </DropdownMenuContent>
       </DropdownMenu>
     </li>
+  );
+}
+
+const GRID_SOURCE: BuiltInMenuSource = {
+  extensionId: "omnigent.grid",
+  contributes: gridManifest.contributes,
+};
+
+/** A saved grid's row menu, drawn from `grid/context` (omnigent.grid) for both row menus. */
+function GridMenuItems({
+  Item,
+  family,
+  gridId,
+  actions,
+}: {
+  Item: ComponentType<{ children?: ReactNode; variant?: "destructive"; onSelect?: () => void }>;
+  family: "dropdown" | "context";
+  gridId: string;
+  actions: RowActions<GridRowAction>;
+}) {
+  const product = useMountProductMenus();
+  const items = resolveBuiltInMenu(MenuIds.gridContext, GRID_SOURCE, {}, product);
+  const renderBuiltIn = (item: ResolvedMenuItem): ReactNode => {
+    const name = item.id.slice(GRID_ROW.prefix.length) as GridRowAction;
+    return (
+      <Item onSelect={() => void actions[name]?.()}>
+        {name === "rename" ? (
+          <>
+            <PencilIcon className="size-4" />
+            Rename
+          </>
+        ) : (
+          <>
+            <Trash2Icon className="size-4" />
+            Delete grid
+          </>
+        )}
+      </Item>
+    );
+  };
+  return (
+    <BuiltInMenuRows
+      menuId={MenuIds.gridContext}
+      items={items}
+      args={{ gridId }}
+      overrides={{}}
+      family={family}
+      renderBuiltIn={renderBuiltIn}
+    />
   );
 }
 

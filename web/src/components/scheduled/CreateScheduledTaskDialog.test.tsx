@@ -106,7 +106,10 @@ const savedWorkflowsList = vi.hoisted(() => ({
 vi.mock("@/hooks/useSavedWorkflows", () => ({
   useSavedWorkflows: () => ({ workflows: savedWorkflowsList.current, refresh: () => {} }),
 }));
-vi.mock("@/lib/agentLabels", () => ({ useBrainHarnessLabels: () => ({}) }));
+vi.mock("@/lib/agentLabels", () => ({
+  useBrainHarnessLabels: () => ({}),
+  fetchHarnessCatalog: vi.fn(),
+}));
 // The project field (and the shared ProjectPicker inside it) lists projects
 // from this hook.
 const PROJECTS = [

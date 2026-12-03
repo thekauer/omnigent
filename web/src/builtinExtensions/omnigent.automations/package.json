@@ -31,6 +31,76 @@
           "builtInView": "automationsList"
         }
       ]
+    },
+    "commands": [
+      {
+        "command": "omnigent.automation.runNow",
+        "title": "Run now",
+        "omnigent.requiresArgs": true,
+        "enablement": "!omnigent.automation.readOnly"
+      },
+      {
+        "command": "omnigent.automation.edit",
+        "title": "Edit automation",
+        "omnigent.requiresArgs": true,
+        "enablement": "!omnigent.automation.readOnly"
+      },
+      {
+        "command": "omnigent.automation.share",
+        "title": "Share automation",
+        "omnigent.requiresArgs": true,
+        "enablement": "!omnigent.automation.readOnly && !omnigent.automation.shareBlocked"
+      },
+      {
+        "command": "omnigent.automation.clone",
+        "title": "Clone automation",
+        "omnigent.requiresArgs": true,
+        "enablement": "!omnigent.automation.readOnly"
+      },
+      {
+        "command": "omnigent.automation.pauseToggle",
+        "title": "Pause or resume automation",
+        "omnigent.requiresArgs": true,
+        "enablement": "!omnigent.automation.readOnly"
+      },
+      {
+        "command": "omnigent.automation.delete",
+        "title": "Delete automation",
+        "omnigent.requiresArgs": true,
+        "enablement": "!omnigent.automation.readOnly"
+      }
+    ],
+    "menus": {
+      "automation/context": [
+        {
+          "command": "omnigent.automation.runNow",
+          "when": "!omnigent.automation.triggerMode",
+          "group": "a@0"
+        },
+        {
+          "command": "omnigent.automation.edit",
+          "group": "a@1"
+        },
+        {
+          "command": "omnigent.automation.share",
+          "when": "omnigent.automation.shareShown",
+          "group": "a@2"
+        },
+        {
+          "command": "omnigent.automation.clone",
+          "when": "omnigent.automation.cloneShown",
+          "group": "a@3"
+        },
+        {
+          "command": "omnigent.automation.pauseToggle",
+          "group": "a@4"
+        },
+        {
+          "command": "omnigent.automation.delete",
+          "group": "a@5",
+          "tone": "destructive"
+        }
+      ]
     }
   }
 }

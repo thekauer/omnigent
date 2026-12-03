@@ -30,6 +30,57 @@
           "builtInView": "inboxList"
         }
       ]
+    },
+    "commands": [
+      {
+        "command": "omnigent.inbox.dismiss.alreadyDone",
+        "title": "Already done",
+        "omnigent.requiresArgs": true
+      },
+      {
+        "command": "omnigent.inbox.dismiss.useful",
+        "title": "Useful, no action needed",
+        "omnigent.requiresArgs": true
+      },
+      {
+        "command": "omnigent.inbox.dismiss.notRelevant",
+        "title": "Not relevant",
+        "omnigent.requiresArgs": true
+      },
+      {
+        "command": "omnigent.inbox.dismiss.incorrect",
+        "title": "Incorrect",
+        "omnigent.requiresArgs": true
+      },
+      {
+        "command": "omnigent.inbox.dismiss.notNow",
+        "title": "Not now",
+        "omnigent.requiresArgs": true
+      }
+    ],
+    "menus": {
+      "inbox/item/context": [
+        {
+          "command": "omnigent.inbox.dismiss.alreadyDone",
+          "group": "a@0"
+        },
+        {
+          "command": "omnigent.inbox.dismiss.useful",
+          "group": "a@1"
+        },
+        {
+          "command": "omnigent.inbox.dismiss.notRelevant",
+          "group": "a@2"
+        },
+        {
+          "command": "omnigent.inbox.dismiss.incorrect",
+          "group": "a@3"
+        },
+        {
+          "command": "omnigent.inbox.dismiss.notNow",
+          "group": "a@4"
+        }
+      ]
     }
   }
 }

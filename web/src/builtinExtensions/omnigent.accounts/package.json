@@ -1,0 +1,57 @@
+{
+  "name": "accounts",
+  "displayName": "Accounts",
+  "description": "The account menu of the side bar and title bar: Settings, the servers, connecting to a new one and signing out.",
+  "publisher": "omnigent",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "omnigent": "*"
+  },
+  "activationEvents": [
+    "*"
+  ],
+  "browser": "./extension.ts",
+  "contributes": {
+    "commands": [
+      {
+        "command": "omnigent.addServer",
+        "title": "Connect to new server",
+        "omnigent.requiresArgs": true
+      },
+      {
+        "command": "omnigent.signOut",
+        "title": "Sign out",
+        "omnigent.requiresArgs": true,
+        "enablement": "omnigent.signedIn"
+      },
+      {
+        "command": "omnigent.switchServer",
+        "title": "Switch server",
+        "omnigent.requiresArgs": true
+      }
+    ],
+    "menus": {
+      "accounts/context": [
+        {
+          "command": "omnigent.openSettings",
+          "group": "a@0"
+        },
+        {
+          "builtInSubmenu": "servers",
+          "group": "b@0"
+        },
+        {
+          "command": "omnigent.addServer",
+          "when": "omnigent.accounts.native",
+          "group": "c@0"
+        },
+        {
+          "command": "omnigent.signOut",
+          "when": "omnigent.signedIn",
+          "group": "d@0"
+        }
+      ]
+    }
+  }
+}

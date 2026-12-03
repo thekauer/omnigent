@@ -141,6 +141,20 @@ import { relativeTime, TIMESTAMP_FONT_CLASS } from "@/lib/relativeTime";
 import { Link, useNavigate } from "@/lib/routing";
 import { useOmnigentAnalytics } from "@/lib/analytics";
 import {
+  BuiltInMenuRows,
+  type BuiltInMenuSource,
+  resolveBuiltInMenu,
+  useMountProductMenus,
+} from "@/menus/builtInMenuList";
+import { MenuIds } from "@/menus/menuItems";
+import inboxManifest from "@/builtinExtensions/omnigent.inbox/package.json";
+import {
+  INBOX_DISMISS_REASONS,
+  INBOX_ITEM_ROW,
+  type InboxDismissAction,
+} from "@/workbench/rowMenuFamilies";
+import { type RowActions, useRowActions } from "@/workbench/rowCommands";
+import {
   ApiError,
   HOST_OFFLINE_CODE,
   approve,
@@ -649,31 +663,7 @@ export function InboxPage() {
             />
           )}
           <InboxActions>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="outline"
-                  size="xs"
-                  className={OUTLINE_ACTION}
-                  componentId="inbox.suggestion.dismiss"
-                >
-                  Dismiss <ChevronDownIcon className="size-3.5" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="min-w-52">
-                {DISMISS_REASONS.map((reason) => (
-                  <DropdownMenuItem
-                    key={reason.resolution}
-                    onSelect={() => {
-                      trackClick(`inbox.suggestion.dismiss.${reason.resolution}`, "button");
-                      resolve({ resolution: reason.resolution });
-                    }}
-                  >
-                    {reason.label}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <InboxDismissMenu itemId={item.id} resolve={resolve} />
             {item.actions.map((action, index) => (
               <Button
                 // Agent actions are a fixed list per item; the label can repeat.
@@ -1565,5 +1555,83 @@ function InboxReplyField({
         </p>
       )}
     </div>
+  );
+}
+
+const INBOX_SOURCE: BuiltInMenuSource = {
+  extensionId: "omnigent.inbox",
+  contributes: inboxManifest.contributes,
+};
+
+/** The dismiss reasons' suggestion resolutions, by their command names (`omnigent.inbox.dismiss.*`). */
+const DISMISS_RESOLUTION: Record<
+  InboxDismissAction,
+  (typeof DISMISS_REASONS)[number]["resolution"]
+> = {
+  alreadyDone: "already_done",
+  useful: "useful",
+  notRelevant: "not_relevant",
+  incorrect: "incorrect",
+  notNow: "not_now",
+};
+
+/**
+ * A suggestion's Dismiss menu, drawn from `inbox/item/context` (omnigent.inbox): the reasons, then
+ * the third parties' entries. Each reason is offered to its command while the card is mounted.
+ */
+function InboxDismissMenu({
+  itemId,
+  resolve,
+}: {
+  itemId: string;
+  resolve: (change: SuggestionUpdate) => void;
+}) {
+  const { trackClick } = useOmnigentAnalytics();
+  const product = useMountProductMenus();
+  const actions: RowActions<InboxDismissAction> = Object.fromEntries(
+    INBOX_DISMISS_REASONS.map((name) => [
+      name,
+      () => {
+        const resolution = DISMISS_RESOLUTION[name];
+        trackClick(`inbox.suggestion.dismiss.${resolution}`, "button");
+        resolve({ resolution });
+      },
+    ]),
+  );
+  useRowActions(INBOX_ITEM_ROW, itemId, actions);
+  const items = resolveBuiltInMenu(MenuIds.inboxItemContext, INBOX_SOURCE, {}, product);
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="outline"
+          size="xs"
+          className={OUTLINE_ACTION}
+          componentId="inbox.suggestion.dismiss"
+        >
+          Dismiss <ChevronDownIcon className="size-3.5" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="min-w-52">
+        <BuiltInMenuRows
+          menuId={MenuIds.inboxItemContext}
+          items={items}
+          args={{ itemId }}
+          overrides={{}}
+          family="dropdown"
+          renderBuiltIn={(item) => {
+            const name = item.id.slice(INBOX_ITEM_ROW.prefix.length) as InboxDismissAction;
+            return (
+              <DropdownMenuItem onSelect={() => void actions[name]?.()}>
+                {
+                  DISMISS_REASONS.find((reason) => reason.resolution === DISMISS_RESOLUTION[name])
+                    ?.label
+                }
+              </DropdownMenuItem>
+            );
+          }}
+        />
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

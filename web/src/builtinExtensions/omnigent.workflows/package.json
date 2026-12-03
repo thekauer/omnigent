@@ -1,0 +1,65 @@
+{
+  "name": "workflows",
+  "displayName": "Workflows",
+  "description": "The saved workflow row's menu: run, create an automation, clone and delete, with the commands they run.",
+  "publisher": "omnigent",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "omnigent": "*"
+  },
+  "activationEvents": [
+    "*"
+  ],
+  "browser": "./extension.ts",
+  "contributes": {
+    "commands": [
+      {
+        "command": "omnigent.workflow.run",
+        "title": "Run workflow",
+        "omnigent.requiresArgs": true,
+        "enablement": "!omnigent.workflow.draft"
+      },
+      {
+        "command": "omnigent.workflow.createAutomation",
+        "title": "Create automation from workflow",
+        "omnigent.requiresArgs": true,
+        "enablement": "!omnigent.workflow.draft"
+      },
+      {
+        "command": "omnigent.workflow.clone",
+        "title": "Clone workflow",
+        "omnigent.requiresArgs": true,
+        "enablement": "!omnigent.workflow.cloning"
+      },
+      {
+        "command": "omnigent.workflow.delete",
+        "title": "Delete workflow",
+        "omnigent.requiresArgs": true
+      }
+    ],
+    "menus": {
+      "workflow/context": [
+        {
+          "command": "omnigent.workflow.run",
+          "group": "a@0"
+        },
+        {
+          "command": "omnigent.workflow.createAutomation",
+          "when": "omnigent.workflow.canCreateAutomation",
+          "group": "a@1"
+        },
+        {
+          "command": "omnigent.workflow.clone",
+          "group": "a@2"
+        },
+        {
+          "command": "omnigent.workflow.delete",
+          "when": "omnigent.workflow.canDelete",
+          "group": "a@3",
+          "tone": "destructive"
+        }
+      ]
+    }
+  }
+}

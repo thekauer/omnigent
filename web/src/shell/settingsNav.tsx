@@ -38,6 +38,10 @@ import { useIsAdmin } from "@/hooks/useIsAdmin";
 import { isElectronShell } from "@/lib/nativeBridge";
 import { cn } from "@/lib/utils";
 import { SIDEBAR_ROW } from "./sidebarStyles";
+import { useMountProductMenus } from "@/menus/builtInMenuList";
+import { productHidesEntry } from "@/menus/productMenuRules";
+import type { ProductMenusConfig } from "@/menus/productMenus";
+import { SETTINGS_SECTIONS_LIST } from "@/menus/menuItems";
 
 export type SettingsSectionId =
   | "appearance"
@@ -77,6 +81,17 @@ const SECTION_IDS: readonly SettingsSectionId[] = [
   "cli",
   "updates",
 ];
+
+/**
+ * Whether the product hides `id` from Settings (`product.menus` `hidden`, `settings/sections:<id>`,
+ * or closed by a malformed entry). General stays: it is the fallback section and the Back target.
+ */
+export function settingsSectionHidden(
+  id: SettingsSectionId,
+  product: ProductMenusConfig | undefined,
+): boolean {
+  return id !== "general" && productHidesEntry(product, SETTINGS_SECTIONS_LIST, id);
+}
 
 /** Where a section lives; the sidebar link and its ⌘K command both go here. */
 export function settingsSectionPath(id: SettingsSectionId): string {
@@ -203,6 +218,7 @@ export function useSettingsRoute(): {
   agentId?: string;
 } {
   const info = useServerInfo();
+  const product = useMountProductMenus();
   const defaultSection: SettingsSectionId = "general";
 
   const segments = useLocation().pathname.split("/").filter(Boolean);
@@ -217,6 +233,7 @@ export function useSettingsRoute(): {
   const singleUser = isSingleUserMode(info);
   const isValidSection =
     (SECTION_IDS as readonly string[]).includes(next) &&
+    !settingsSectionHidden(next as SettingsSectionId, product) &&
     !(singleUser && (next === "members" || next === "sharing")) &&
     !(next === "admin" && !adminGeneralSettingsAvailable(info)) &&
     !(next === "custom-agents" && !customAgentsSettingsEnabled(info));
@@ -261,6 +278,7 @@ export function useTrackSettingsReturn(): void {
 /** The sections Settings shows here: this viewer's, this deploy's and this build's. */
 export function useSettingsNavGroups(harnessesOffered = true): SettingsNavGroup[] {
   const info = useServerInfo();
+  const product = useMountProductMenus();
   // Account section shows whenever there's a login session (accounts OR OIDC).
   const hasAuthSession = info !== "loading" && info.login_url !== null;
   // Admin gating for the Members / Policies sub-categories. Sourced from
@@ -270,7 +288,7 @@ export function useSettingsNavGroups(harnessesOffered = true): SettingsNavGroup[
   const integrationsEnabled =
     info !== "loading" && (info.enabled_connections ?? []).some((provider) => provider !== "mcp");
   const mcpEnabled = info !== "loading" && (info.enabled_connections ?? []).includes("mcp");
-  return settingsNavGroups(
+  const groups = settingsNavGroups(
     hasAuthSession,
     isElectronShell(),
     isAdmin,
@@ -281,6 +299,14 @@ export function useSettingsNavGroups(harnessesOffered = true): SettingsNavGroup[
     adminGeneralSettingsAvailable(info),
     harnessesOffered,
   );
+  // The product's hidden sections go from the nav and the search targets, and a group left empty
+  // goes with them.
+  return groups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => !settingsSectionHidden(item.id, product)),
+    }))
+    .filter((group) => group.items.length > 0);
 }
 
 export function SettingsSidebarBody({

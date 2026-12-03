@@ -23,6 +23,12 @@ import * as canvas from "./omnigent.canvas/extension";
 import canvasManifest from "./omnigent.canvas/package.json";
 import * as inbox from "./omnigent.inbox/extension";
 import inboxManifest from "./omnigent.inbox/package.json";
+import * as accounts from "./omnigent.accounts/extension";
+import accountsManifest from "./omnigent.accounts/package.json";
+import * as grid from "./omnigent.grid/extension";
+import gridManifest from "./omnigent.grid/package.json";
+import * as workflows from "./omnigent.workflows/extension";
+import workflowsManifest from "./omnigent.workflows/package.json";
 import * as workspace from "./omnigent.workspace/extension";
 import workspaceManifest from "./omnigent.workspace/package.json";
 import * as workbench from "./omnigent.workbench/extension";
@@ -69,6 +75,11 @@ export const BUILT_IN_EXTENSIONS: readonly BuiltInExtension[] = Object.freeze([
   { manifest: projectsManifest, module: projects },
   // The workspace tab menus' built-in items (editor/title/context) and their commands.
   { manifest: workspaceManifest, module: workspace },
+  // The account menu's built-in items (accounts/context) and their commands.
+  { manifest: accountsManifest, module: accounts },
+  // The saved workflow and grid row menus (workflow/context, grid/context).
+  { manifest: workflowsManifest, module: workflows },
+  { manifest: gridManifest, module: grid },
   // The built-in colour themes: generated from the palettes (lib/themePalette.ts).
   {
     manifest: {

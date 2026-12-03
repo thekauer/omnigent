@@ -19,6 +19,17 @@
 
 import { useId, useMemo, useState, type ComponentType, type ReactNode } from "react";
 import {
+  BuiltInMenuRows,
+  type BuiltInMenuSource,
+  resolveBuiltInMenu,
+  useMountProductMenus,
+} from "@/menus/builtInMenuList";
+import { MenuIds } from "@/menus/menuItems";
+import type { ResolvedMenuItem } from "@/menus/menuRegistry";
+import automationsManifest from "@/builtinExtensions/omnigent.automations/package.json";
+import { AUTOMATION_ROW, type AutomationRowAction } from "@/workbench/rowMenuFamilies";
+import { type RowActions, useRowActions } from "@/workbench/rowCommands";
+import {
   CirclePlayIcon,
   CopyIcon,
   MoreHorizontalIcon,
@@ -84,6 +95,7 @@ export function ScheduledTaskRow({
   busy: boolean;
 }) {
   const navigate = useNavigate();
+  const { trackClick } = useOmnigentAnalytics();
   const info = useServerInfo();
   const detailPageEnabled = isFeatureEnabled(info, "automations_v2");
   const triggerMode = task.sessionMode === "continue" && isTriggerPrompt(task.prompt);
@@ -154,18 +166,60 @@ export function ScheduledTaskRow({
     </>
   );
 
+  // Each action's closure, offered to the automation commands while the row is mounted (menus plan
+  // MN11); an action the menu shows disabled is not offered.
+  const automationActions: RowActions<AutomationRowAction> = {
+    runNow:
+      readOnly || triggerMode
+        ? undefined
+        : () => {
+            trackClick("tasks.scheduled.run_now", "button");
+            onRunNow(task);
+          },
+    edit: readOnly
+      ? undefined
+      : () => {
+          trackClick("tasks.scheduled.edit", "button");
+          onEdit(task);
+        },
+    share:
+      readOnly || !onShare || shareDisabledReason
+        ? undefined
+        : () => {
+            trackClick("tasks.scheduled.share", "button");
+            onShare(task);
+          },
+    clone:
+      readOnly || !onClone
+        ? undefined
+        : () => {
+            trackClick("tasks.scheduled.clone", "button");
+            onClone(task);
+          },
+    pauseToggle: readOnly
+      ? undefined
+      : () => {
+          trackClick("tasks.scheduled.pause_resume", "button");
+          onPauseToggle(task);
+        },
+    delete: readOnly
+      ? undefined
+      : () => {
+          trackClick("tasks.scheduled.delete", "button");
+          onDelete(task);
+        },
+  };
+  useRowActions(AUTOMATION_ROW, task.id, automationActions);
+
   const menuItemProps = {
     task,
     paused,
     triggerMode,
     readOnly,
-    onEdit,
-    onPauseToggle,
-    onRunNow,
-    onDelete,
-    onShare,
+    shareOffered: onShare !== undefined,
+    cloneOffered: onClone !== undefined,
     shareDisabledReason,
-    onClone,
+    actions: automationActions,
   };
 
   const card = (
@@ -236,7 +290,7 @@ export function ScheduledTaskRow({
           onClick={(e) => e.stopPropagation()}
           onPointerDown={(e) => e.stopPropagation()}
         >
-          <TaskMenuItems Item={DropdownMenuItem} {...menuItemProps} />
+          <TaskMenuItems Item={DropdownMenuItem} family="dropdown" {...menuItemProps} />
         </DropdownMenuContent>
       </DropdownMenu>
     </div>
@@ -253,7 +307,7 @@ export function ScheduledTaskRow({
         onClick={(e) => e.stopPropagation()}
         onPointerDown={(e) => e.stopPropagation()}
       >
-        <TaskMenuItems Item={ContextMenuItem} {...menuItemProps} />
+        <TaskMenuItems Item={ContextMenuItem} family="context" {...menuItemProps} />
       </ContextMenuContent>
     </ContextMenu>
   );
@@ -295,158 +349,160 @@ function DisabledTaskMenuItem({
   );
 }
 
-// The action list, authored once and rendered under both the ⋯ dropdown and the
-// card's right-click context menu.
+// The action list, drawn from `automation/context` (omnigent.automations) under both the ⋯ dropdown
+// and the card's right-click menu. A row's actions it can't run show disabled, with the reason.
+const AUTOMATION_SOURCE: BuiltInMenuSource = {
+  extensionId: "omnigent.automations",
+  contributes: automationsManifest.contributes,
+};
+
+const AUTOMATION_OWNER_REASON: Record<AutomationRowAction, string> = {
+  runNow: OWNER_ONLY_REASONS.runNow,
+  edit: OWNER_ONLY_REASONS.edit,
+  share: OWNER_ONLY_REASONS.share,
+  clone: OWNER_ONLY_REASONS.clone,
+  pauseToggle: OWNER_ONLY_REASONS.pause,
+  delete: OWNER_ONLY_REASONS.delete,
+};
+
 function TaskMenuItems({
   Item,
+  family,
   task,
   paused,
   triggerMode,
   readOnly,
-  onEdit,
-  onPauseToggle,
-  onRunNow,
-  onDelete,
-  onShare,
+  shareOffered,
+  cloneOffered,
   shareDisabledReason,
-  onClone,
+  actions,
 }: {
   Item: ComponentType<TaskMenuItemProps>;
+  family: "dropdown" | "context";
   task: ScheduledTask;
   paused: boolean;
   triggerMode: boolean;
   /** The automation is shared with the viewer, so every action is the owner's. */
   readOnly: boolean;
-  onEdit: (task: ScheduledTask) => void;
-  onPauseToggle: (task: ScheduledTask) => void;
-  onRunNow: (task: ScheduledTask) => void;
-  onDelete: (task: ScheduledTask) => void;
-  onShare?: (task: ScheduledTask) => void;
+  /** The row was given Share and Clone (the viewer owns it, and the server can do them). */
+  shareOffered: boolean;
+  cloneOffered: boolean;
   shareDisabledReason?: string;
-  onClone?: (task: ScheduledTask) => void;
+  actions: RowActions<AutomationRowAction>;
 }) {
-  const { trackClick } = useOmnigentAnalytics();
-  // One action: disabled with the owner-only reason on a shared automation.
-  function action(
-    testId: string,
-    ownerOnlyReason: string,
-    onSelect: () => void,
-    children: ReactNode,
-    variant?: TaskMenuItemProps["variant"],
-  ) {
-    if (readOnly) {
+  const product = useMountProductMenus();
+  const keys = {
+    "omnigent.automation.triggerMode": triggerMode,
+    "omnigent.automation.readOnly": readOnly,
+    // A shared automation shows Share and Clone disabled, as the owner-only actions do.
+    "omnigent.automation.shareShown": readOnly || shareOffered,
+    "omnigent.automation.shareBlocked": shareDisabledReason !== undefined,
+    "omnigent.automation.cloneShown": cloneOffered,
+    "omnigent.automation.paused": paused,
+  };
+  const items = resolveBuiltInMenu(MenuIds.automationContext, AUTOMATION_SOURCE, keys, product);
+  const renderBuiltIn = (item: ResolvedMenuItem): ReactNode => {
+    const name = item.id.slice(AUTOMATION_ROW.prefix.length) as AutomationRowAction;
+    const testId = AUTOMATION_TEST_IDS[name];
+    const content = automationContent(name, paused);
+    if (!item.enabled) {
+      const reason = readOnly
+        ? AUTOMATION_OWNER_REASON[name]
+        : name === "share"
+          ? shareDisabledReason
+          : undefined;
+      if (reason === undefined) {
+        return (
+          <Item disabled data-testid={testId}>
+            {content}
+          </Item>
+        );
+      }
       return (
-        <DisabledTaskMenuItem Item={Item} reason={ownerOnlyReason} testId={testId}>
-          {children}
+        <DisabledTaskMenuItem Item={Item} reason={reason} testId={testId}>
+          {content}
         </DisabledTaskMenuItem>
       );
     }
     return (
-      <Item variant={variant} onSelect={onSelect} data-testid={testId}>
-        {children}
+      <Item
+        variant={name === "delete" ? "destructive" : undefined}
+        onSelect={() => void actions[name]?.()}
+        data-testid={testId}
+      >
+        {content}
       </Item>
     );
-  }
-  const share = (
-    <>
-      <ShareIcon className="size-4" />
-      Share
-    </>
-  );
+  };
   return (
-    <>
-      {!triggerMode &&
-        action(
-          "task-run-now",
-          OWNER_ONLY_REASONS.runNow,
-          () => {
-            trackClick("tasks.scheduled.run_now", "button");
-            onRunNow(task);
-          },
-          <>
-            <PlayIcon className="size-4" />
-            Run now
-          </>,
-        )}
-      {action(
-        "task-edit",
-        OWNER_ONLY_REASONS.edit,
-        () => {
-          trackClick("tasks.scheduled.edit", "button");
-          onEdit(task);
-        },
+    <BuiltInMenuRows
+      menuId={MenuIds.automationContext}
+      items={items}
+      args={{ automationId: task.id }}
+      overrides={keys}
+      family={family}
+      renderBuiltIn={renderBuiltIn}
+    />
+  );
+}
+
+const AUTOMATION_TEST_IDS: Record<AutomationRowAction, string> = {
+  runNow: "task-run-now",
+  edit: "task-edit",
+  share: "task-share",
+  clone: "task-clone",
+  pauseToggle: "task-pause-toggle",
+  delete: "task-delete",
+};
+
+function automationContent(name: AutomationRowAction, paused: boolean): ReactNode {
+  switch (name) {
+    case "runNow":
+      return (
+        <>
+          <PlayIcon className="size-4" />
+          Run now
+        </>
+      );
+    case "edit":
+      return (
         <>
           <PencilIcon className="size-4" />
           Edit
-        </>,
-      )}
-      {readOnly ? (
-        <DisabledTaskMenuItem Item={Item} reason={OWNER_ONLY_REASONS.share} testId="task-share">
-          {share}
-        </DisabledTaskMenuItem>
+        </>
+      );
+    case "share":
+      return (
+        <>
+          <ShareIcon className="size-4" />
+          Share
+        </>
+      );
+    case "clone":
+      return (
+        <>
+          <CopyIcon className="size-4" />
+          Clone
+        </>
+      );
+    case "pauseToggle":
+      return paused ? (
+        <>
+          <CirclePlayIcon className="size-4" />
+          Resume
+        </>
       ) : (
-        onShare &&
-        (shareDisabledReason ? (
-          <DisabledTaskMenuItem Item={Item} reason={shareDisabledReason} testId="task-share">
-            {share}
-          </DisabledTaskMenuItem>
-        ) : (
-          <Item
-            onSelect={() => {
-              trackClick("tasks.scheduled.share", "button");
-              onShare(task);
-            }}
-            data-testid="task-share"
-          >
-            {share}
-          </Item>
-        ))
-      )}
-      {onClone &&
-        action(
-          "task-clone",
-          OWNER_ONLY_REASONS.clone,
-          () => {
-            trackClick("tasks.scheduled.clone", "button");
-            onClone(task);
-          },
-          <>
-            <CopyIcon className="size-4" />
-            Clone
-          </>,
-        )}
-      {action(
-        "task-pause-toggle",
-        paused ? OWNER_ONLY_REASONS.resume : OWNER_ONLY_REASONS.pause,
-        () => {
-          trackClick("tasks.scheduled.pause_resume", "button");
-          onPauseToggle(task);
-        },
-        paused ? (
-          <>
-            <CirclePlayIcon className="size-4" />
-            Resume
-          </>
-        ) : (
-          <>
-            <PauseIcon className="size-4" />
-            Pause
-          </>
-        ),
-      )}
-      {action(
-        "task-delete",
-        OWNER_ONLY_REASONS.delete,
-        () => {
-          trackClick("tasks.scheduled.delete", "button");
-          onDelete(task);
-        },
+        <>
+          <PauseIcon className="size-4" />
+          Pause
+        </>
+      );
+    case "delete":
+      return (
         <>
           <Trash2Icon className="size-4" />
           Delete
-        </>,
-        "destructive",
-      )}
-    </>
-  );
+        </>
+      );
+  }
 }

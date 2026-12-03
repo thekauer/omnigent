@@ -375,6 +375,9 @@ describe("built-in extensions", () => {
       "omnigent.chat",
       "omnigent.projects",
       "omnigent.workspace",
+      "omnigent.accounts",
+      "omnigent.workflows",
+      "omnigent.grid",
       "omnigent.themes",
     ]);
     expect(error).toHaveBeenCalledWith(expect.stringContaining("invalid built-in extension"));

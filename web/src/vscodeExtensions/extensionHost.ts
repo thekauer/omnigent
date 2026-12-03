@@ -19,6 +19,8 @@ import { registerChatCommands } from "@/workbench/chatCommands";
 import { registerFileCommands } from "@/workbench/fileCommands";
 import { registerReviewFileCommands } from "@/workbench/reviewFileCommands";
 import { registerWorkspaceTabCommands } from "@/workbench/workspaceTabCommands";
+import { registerAccountCommands } from "@/workbench/accountCommands";
+import { registerRowMenuCommands } from "@/workbench/rowMenuFamilies";
 import { registerSectionCommands } from "@/workbench/sectionCommands";
 import { registerSessionCommands } from "@/workbench/sessionCommands";
 import { type LayoutService, layoutService } from "@/workbench/layoutService";
@@ -145,6 +147,9 @@ export function createExtensionRuntime(options: ExtensionRuntimeOptions = {}): E
   // The Files rows' and file viewer's commands (`omnigent.files.*`, menus plan MN9).
   const fileCommands = registerFileCommands(commands);
   const workspaceTabCommands = registerWorkspaceTabCommands(commands);
+  // The row menus' commands (automation, workflow, grid, inbox) and the account commands (MN11).
+  const rowMenuCommands = registerRowMenuCommands(commands);
+  const accountCommands = registerAccountCommands(commands);
   // The diff review file and folder commands (`omnigent.scm.*`, menus plan MN10).
   const reviewFileCommands = registerReviewFileCommands(commands);
   // The settings JSON's completions for the layout keys: the views and containers there are.
@@ -371,6 +376,8 @@ export function createExtensionRuntime(options: ExtensionRuntimeOptions = {}): E
       chatCommands.dispose();
       fileCommands.dispose();
       workspaceTabCommands.dispose();
+      rowMenuCommands.dispose();
+      accountCommands.dispose();
       reviewFileCommands.dispose();
       layoutSettingsSchema.dispose();
       settingsSubscription.dispose();

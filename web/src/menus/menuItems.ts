@@ -92,6 +92,15 @@ export const RUN_WORKFLOW_SUBMENU = "runWorkflow";
 /** The file viewer's and file rows' dynamic submenu: the code editors and the file manager. */
 export const OPEN_IN_BUILT_IN_SUBMENU = "openIn";
 
+/** The account menu's host-drawn dynamic submenu: the servers it lists (managed, recent, current). */
+export const SERVERS_SUBMENU = "servers";
+
+/**
+ * The settings sidebar's sections: a built-in data list, not a menu (decision 15). A product hides
+ * a section with `hidden` (`settings/sections:<id>`), and the sections no third party contributes.
+ */
+export const SETTINGS_SECTIONS_LIST = "settings/sections";
+
 /** The file viewer's own labels (its toolbar, its close, navigation and copy controls). */
 export const VIEWER_MENU_LABELS: readonly string[] = Object.freeze([
   "More actions",
@@ -301,6 +310,7 @@ export const BUILT_IN_SUBMENU_KINDS = Object.freeze([
   PROJECT_MOVE_SUBMENU,
   RUN_WORKFLOW_SUBMENU,
   OPEN_IN_BUILT_IN_SUBMENU,
+  SERVERS_SUBMENU,
 ] as const);
 
 export type BuiltInSubmenuKind = (typeof BUILT_IN_SUBMENU_KINDS)[number];
@@ -319,6 +329,7 @@ export const BUILT_IN_SUBMENU_TITLES: Readonly<Record<BuiltInSubmenuKind, string
   [PROJECT_MOVE_SUBMENU]: "Move",
   [RUN_WORKFLOW_SUBMENU]: "Run a workflow",
   [OPEN_IN_BUILT_IN_SUBMENU]: "Open in",
+  [SERVERS_SUBMENU]: "Servers",
 });
 
 export const MenuIds = Object.freeze({
@@ -371,6 +382,16 @@ export const MenuIds = Object.freeze({
   terminalContext: "terminal/context",
   /** A pane strip's right-click menu (the pane's split, maximize, move, swap and close). */
   terminalTitleContext: "terminal/title/context",
+  /** The account menu of the side bar's footer and the title bar (Settings, servers, sign out). */
+  accountsContext: "accounts/context",
+  /** An automation row's right-click and "..." (the automations list and page). */
+  automationContext: "automation/context",
+  /** A saved workflow row's right-click and "...". */
+  workflowContext: "workflow/context",
+  /** A saved grid's row right-click and "...". */
+  gridContext: "grid/context",
+  /** An inbox suggestion's dismiss menu. */
+  inboxItemContext: "inbox/item/context",
 });
 
 const descriptors = new Map<string, MenuDescriptor>();
@@ -1042,3 +1063,56 @@ export function parseMenus(
     ),
   };
 }
+
+registerMenu({
+  id: MenuIds.accountsContext,
+  kind: "list",
+  contextKeys: ["omnigent.signedIn", "omnigent.accounts.native"],
+  submenus: false,
+  builtInSubmenus: [SERVERS_SUBMENU],
+  hostLabels: ["Settings", "Sign out", "Connect to new server…"],
+  description:
+    "The account menu (the side bar footer and the title bar): Settings, the servers, connecting to a new one, and signing out. Context keys `omnigent.signedIn` and `omnigent.accounts.native`.",
+});
+registerMenu({
+  id: MenuIds.automationContext,
+  kind: "list",
+  contextKeys: [
+    "omnigent.automation.triggerMode",
+    "omnigent.automation.readOnly",
+    "omnigent.automation.shareShown",
+    "omnigent.automation.shareBlocked",
+    "omnigent.automation.cloneShown",
+    "omnigent.automation.paused",
+  ],
+  submenus: false,
+  description:
+    "An automation row's menu. Context keys `omnigent.automation.*` (the row's state). Args `{ automationId }`.",
+});
+registerMenu({
+  id: MenuIds.workflowContext,
+  kind: "list",
+  contextKeys: [
+    "omnigent.workflow.draft",
+    "omnigent.workflow.cloning",
+    "omnigent.workflow.canCreateAutomation",
+    "omnigent.workflow.canDelete",
+  ],
+  submenus: false,
+  description:
+    "A saved workflow row's menu. Context keys `omnigent.workflow.*` (the row's state). Args `{ workflowId }`.",
+});
+registerMenu({
+  id: MenuIds.gridContext,
+  kind: "list",
+  contextKeys: [],
+  submenus: false,
+  description: "A saved grid's row menu. Args `{ gridId }`.",
+});
+registerMenu({
+  id: MenuIds.inboxItemContext,
+  kind: "list",
+  contextKeys: [],
+  submenus: false,
+  description: "An inbox suggestion's dismiss menu. Args `{ itemId }`.",
+});

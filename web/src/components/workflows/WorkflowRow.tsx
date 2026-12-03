@@ -16,6 +16,17 @@ import {
 } from "@/components/ui/dropdown-menu";
 import type { SavedWorkflow } from "@/hooks/useSavedWorkflows";
 import { useOmnigentAnalytics } from "@/lib/analytics";
+import {
+  BuiltInMenuRows,
+  type BuiltInMenuSource,
+  resolveBuiltInMenu,
+  useMountProductMenus,
+} from "@/menus/builtInMenuList";
+import { MenuIds } from "@/menus/menuItems";
+import type { ResolvedMenuItem } from "@/menus/menuRegistry";
+import workflowsManifest from "@/builtinExtensions/omnigent.workflows/package.json";
+import { WORKFLOW_ROW, type WorkflowRowAction } from "@/workbench/rowMenuFamilies";
+import { type RowActions, useRowActions } from "@/workbench/rowCommands";
 import { useNavigate } from "@/lib/routing";
 import { cn } from "@/lib/utils";
 
@@ -43,7 +54,37 @@ export function WorkflowRow({
   onDelete,
 }: WorkflowRowProps) {
   const navigate = useNavigate();
-  const actions = { workflow, onRun, onCreateAutomation, onClone, cloning, onDelete };
+  const { trackClick } = useOmnigentAnalytics();
+  // Each action's closure, offered to the workflow commands while the row is mounted (menus plan
+  // MN11); an action the menu shows disabled is not offered.
+  const actions: RowActions<WorkflowRowAction> = {
+    run: workflow.is_draft
+      ? undefined
+      : () => {
+          trackClick("workflows.row.run", "button");
+          onRun(workflow);
+        },
+    createAutomation:
+      workflow.is_draft || !onCreateAutomation
+        ? undefined
+        : () => {
+            trackClick("workflows.row.create_automation", "button");
+            onCreateAutomation(workflow);
+          },
+    clone: cloning
+      ? undefined
+      : () => {
+          trackClick("workflows.row.clone", "button");
+          onClone(workflow);
+        },
+    delete: onDelete
+      ? () => {
+          trackClick("workflows.row.delete", "button");
+          onDelete(workflow);
+        }
+      : undefined,
+  };
+  useRowActions(WORKFLOW_ROW, workflow.id, actions);
 
   return (
     <ContextMenu>
@@ -97,13 +138,29 @@ export function WorkflowRow({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <WorkflowMenuItems Item={DropdownMenuItem} {...actions} />
+              <WorkflowMenuItems
+                Item={DropdownMenuItem}
+                family="dropdown"
+                workflow={workflow}
+                cloning={cloning}
+                canCreateAutomation={onCreateAutomation !== undefined}
+                canDelete={onDelete !== undefined}
+                actions={actions}
+              />
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
       </ContextMenuTrigger>
       <ContextMenuContent className="min-w-40">
-        <WorkflowMenuItems Item={ContextMenuItem} {...actions} />
+        <WorkflowMenuItems
+          Item={ContextMenuItem}
+          family="context"
+          workflow={workflow}
+          cloning={cloning}
+          canCreateAutomation={onCreateAutomation !== undefined}
+          canDelete={onDelete !== undefined}
+          actions={actions}
+        />
       </ContextMenuContent>
     </ContextMenu>
   );
@@ -118,69 +175,99 @@ interface MenuItemProps {
   "data-testid"?: string;
 }
 
-// The actions, written once for both the ⋯ menu and the right-click menu.
+// The workflow row's menu, drawn from `workflow/context` (omnigent.workflows) for both the ⋯ menu
+// and the right-click menu.
+const WORKFLOW_SOURCE: BuiltInMenuSource = {
+  extensionId: "omnigent.workflows",
+  contributes: workflowsManifest.contributes,
+};
+
+const WORKFLOW_TEST_IDS: Record<WorkflowRowAction, string> = {
+  run: "workflow-run",
+  createAutomation: "workflow-create-automation",
+  clone: "workflow-clone",
+  delete: "workflow-delete",
+};
+
 function WorkflowMenuItems({
   Item,
+  family,
   workflow,
-  onRun,
-  onCreateAutomation,
-  onClone,
   cloning,
-  onDelete,
-}: WorkflowRowProps & {
+  canCreateAutomation,
+  canDelete,
+  actions,
+}: {
   Item: ComponentType<MenuItemProps>;
+  family: "dropdown" | "context";
+  workflow: SavedWorkflow;
+  cloning?: boolean;
+  canCreateAutomation: boolean;
+  canDelete: boolean;
+  actions: RowActions<WorkflowRowAction>;
 }) {
-  const { trackClick } = useOmnigentAnalytics();
-  return (
-    <>
+  const product = useMountProductMenus();
+  const keys = {
+    "omnigent.workflow.draft": workflow.is_draft === true,
+    "omnigent.workflow.cloning": cloning === true,
+    "omnigent.workflow.canCreateAutomation": canCreateAutomation,
+    "omnigent.workflow.canDelete": canDelete,
+  };
+  const items = resolveBuiltInMenu(MenuIds.workflowContext, WORKFLOW_SOURCE, keys, product);
+  const renderBuiltIn = (item: ResolvedMenuItem): ReactNode => {
+    const name = item.id.slice(WORKFLOW_ROW.prefix.length) as WorkflowRowAction;
+    return (
       <Item
-        disabled={workflow.is_draft}
-        onSelect={() => {
-          trackClick("workflows.row.run", "button");
-          onRun(workflow);
-        }}
-        data-testid="workflow-run"
+        disabled={!item.enabled}
+        variant={name === "delete" ? "destructive" : undefined}
+        onSelect={() => void actions[name]?.()}
+        data-testid={WORKFLOW_TEST_IDS[name]}
       >
-        <PlayIcon className="size-4" />
-        Run
+        {workflowContent(name)}
       </Item>
-      {onCreateAutomation && (
-        <Item
-          disabled={workflow.is_draft}
-          onSelect={() => {
-            trackClick("workflows.row.create_automation", "button");
-            onCreateAutomation(workflow);
-          }}
-          data-testid="workflow-create-automation"
-        >
+    );
+  };
+  return (
+    <BuiltInMenuRows
+      menuId={MenuIds.workflowContext}
+      items={items}
+      args={{ workflowId: workflow.id }}
+      overrides={keys}
+      family={family}
+      renderBuiltIn={renderBuiltIn}
+    />
+  );
+}
+
+function workflowContent(name: WorkflowRowAction): ReactNode {
+  switch (name) {
+    case "run":
+      return (
+        <>
+          <PlayIcon className="size-4" />
+          Run
+        </>
+      );
+    case "createAutomation":
+      return (
+        <>
           <ClockIcon className="size-4" />
           Create automation
-        </Item>
-      )}
-      <Item
-        disabled={cloning}
-        onSelect={() => {
-          trackClick("workflows.row.clone", "button");
-          onClone(workflow);
-        }}
-        data-testid="workflow-clone"
-      >
-        <CopyIcon className="size-4" />
-        Clone
-      </Item>
-      {onDelete && (
-        <Item
-          variant="destructive"
-          onSelect={() => {
-            trackClick("workflows.row.delete", "button");
-            onDelete(workflow);
-          }}
-          data-testid="workflow-delete"
-        >
+        </>
+      );
+    case "clone":
+      return (
+        <>
+          <CopyIcon className="size-4" />
+          Clone
+        </>
+      );
+    case "delete":
+      return (
+        <>
           <Trash2Icon className="size-4" />
           Delete
-        </Item>
-      )}
-    </>
-  );
+        </>
+      );
+  }
 }

@@ -1,0 +1,41 @@
+{
+  "name": "grid",
+  "displayName": "Grid",
+  "description": "The saved grid's row menu: rename and delete, with the commands they run.",
+  "publisher": "omnigent",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "omnigent": "*"
+  },
+  "activationEvents": [
+    "*"
+  ],
+  "browser": "./extension.ts",
+  "contributes": {
+    "commands": [
+      {
+        "command": "omnigent.grid.rename",
+        "title": "Rename grid",
+        "omnigent.requiresArgs": true
+      },
+      {
+        "command": "omnigent.grid.delete",
+        "title": "Delete grid",
+        "omnigent.requiresArgs": true
+      }
+    ],
+    "menus": {
+      "grid/context": [
+        {
+          "command": "omnigent.grid.rename",
+          "group": "a@0"
+        },
+        {
+          "command": "omnigent.grid.delete",
+          "group": "a@1"
+        }
+      ]
+    }
+  }
+}

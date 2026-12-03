@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { CheckIcon, LogOutIcon, PlusIcon, SettingsIcon } from "lucide-react";
 import { toast } from "sonner";
 import { signOutOfBrowserSession } from "@/lib/accountsApi";
@@ -29,6 +29,23 @@ import { useViewerId } from "@/hooks/useViewerId";
 import { ownServerName } from "@/lib/serverNames";
 import { SidebarSettingsButton } from "./SidebarHeaderActions";
 import { useSettingsRoute } from "./settingsNav";
+import {
+  BuiltInMenuRows,
+  type BuiltInMenuSource,
+  resolveBuiltInMenu,
+  useMountProductMenus,
+} from "@/menus/builtInMenuList";
+import { MenuIds, SERVERS_SUBMENU } from "@/menus/menuItems";
+import type { ResolvedMenuItem } from "@/menus/menuRegistry";
+import accountsManifest from "@/builtinExtensions/omnigent.accounts/package.json";
+import { type AccountActions, setAccountActions } from "@/workbench/accountCommands";
+import { useWorkbenchScope } from "@/workbench/workbenchScope";
+
+const ACCOUNTS_SOURCE: BuiltInMenuSource = {
+  extensionId: "omnigent.accounts",
+  contributes: accountsManifest.contributes,
+};
+const NO_ACCOUNT_ACTIONS: AccountActions = { servers: [], switchServer: () => {} };
 
 /** Short display label for a server URL — its host, e.g. "localhost:8000". */
 function hostOf(url: string): string {
@@ -125,6 +142,15 @@ export function SidebarServerPicker({
   const viewerId = useViewerId();
   const serverInfo = useServerInfo();
   const { inSettings } = useSettingsRoute();
+  const product = useMountProductMenus();
+  const mount = useWorkbenchScope();
+  const [menuOpen, setMenuOpen] = useState(false);
+  // The open menu's actions, offered to the account commands while it is open (menus plan MN11).
+  const latestActions = useRef<AccountActions>(NO_ACCOUNT_ACTIONS);
+  useLayoutEffect(
+    () => (menuOpen ? setAccountActions(mount, () => latestActions.current) : undefined),
+    [menuOpen, mount],
+  );
 
   useEffect(() => {
     if (!nativeServerPicker) return;
@@ -201,6 +227,144 @@ export function SidebarServerPicker({
     void signOutOfBrowserSession(browserServerInfo.accounts_enabled);
   };
 
+  // A listed server switches to its own recent entry when the managed one has one (as the rows do).
+  const switchTargetOf = (listed: string) =>
+    managed.includes(listed) ? (recentFor(listed) ?? listed) : listed;
+  const listedServers = nativeServerPicker
+    ? [...managed.filter((url) => !isCurrent(url)), ...recentOthers]
+    : [];
+  latestActions.current = {
+    servers: listedServers,
+    switchServer: (url) => {
+      void switchServer(switchTargetOf(url));
+    },
+    addServer: () => openServerSetup(),
+    signOut: handleSignOut,
+  };
+  const accountKeys = {
+    "omnigent.signedIn": canSignOut,
+    "omnigent.accounts.native": nativeServerPicker,
+  };
+  const accountItems = resolveBuiltInMenu(
+    MenuIds.accountsContext,
+    ACCOUNTS_SOURCE,
+    accountKeys,
+    product,
+  );
+
+  // The server list: managed and recent servers, or the current origin when the page has no picker.
+  const renderServers = (): ReactNode =>
+    nativeServerPicker ? (
+      <>
+        {managed.length > 0 ? (
+          <>
+            <DropdownMenuLabel className="text-muted-foreground">
+              Provided by your organization
+            </DropdownMenuLabel>
+            {managed.map((url) => {
+              const current = isCurrent(url);
+              return (
+                <DropdownMenuItem
+                  key={url}
+                  disabled={current}
+                  className={cn("gap-2", current && "opacity-100")}
+                  onSelect={current ? undefined : () => void switchServer(recentFor(url) ?? url)}
+                >
+                  {current ? (
+                    <CheckIcon className="size-4 shrink-0" />
+                  ) : (
+                    <span className="size-4 shrink-0" aria-hidden="true" />
+                  )}
+                  {managedNames.has(url) ? (
+                    <span className={cn("min-w-0 truncate", current && "font-medium")}>
+                      {managedLabel(url)}
+                    </span>
+                  ) : (
+                    // No organization name: the server's own, beside its host.
+                    <ServerLabel
+                      name={ownName(url)}
+                      host={hostOf(url)}
+                      className={current ? "font-medium" : undefined}
+                    />
+                  )}
+                </DropdownMenuItem>
+              );
+            })}
+          </>
+        ) : null}
+        {!currentIsManaged || recentOthers.length > 0 ? (
+          <>
+            {managed.length > 0 ? <DropdownMenuSeparator /> : null}
+            <DropdownMenuLabel className="text-muted-foreground">Recents</DropdownMenuLabel>
+            {!currentIsManaged ? (
+              <DropdownMenuItem disabled className="gap-2 opacity-100">
+                <CheckIcon className="size-4 shrink-0" />
+                <ServerLabel name={currentOwnName} host={currentAddress} className="font-medium" />
+              </DropdownMenuItem>
+            ) : null}
+            {recentOthers.map((url) => (
+              <DropdownMenuItem key={url} className="gap-2" onSelect={() => void switchServer(url)}>
+                <span className="size-4 shrink-0" aria-hidden="true" />
+                <ServerLabel name={ownName(shownAs(url))} host={hostOf(shownAs(url))} />
+              </DropdownMenuItem>
+            ))}
+          </>
+        ) : null}
+      </>
+    ) : (
+      <>
+        <DropdownMenuLabel className="text-muted-foreground">Server</DropdownMenuLabel>
+        <DropdownMenuItem disabled className="gap-2 opacity-100">
+          <CheckIcon className="size-4 shrink-0" />
+          <ServerLabel name={currentOwnName} host={currentAddress} className="font-medium" />
+        </DropdownMenuItem>
+      </>
+    );
+
+  // The menu's built-in rows, in the order of `accounts/context` (omnigent.accounts).
+  const renderBuiltIn = (item: ResolvedMenuItem): ReactNode => {
+    switch (item.id) {
+      case "omnigent.openSettings":
+        return (
+          <DropdownMenuItem asChild className="gap-2">
+            <Link
+              to="/settings"
+              componentId="sidebar.profile_menu.settings"
+              data-testid="sidebar-profile-menu-settings"
+            >
+              <SettingsIcon className="size-4 shrink-0" />
+              Settings
+              <CompactShortcutKeys keys={settingsShortcutKeys()} className="ml-auto pl-4" />
+            </Link>
+          </DropdownMenuItem>
+        );
+      case `builtInSubmenu:${SERVERS_SUBMENU}`:
+        return renderServers();
+      case "omnigent.addServer":
+        return (
+          <DropdownMenuItem className="gap-2" onSelect={() => openServerSetup()}>
+            <PlusIcon className="size-4 shrink-0" />
+            Connect to new server…
+          </DropdownMenuItem>
+        );
+      case "omnigent.signOut":
+        return (
+          <DropdownMenuItem
+            className="gap-2"
+            onSelect={handleSignOut}
+            data-testid="sidebar-server-sign-out"
+          >
+            <LogOutIcon className="size-4 shrink-0" />
+            <span className="min-w-0 truncate">
+              {nativeServerPicker ? `Sign out of ${currentHost}` : "Sign out"}
+            </span>
+          </DropdownMenuItem>
+        );
+      default:
+        return null;
+    }
+  };
+
   return (
     // shrink-0 keeps the row at its natural height so the scrolling session
     // list above (flex-1) gives up space instead of squashing it.
@@ -216,6 +380,7 @@ export function SidebarServerPicker({
     >
       <DropdownMenu
         onOpenChange={(open) => {
+          setMenuOpen(open);
           // Re-read when opened so a newly applied/removed MDM profile appears
           // without restarting the server-served SPA.
           // A failed re-read keeps the last list rather than dropping the footer.
@@ -279,114 +444,14 @@ export function SidebarServerPicker({
           align={inActivityBar ? "end" : "start"}
           className="min-w-[var(--radix-dropdown-menu-trigger-width)] max-w-[min(20rem,calc(100vw-1rem))]"
         >
-          <DropdownMenuItem asChild className="gap-2">
-            <Link
-              to="/settings"
-              componentId="sidebar.profile_menu.settings"
-              data-testid="sidebar-profile-menu-settings"
-            >
-              <SettingsIcon className="size-4 shrink-0" />
-              Settings
-              <CompactShortcutKeys keys={settingsShortcutKeys()} className="ml-auto pl-4" />
-            </Link>
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          {nativeServerPicker ? (
-            <>
-              {managed.length > 0 ? (
-                <>
-                  <DropdownMenuLabel className="text-muted-foreground">
-                    Provided by your organization
-                  </DropdownMenuLabel>
-                  {managed.map((url) => {
-                    const current = isCurrent(url);
-                    return (
-                      <DropdownMenuItem
-                        key={url}
-                        disabled={current}
-                        className={cn("gap-2", current && "opacity-100")}
-                        onSelect={
-                          current ? undefined : () => void switchServer(recentFor(url) ?? url)
-                        }
-                      >
-                        {current ? (
-                          <CheckIcon className="size-4 shrink-0" />
-                        ) : (
-                          <span className="size-4 shrink-0" aria-hidden="true" />
-                        )}
-                        {managedNames.has(url) ? (
-                          <span className={cn("min-w-0 truncate", current && "font-medium")}>
-                            {managedLabel(url)}
-                          </span>
-                        ) : (
-                          // No organization name: the server's own, beside its host.
-                          <ServerLabel
-                            name={ownName(url)}
-                            host={hostOf(url)}
-                            className={current ? "font-medium" : undefined}
-                          />
-                        )}
-                      </DropdownMenuItem>
-                    );
-                  })}
-                </>
-              ) : null}
-              {!currentIsManaged || recentOthers.length > 0 ? (
-                <>
-                  {managed.length > 0 ? <DropdownMenuSeparator /> : null}
-                  <DropdownMenuLabel className="text-muted-foreground">Recents</DropdownMenuLabel>
-                  {!currentIsManaged ? (
-                    <DropdownMenuItem disabled className="gap-2 opacity-100">
-                      <CheckIcon className="size-4 shrink-0" />
-                      <ServerLabel
-                        name={currentOwnName}
-                        host={currentAddress}
-                        className="font-medium"
-                      />
-                    </DropdownMenuItem>
-                  ) : null}
-                  {recentOthers.map((url) => (
-                    <DropdownMenuItem
-                      key={url}
-                      className="gap-2"
-                      onSelect={() => void switchServer(url)}
-                    >
-                      <span className="size-4 shrink-0" aria-hidden="true" />
-                      <ServerLabel name={ownName(shownAs(url))} host={hostOf(shownAs(url))} />
-                    </DropdownMenuItem>
-                  ))}
-                </>
-              ) : null}
-              <DropdownMenuSeparator />
-              <DropdownMenuItem className="gap-2" onSelect={() => openServerSetup()}>
-                <PlusIcon className="size-4 shrink-0" />
-                Connect to new server…
-              </DropdownMenuItem>
-            </>
-          ) : (
-            <>
-              <DropdownMenuLabel className="text-muted-foreground">Server</DropdownMenuLabel>
-              <DropdownMenuItem disabled className="gap-2 opacity-100">
-                <CheckIcon className="size-4 shrink-0" />
-                <ServerLabel name={currentOwnName} host={currentAddress} className="font-medium" />
-              </DropdownMenuItem>
-            </>
-          )}
-          {canSignOut ? (
-            <>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                className="gap-2"
-                onSelect={handleSignOut}
-                data-testid="sidebar-server-sign-out"
-              >
-                <LogOutIcon className="size-4 shrink-0" />
-                <span className="min-w-0 truncate">
-                  {nativeServerPicker ? `Sign out of ${currentHost}` : "Sign out"}
-                </span>
-              </DropdownMenuItem>
-            </>
-          ) : null}
+          <BuiltInMenuRows
+            menuId={MenuIds.accountsContext}
+            items={accountItems}
+            args={{}}
+            overrides={accountKeys}
+            family="dropdown"
+            renderBuiltIn={renderBuiltIn}
+          />
         </DropdownMenuContent>
       </DropdownMenu>
       <SidebarSettingsButton
