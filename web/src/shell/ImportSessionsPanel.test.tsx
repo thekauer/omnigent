@@ -12,7 +12,7 @@ import { useSessionImportStore } from "@/store/sessionImport";
 
 vi.mock("@/hooks/useHosts", () => ({ useHosts: vi.fn() }));
 vi.mock("@/lib/sessionsApi", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/sessionsApi")>()),
+  ...(await importOriginal<object>()),
   importLocalSessions: vi.fn(),
 }));
 vi.mock("./HostLabel", () => ({
