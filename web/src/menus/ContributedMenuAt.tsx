@@ -37,7 +37,8 @@ export function ContributedMenuAt({
       <DropdownMenuTrigger asChild>
         <span className="fixed" style={{ left: point.x, top: point.y }} />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start">
+      {/* A right-click inside the open menu is the menu's, not the surface's (the portal bubbles React events). */}
+      <DropdownMenuContent align="start" onContextMenu={(event) => event.stopPropagation()}>
         <BuiltInMenuRows
           menuId={menuId}
           items={items}

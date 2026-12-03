@@ -31,7 +31,7 @@ describe("reviewPathArg", () => {
 describe("runReviewFileCommand", () => {
   it("runs the row the review offers for the path", () => {
     const run = vi.fn();
-    const remove = setReviewFileMenu("src/a.ts", standaloneWorkbenchScope, () => [
+    const remove = setReviewFileMenu("src/a.ts", {}, standaloneWorkbenchScope, () => [
       { name: "copyPath", disabled: false, run },
     ]);
     try {
@@ -44,7 +44,7 @@ describe("runReviewFileCommand", () => {
 
   it("refuses a row disabled now, without running it", () => {
     const run = vi.fn();
-    const remove = setReviewFileMenu("src/a.ts", standaloneWorkbenchScope, () => [
+    const remove = setReviewFileMenu("src/a.ts", {}, standaloneWorkbenchScope, () => [
       { name: "openOnCodeHost", disabled: true, run },
     ]);
     try {
@@ -61,7 +61,7 @@ describe("runReviewFileCommand", () => {
     expect(() =>
       runReviewFileCommand("omnigent.scm.reveal", "reveal", { path: "src/missing.ts" }),
     ).toThrow(/not open in a review here/);
-    const remove = setReviewFileMenu("src/b.ts", standaloneWorkbenchScope, () => [
+    const remove = setReviewFileMenu("src/b.ts", {}, standaloneWorkbenchScope, () => [
       { name: "copyPath", disabled: false, run: () => {} },
     ]);
     try {
@@ -80,9 +80,44 @@ describe("runReviewFileCommand", () => {
     expect(() => runReviewFileCommand("omnigent.scm.reveal", "reveal", {})).toThrow(TypeError);
   });
 
+  it("refuses a path two reviews show in the mount, rather than guessing", () => {
+    const first = setReviewFileMenu("src/d.ts", {}, standaloneWorkbenchScope, () => [
+      { name: "copyPath", disabled: false, run: () => {} },
+    ]);
+    const second = setReviewFileMenu("src/d.ts", {}, standaloneWorkbenchScope, () => [
+      { name: "copyPath", disabled: false, run: () => {} },
+    ]);
+    try {
+      expect(() =>
+        runReviewFileCommand("omnigent.scm.copyPath", "copyPath", { path: "src/d.ts" }),
+      ).toThrow(/more than one review/);
+    } finally {
+      first();
+      second();
+    }
+  });
+
+  it("one review offering a path from two surfaces (its header and its row) is not ambiguous", () => {
+    const review = {};
+    const run = vi.fn();
+    const first = setReviewFileMenu("src/e.ts", review, standaloneWorkbenchScope, () => [
+      { name: "copyPath", disabled: false, run },
+    ]);
+    const second = setReviewFileMenu("src/e.ts", review, standaloneWorkbenchScope, () => [
+      { name: "copyPath", disabled: false, run },
+    ]);
+    try {
+      runReviewFileCommand("omnigent.scm.copyPath", "copyPath", { path: "src/e.ts" });
+      expect(run).toHaveBeenCalledOnce();
+    } finally {
+      first();
+      second();
+    }
+  });
+
   it("offers each file's latest rows (a surface's later actions run)", () => {
     let rows = [{ name: "copyPath", disabled: true, run: vi.fn() }];
-    const remove = setReviewFileMenu("src/c.ts", standaloneWorkbenchScope, () => rows);
+    const remove = setReviewFileMenu("src/c.ts", {}, standaloneWorkbenchScope, () => rows);
     try {
       expect(() =>
         runReviewFileCommand("omnigent.scm.copyPath", "copyPath", { path: "src/c.ts" }),

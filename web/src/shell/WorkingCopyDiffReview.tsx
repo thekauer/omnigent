@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { Loader2Icon } from "lucide-react";
 import { DiffReview, type DiffReviewProps } from "@/components/diff-review/DiffReview";
-import { ReviewDiffSource } from "@/components/diff-review/reviewMenus";
+import { ReviewDiffSource, ReviewToken } from "@/components/diff-review/reviewMenus";
 import {
   DiffContentLoader,
   type DiffContentRequest,
@@ -388,6 +388,8 @@ export function WorkingCopyDiffReviewBody({
 }: WorkingCopyDiffReviewBodyProps) {
   const owner = useComparisonOwner();
   const { comparison } = changedFiles;
+  // This review instance's identity for its file menus' commands (menus plan MN10).
+  const reviewToken = useMemo(() => ({}), []);
   // No list, as after a lost grant, means no loader: its reads stop with it.
   const scope = changedFiles.data ? loaderScope(comparison, changedFiles.generation) : null;
   const loader = useDiffContentLoader(
@@ -541,44 +543,46 @@ export function WorkingCopyDiffReviewBody({
         </p>
       )}
       <ReviewDiffSource.Provider value="changes">
-        <DiffReview
-          diagnosticsView="working_copy"
-          files={files}
-          base={base}
-          contents={contents}
-          onRetry={(path) => {
-            // The person asked again, so the file gets another automatic re-list.
-            if (comparison.base === "branch-point") {
-              owner.allowRecovery(conversationId, path);
-            }
-            loader.retry(path);
-          }}
-          revealPath={revealPath}
-          layout={layout}
-          onLayoutChange={onLayoutChange}
-          wrapLines={wrapLines}
-          onWrapLinesChange={onWrapLinesChange}
-          ignoreWhitespace={hideWhitespace}
-          onIgnoreWhitespaceChange={onHideWhitespaceChange}
-          commandHeading="Changes"
-          commandsActive={active}
-          findOpen={findOpen}
-          findFocusRequest={findFocusRequest}
-          onFindClose={onFindClose}
-          emptyMessage="Files the agent creates, edits, or deletes in this session appear here."
-          highlights={commentLayer.highlights}
-          onTextEvent={commentLayer.onTextEvent}
-          revealTarget={revealTarget}
-          fileActions={fileActions}
-          folderActions={folderActions}
-          fileActionsInPalette={fileActionsInPalette}
-          onOpenFileInNewTab={onOpenFileInNewTab}
-          markedLines={markedLines}
-          initialScrollAnchor={initialScrollAnchor}
-          onScrollAnchorChange={saveScrollAnchor}
-          reviewScope={reviewScope}
-          presentation={presentation}
-        />
+        <ReviewToken.Provider value={reviewToken}>
+          <DiffReview
+            diagnosticsView="working_copy"
+            files={files}
+            base={base}
+            contents={contents}
+            onRetry={(path) => {
+              // The person asked again, so the file gets another automatic re-list.
+              if (comparison.base === "branch-point") {
+                owner.allowRecovery(conversationId, path);
+              }
+              loader.retry(path);
+            }}
+            revealPath={revealPath}
+            layout={layout}
+            onLayoutChange={onLayoutChange}
+            wrapLines={wrapLines}
+            onWrapLinesChange={onWrapLinesChange}
+            ignoreWhitespace={hideWhitespace}
+            onIgnoreWhitespaceChange={onHideWhitespaceChange}
+            commandHeading="Changes"
+            commandsActive={active}
+            findOpen={findOpen}
+            findFocusRequest={findFocusRequest}
+            onFindClose={onFindClose}
+            emptyMessage="Files the agent creates, edits, or deletes in this session appear here."
+            highlights={commentLayer.highlights}
+            onTextEvent={commentLayer.onTextEvent}
+            revealTarget={revealTarget}
+            fileActions={fileActions}
+            folderActions={folderActions}
+            fileActionsInPalette={fileActionsInPalette}
+            onOpenFileInNewTab={onOpenFileInNewTab}
+            markedLines={markedLines}
+            initialScrollAnchor={initialScrollAnchor}
+            onScrollAnchorChange={saveScrollAnchor}
+            reviewScope={reviewScope}
+            presentation={presentation}
+          />
+        </ReviewToken.Provider>
       </ReviewDiffSource.Provider>
       {commentLayer.actions}
     </>

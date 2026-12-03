@@ -11,11 +11,7 @@ import { SessionActionMenuItem } from "@/components/SessionActionMenuItem";
 import { BuiltInMenuRows, resolveBuiltInMenu, useMountProductMenus } from "@/menus/builtInMenuList";
 import { ToolbarItems } from "@/menus/ToolbarItems";
 import type { ResolvedMenuItem } from "@/menus/menuRegistry";
-import {
-  REVIEW_COMMAND_PREFIX,
-  type ReviewFileMenuRow,
-  setReviewFileMenu,
-} from "@/workbench/reviewFileCommands";
+import { type ReviewFileMenuRow, setReviewFileMenu } from "@/workbench/reviewFileCommands";
 import { useWorkbenchScope } from "@/workbench/workbenchScope";
 import type { ContextKeyValue } from "@/vscodeExtensions/contextKeys";
 
@@ -32,10 +28,20 @@ export const REVIEW_MENU_SOURCE = {
   contributes: changesManifest.contributes,
 };
 
-/** Which diff source a review shows: the `omnigent.diffSource` key (`changes`, `pullRequest`). */
+/** The token of a review drawn without a provider: all of them share it (none is told apart). */
+const DEFAULT_REVIEW_TOKEN: object = Object.freeze({});
+
+/**
+ * Which diff source a review shows: the `omnigent.diffSource` key. Only `changes` is drawn today
+ * (the Changes review); `pullRequest` is reserved for a pull request review that draws these menus.
+ */
 export const ReviewDiffSource = createContext<"changes" | "pullRequest" | undefined>(undefined);
 
-/** The command name each review action runs, by the action's id (`DiffReviewFileAction.id`). */
+/** One review instance's identity, so its offers aren't mixed with another review's (see reviewFileCommands). */
+export const ReviewToken = createContext<object>(DEFAULT_REVIEW_TOKEN);
+
+/**
+ * The command name each review action runs, by the action's id (`DiffReviewFileAction.id`). */
 const COMMAND_NAME_BY_ACTION: Readonly<Record<string, string>> = Object.freeze({
   "markdown-diff-view": "toggleRich",
   "open-in-new-tab": "openInNewTab",
@@ -48,6 +54,7 @@ const COMMAND_NAME_BY_ACTION: Readonly<Record<string, string>> = Object.freeze({
   reveal: "reveal",
   "open-in-vscode": "openInVSCode",
   "open-in-cursor": "openInCursor",
+  // "open" and "open-as-root" are not listed: the review opens files itself, and it lists no roots.
   "collapse-folder": "toggleFolder",
   "expand-folder": "toggleFolder",
 });
@@ -59,7 +66,7 @@ export function reviewCommandNameOf(action: DiffReviewFileAction): string | unde
 
 function commandIdOf(action: DiffReviewFileAction): string | undefined {
   const name = reviewCommandNameOf(action);
-  return name === undefined ? undefined : `${REVIEW_COMMAND_PREFIX}${name}`;
+  return name === undefined ? undefined : `omnigent.scm.${name}`;
 }
 
 /** The menu's `omnigent.scm.can*` keys: each command whose action the menu lists now. */
@@ -93,11 +100,12 @@ export function reviewMenuRows(actions: readonly DiffReviewFileAction[]): Review
  */
 export function useReviewFileOffers(path: string, actions: readonly DiffReviewFileAction[]): void {
   const mount = useWorkbenchScope();
+  const review = useContext(ReviewToken);
   const latest = useRef(actions);
   latest.current = actions;
   useEffect(
-    () => setReviewFileMenu(path, mount, () => reviewMenuRows(latest.current)),
-    [path, mount],
+    () => setReviewFileMenu(path, review, mount, () => reviewMenuRows(latest.current)),
+    [path, review, mount],
   );
 }
 
@@ -162,6 +170,25 @@ export function ReviewActionRows({
       }}
     />
   );
+}
+
+/**
+ * A review menu's entries, resolved where the menu is drawn: a surface mounts this only while its
+ * menu is open, so a closed header or row resolves nothing.
+ */
+export function ReviewMenuContent({
+  menuId,
+  listed,
+  args,
+}: {
+  menuId: string;
+  listed: readonly DiffReviewFileAction[];
+  args: object;
+}): ReactNode {
+  const diffSource = useContext(ReviewDiffSource);
+  const { items, keys } = useReviewMenu(menuId, listed, diffSource);
+  if (items.length === 0) return null;
+  return <ReviewActionRows menuId={menuId} items={items} keys={keys} listed={listed} args={args} />;
 }
 
 /** A review action's menu row: its icon, label, why it can't run, and where it goes. */

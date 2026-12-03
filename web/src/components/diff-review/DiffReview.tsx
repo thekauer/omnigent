@@ -4,7 +4,6 @@
 
 import {
   useCallback,
-  useContext,
   useEffect,
   useId,
   useLayoutEffect,
@@ -205,11 +204,9 @@ import {
 } from "./useReviewTextLayer";
 import {
   REVIEW_FILE_MENU,
-  ReviewActionRows,
-  ReviewDiffSource,
+  ReviewMenuContent,
   reviewFileArgs,
   useReviewFileOffers,
-  useReviewMenu,
 } from "./reviewMenus";
 
 /** How long to wait for a file to render before revealing a line in it anyway. */
@@ -2804,13 +2801,14 @@ function FileActionsMenu({
 }) {
   // Read when the menu opens: the header's width decides whether the title shows the copy button.
   const [copyInTitle, setCopyInTitle] = useState(false);
-  const diffSource = useContext(ReviewDiffSource);
   const others = actions.filter((action) => action.id !== "copy-path");
   const listed = copyInTitle && others.length > 0 ? others : actions;
-  // The menu's entries (`scm/resourceState/context`): the file's actions, and third parties' entries.
-  const { items, keys } = useReviewMenu(REVIEW_FILE_MENU, listed, diffSource);
+  // Offered to the review's commands whatever the menu lists now, so a command still runs an action
+  // the header's narrow title hides (the copy button) as the header's own copy button does.
   useReviewFileOffers(path, actions);
-  if (items.length === 0) return null;
+  // The trigger shows for a file with actions, as before; the menu's entries (`scm/resourceState/context`)
+  // resolve only while it is open, so a closed header costs nothing.
+  if (actions.length === 0) return null;
   return (
     <DropdownMenu onOpenChange={(open) => open && setCopyInTitle(titleShowsCopy(path))}>
       <DropdownMenuTrigger asChild>
@@ -2826,10 +2824,8 @@ function FileActionsMenu({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        <ReviewActionRows
+        <ReviewMenuContent
           menuId={REVIEW_FILE_MENU}
-          items={items}
-          keys={keys}
           listed={listed}
           args={reviewFileArgs(path, file)}
         />

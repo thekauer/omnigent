@@ -124,6 +124,7 @@ export const REVIEW_FILE_MENU_LABELS: readonly string[] = Object.freeze([
   "Show source diff",
   "Show rich diff",
   "Open on code host",
+  "Open in code host",
   "Copy path",
   "Copy relative path",
   "Copy previous path",
@@ -144,6 +145,41 @@ export const REVIEW_FILE_MENU_LABELS: readonly string[] = Object.freeze([
 export const REVIEW_TOOLBAR_LABELS: readonly string[] = Object.freeze([
   "More view options",
   "Compare changes with",
+  "Search changed files",
+  "Filter changed files",
+  "Show changed files",
+  "Hide changed files",
+  "Show all files",
+  "Show changes by language",
+  "Show one language",
+  "All languages",
+  "Show hidden matches",
+  "By path",
+  "By size, largest first",
+  "Inline",
+  "Side by side",
+]);
+
+/** The labels a terminal's right-click menu's own items draw (held back in JSX, so reserved here). */
+export const TERMINAL_MENU_LABELS: readonly string[] = Object.freeze([
+  "Copy",
+  "Paste",
+  "Clear Scrollback",
+]);
+
+/** The labels a pane strip's own items draw (the strip's markup, shared with ⌘K). */
+export const PANE_MENU_LABELS: readonly string[] = Object.freeze([
+  "Split Right",
+  "Split Down",
+  "Maximize Pane",
+  "Restore Panes",
+  "Close Pane",
+  "Move Pane…",
+  "Move to Sidebar",
+  "Swap with Pane Above",
+  "Swap with Pane Below",
+  "Swap with Pane Left",
+  "Swap with Pane Right",
 ]);
 
 /**
@@ -644,6 +680,7 @@ registerMenu({
   kind: "list",
   contextKeys: ["terminalFocus"],
   submenus: true,
+  hostLabels: TERMINAL_MENU_LABELS,
   description:
     "A terminal's right-click menu (drawn only when a third party contributes). Context key `terminalFocus`. Args `{ terminalId }`.",
 });
@@ -652,6 +689,7 @@ registerMenu({
   kind: "list",
   contextKeys: ["omnigent.pane.primary", "omnigent.pane.zoomed"],
   submenus: true,
+  hostLabels: PANE_MENU_LABELS,
   description:
     "A pane strip's right-click menu (its own items, then third parties' entries). Context keys `omnigent.pane.primary` and `omnigent.pane.zoomed`. Args `{ paneId }`.",
 });
