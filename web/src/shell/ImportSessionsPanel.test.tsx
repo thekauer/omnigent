@@ -11,7 +11,10 @@ import { importLocalSessions, type LocalImportResult } from "@/lib/sessionsApi";
 import { useSessionImportStore } from "@/store/sessionImport";
 
 vi.mock("@/hooks/useHosts", () => ({ useHosts: vi.fn() }));
-vi.mock("@/lib/sessionsApi", () => ({ importLocalSessions: vi.fn() }));
+vi.mock("@/lib/sessionsApi", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/sessionsApi")>()),
+  importLocalSessions: vi.fn(),
+}));
 vi.mock("./HostLabel", () => ({
   HostLabel: ({ host }: { host: { name: string } }) => host.name,
 }));
