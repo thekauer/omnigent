@@ -394,7 +394,10 @@ timing.
     latest reported message; it is dismissed when the task resolves and
     turns into an error toast with the error's message when it rejects (the
     promise rejects too). `showInformationMessage` and `showErrorMessage`
-    show plain toasts. Progress a Node command reports joins the calling
+    show plain toasts. With items (`showInformationMessage(message, ...items)`,
+    `showWarningMessage`, `showErrorMessage`; at most two, each a plain title of at most 80
+    characters), the toast's buttons resolve the promise to the chosen title, or `undefined` when
+    the toast is dismissed or times out (menus plan MN12, decision 16). Progress a Node command reports joins the calling
     extension's latest open progress, or gets its own toast when none is open.
     - Progress locations, as VS Code's `ProgressOptions.location`:
       notification (no `location`, the toast above); `{ viewId }` (scope item
@@ -548,6 +551,14 @@ sandboxProvider, resumable }`.
     - `contributes.viewsWelcome`: `{ view, contents, when? }`: a view's empty state
       (no rows, no message, or no data provider yet). Each line of `contents` is a
       paragraph; `[text](command:id)` is a link, a line holding only a link a button.
+      `view` may also be a host empty state (menus plan MN12): `omnigent.newSession.landing`
+      (the new session landing, under its hero), `omnigent.chat.empty` (an empty session's
+      transcript) or `omnigent.sideChat.empty` (an empty side chat). The host draws nothing
+      where no extension contributes. Text is plain and capped (no images, HTML or reference
+      definitions; 500 characters a text, 20 lines); a link runs only a command its extension
+      declares in `contributes.commands` (or a built-in), and the product's `hiddenCommands`
+      drops a button, keeping a link's text; the product's `contributions` deny for the host id
+      removes the welcome.
     - `contributes.menus["viewContainer/title"]`: `{ command, when?, group }`, with the
       `viewContainer` context key set to the container's id. Group `navigation` is
       drawn in the side bar's header row (before the host's own search and collapse
@@ -1374,13 +1385,13 @@ Plain ESM with `// @ts-check`; no build step.
 | `commands.registerCommand`, `commands.executeCommand`                | same                                                          | JSON args and results; page or Node                 |
 | `window.withProgress`                                                | same                                                          | Notification by default; `{ title }`                |
 | `ProgressLocation.Window`                                            | `withProgress({ location: { hostId } })`                      | Inline at one host's badge and menu                 |
-| `window.showInformationMessage`, `showErrorMessage`                  | same                                                          | Toasts; no buttons                                  |
+| `window.showInformationMessage`, `showWarningMessage`, `showErrorMessage` | same                                                 | Toasts; up to two item titles, resolving to the chosen one or `undefined` |
 | `window.createOutputChannel(name, { log: true })`                    | `window.createOutputChannel(name)` (Node only)                | Lines go to the dev server output                   |
 | `workspace.registerRemoteAuthorityResolver`                          | `hosts.registerReconnectProvider`                             | For "Reconnect host"; plain host data               |
 | `import * as vscode from "vscode"` in `main`                         | `import * as omnigent from "omnigent/node"`                   | A smaller API than the page's                       |
 | `contributes.views` (view containers)                                | same, keyed by `omnigent.rightPanel`, `omnigent.conversations` or a contributed container; `when`, `visibility`, `contextualTitle`, `initialSize` (layout plan L3) | Rail views are tabs; side bar views stack. No `type: "webview"` |
 | `contributes.viewsContainers` (`activitybar`, `panel`)               | same, plus `secondarySidebar` (layout plan L3)                | VS Code moves views to the secondary side bar instead |
-| `contributes.viewsWelcome`                                           | same                                                          | `[text](command:id)` links; no other markdown       |
+| `contributes.viewsWelcome`                                           | same; host ids `omnigent.newSession.landing`, `omnigent.chat.empty`, `omnigent.sideChat.empty` | `[text](command:id)` links; no other markdown; in host empty states only when contributed |
 | `contributes.menus["viewContainer/title"]`                           | same, group `navigation`                                      | `viewContainer` context key                         |
 | Activity bar, `workbench.activityBar.location` (`default`, `top`, `bottom`, `hidden`) | same (layout plan L4); `hidden` by default | `workbench.activityBar.order` and `.hidden` in the settings JSON (no drag or menu); Accounts and Manage at the bottom at `default` |
 | `workbench.view.<container>`, `workbench.action.toggleActivityBarVisibility`, `focusActivityBar`; `activeViewlet`, `activityBarVisible` | same (layout plan L4) | View: Reset Layout is `workbench.action.resetLayout` |

@@ -50,6 +50,23 @@ describe("host toast commands", () => {
     await expect(commands.execute("omnigent.toast.openClone", [], () => {})).rejects.toThrow();
   });
 
+  it("is refused for an extension's call, and runs for the host's own", async () => {
+    const commands = new CommandRegistry();
+    const run = vi.fn();
+    const stop = registerHostToastCommand(UNDO_UNPIN_COMMAND, run);
+    const registered = registerHostToastCommands(commands);
+    await expect(
+      commands.execute(UNDO_UNPIN_COMMAND, [{ sessionId: "s1" }], () => {}, {
+        extensionId: "acme.tools",
+      }),
+    ).rejects.toThrow(/host's own toasts only/);
+    expect(run).not.toHaveBeenCalled();
+    await commands.execute(UNDO_UNPIN_COMMAND, [{ sessionId: "s1" }], () => {});
+    expect(run).toHaveBeenCalledWith({ sessionId: "s1" });
+    registered.dispose();
+    stop();
+  });
+
   it("is refused for an extension's run when the product hides it", async () => {
     const commands = new CommandRegistry();
     const run = vi.fn();

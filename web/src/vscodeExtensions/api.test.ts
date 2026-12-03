@@ -179,6 +179,12 @@ describe("window message items (menus plan MN12, decision 16)", () => {
     expect(notifications.shown).toEqual([]);
   });
 
+  it("draws the message as plain text: format characters and bidi controls dropped", async () => {
+    const { api, notifications } = setup();
+    await api.window.showInformationMessage("Pay\u202E now\u200B");
+    expect(notifications.shown.map((entry) => entry.title)).toEqual(["Pay now"]);
+  });
+
   it("draws each item's title as a plain one-line title of at most 80 characters", async () => {
     const { api, notifications } = setup();
     const long = `Open\u202E ${"x".repeat(120)}`;

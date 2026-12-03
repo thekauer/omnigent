@@ -1,8 +1,8 @@
 // The host's own toast buttons as built-in commands (menus plan MN12, decision 16): a button of a
-// host toast runs `omnigent.toast.<action>`, so the button and an extension's `executeCommand` of
-// the same id reach one handler. The product's `hiddenCommands` refuses the extension's run (a
-// shell's own run is not gated, as a host control isn't). The toasts register their handlers where
-// they are defined; the command registry gets one dispatcher per id.
+// host toast runs `omnigent.toast.<action>`, and the command registry lists each id. Only the host
+// runs them: an extension's call is refused, since a toast's action answers what the user chose on
+// that toast, and no extension can choose it for them. The toasts register their handlers where
+// they are defined; the registry gets one dispatcher per id.
 import { Disposable } from "@/vscodeExtensions/base";
 import { BUILT_IN_COMMAND_OWNER } from "@/vscodeExtensions/builtinCommands";
 import type { CommandRegistry } from "@/vscodeExtensions/commands";
@@ -52,15 +52,20 @@ export function hostToastAction(
   return { label, onClick: () => runHostToastCommand(command, ...args) };
 }
 
-/** Adds the host toast commands to the registry (built-in; each runs its handler). */
+/** Adds the host toast commands to the registry: built-in, host-run only (an extension's call is refused). */
 export function registerHostToastCommands(commands: CommandRegistry): Disposable {
   return Disposable.from(
     ...HOST_TOAST_COMMANDS.map((command) =>
       commands.register(
         BUILT_IN_COMMAND_OWNER,
         command,
-        (...args: unknown[]) => runHostToastCommand(command, ...args),
-        { builtIn: true },
+        (caller: unknown, ...args: unknown[]) => {
+          if (caller !== undefined) {
+            throw new Error(`${command} runs for the host's own toasts only`);
+          }
+          runHostToastCommand(command, ...args);
+        },
+        { builtIn: true, receivesCaller: true },
       ),
     ),
   );

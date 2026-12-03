@@ -12,10 +12,13 @@ export function WelcomeLines({
   lines,
   run,
   buttonClassName,
+  buttonVariant,
 }: {
   lines: readonly WelcomeLine[];
   run: (command: string) => void;
   buttonClassName?: string;
+  /** The button's variant; the app's default when unset. */
+  buttonVariant?: "default" | "outline";
 }) {
   return (
     <>
@@ -25,7 +28,7 @@ export function WelcomeLines({
             key={line.id}
             type="button"
             size="sm"
-            variant="outline"
+            variant={buttonVariant}
             className={buttonClassName}
             data-testid="host-welcome-button"
             data-command={line.button.command}
@@ -80,7 +83,7 @@ export function ContributedWelcome({ hostId }: { hostId: HostWelcomeId }) {
       className="flex w-full flex-col items-center gap-2 text-center text-sm text-muted-foreground"
     >
       {blocks.map((block) => (
-        <WelcomeLines key={block.key} lines={block.lines} run={block.run} />
+        <WelcomeLines key={block.key} lines={block.lines} run={block.run} buttonVariant="outline" />
       ))}
     </div>
   );

@@ -490,7 +490,10 @@ function ViewMessageLine({
  * show: a line holding only a command link is a button, other links are inline.
  */
 function ViewWelcome({ view }: { view: RailView }) {
-  const lines = view.welcome.flatMap((block) => parseWelcomeContents(block.contents));
+  // Each block's lines keep their own keys (the block's place first).
+  const lines = view.welcome.flatMap((block, blockIndex) =>
+    parseWelcomeContents(block.contents, `${blockIndex}:`),
+  );
   return (
     <div data-slot="view-welcome" className="flex flex-col gap-2 p-2 text-sm text-muted-foreground">
       <WelcomeLines

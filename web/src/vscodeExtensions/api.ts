@@ -37,9 +37,11 @@ import {
   type ProgressNotification,
   type ProgressReport,
   type ProgressReporter,
+  MAX_TOAST_TEXT,
   toastItems,
   type ToastKind,
 } from "./progress";
+import { plainText } from "@/menus/plainText";
 import { SessionHeaderItemAlignment, type SessionHeaderItemRegistry } from "./sessionHeaderItems";
 import type { SessionsService } from "./sessionsService";
 import type { SessionTreeService } from "./sessionTreeService";
@@ -699,7 +701,8 @@ export function createExtensionApi(
     } catch (error) {
       return Promise.reject(error);
     }
-    const text = String(message);
+    // Plain text, as menus plan rule 11: format characters and bidi controls dropped, capped.
+    const text = plainText(String(message), MAX_TOAST_TEXT) ?? "";
     if (choices.length === 0) {
       services.notifications[kind](text);
       return Promise.resolve(undefined);

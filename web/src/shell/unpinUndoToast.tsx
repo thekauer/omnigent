@@ -23,6 +23,10 @@ const UNPIN_UNDO_TOAST_ID = "unpin-undo";
 // The session whose Undo pill is up, and its undo (the toast's button runs `omnigent.toast.undoUnpin`).
 let pendingUnpin: { sessionId: string; undo: () => void } | null = null;
 
+function forgetPendingUnpin(): void {
+  pendingUnpin = null;
+}
+
 /** The `{ sessionId }` the Undo command gets: it undoes the unpin the pill shows for that session. */
 function runUndoUnpin(arg: unknown): void {
   const sessionId =
@@ -92,9 +96,9 @@ export function unpinWithUndo(
         duration: UNPIN_UNDO_DURATION_MS,
         action: hostToastAction("Undo", UNDO_UNPIN_COMMAND, { sessionId: id }),
         testId: "unpin-undo-toast-item",
-        onDismiss: () => {
-          if (pendingUnpin?.sessionId === id) pendingUnpin = null;
-        },
+        // The pill's Undo is armed only while it is up.
+        onDismiss: forgetPendingUnpin,
+        onAutoClose: forgetPendingUnpin,
       });
     })
     // The toggle's own onError already rolls the row back and reports it.

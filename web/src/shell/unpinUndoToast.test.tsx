@@ -11,6 +11,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { PINNED_CONVERSATIONS_KEY, type Conversation } from "@/hooks/useConversations";
 import { PINNED_LABEL_KEY } from "@/lib/sessionListCache";
 import { PINNED_CONVERSATION_IDS_STORAGE_KEY } from "./sidebarNav";
+import { runHostToastCommand, UNDO_UNPIN_COMMAND } from "@/workbench/hostToastCommands";
 import { unpinWithUndo } from "./unpinUndoToast";
 
 const writePin = vi.fn();
@@ -40,6 +41,18 @@ afterEach(async () => {
 });
 
 describe("unpinWithUndo", () => {
+  it("is not armed once its pill has timed out", async () => {
+    act(() => unpinWithUndo(queryClient, writePin, "conv_b", row("Old", "1700000000456")));
+    expect(await screen.findByText("Unpinned session")).toBeInTheDocument();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(8000);
+    });
+    await waitFor(() => expect(screen.queryByText("Unpinned session")).not.toBeInTheDocument());
+    writePin.mockClear();
+    act(() => runHostToastCommand(UNDO_UNPIN_COMMAND, { sessionId: "conv_b" }));
+    expect(writePin).not.toHaveBeenCalled();
+  });
+
   it("unpins, then offers an Undo that re-pins at the previous pin value", async () => {
     act(() =>
       unpinWithUndo(queryClient, writePin, "conv_a", row("Release notes", "1700000000123")),

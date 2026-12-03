@@ -34,7 +34,7 @@ const LINK = /\[([^\]]+)\]\(([^)\s]*)\)/g;
 
 /** A piece of a line: text, or text that runs `command` when it is clicked. `id` keys it. */
 export interface WelcomePart {
-  readonly id: number;
+  readonly id: string;
   readonly text: string;
   readonly command?: string;
 }
@@ -44,13 +44,19 @@ export interface WelcomePart {
  * button (`button`). `id` is its place in its welcome (a stable key).
  */
 export interface WelcomeLine {
-  readonly id: number;
+  readonly id: string;
   readonly parts: readonly WelcomePart[];
   readonly button?: { readonly text: string; readonly command: string };
 }
 
+/** A line as parsed, before its ids. */
+interface ParsedLine {
+  readonly parts: Omit<WelcomePart, "id">[];
+  readonly button?: { readonly text: string; readonly command: string };
+}
+
 /** One line of text with its links; a link to anything but a command keeps its text. */
-function parseLine(raw: string): Omit<WelcomeLine, "id">[] {
+function parseLine(raw: string): ParsedLine[] {
   const cleaned = raw.replace(IMAGE, "").replace(HTML_TAG, "");
   const alone = /^\s*\[([^\]]+)\]\(command:([A-Za-z0-9._-]+)\)\s*$/.exec(cleaned);
   if (alone) {
@@ -79,22 +85,29 @@ function parseLine(raw: string): Omit<WelcomeLine, "id">[] {
   parts[0] = { ...first, text: first.text.trimStart() };
   parts[parts.length - 1] = { ...end, text: end.text.trimEnd() };
   const kept = parts.filter((piece) => piece.text !== "");
-  return kept.length === 0 ? [] : [{ parts: kept.map((piece, id) => ({ ...piece, id })) }];
+  return kept.length === 0 ? [] : [{ parts: kept }];
 }
 
 /**
  * A welcome's contents as the lines drawn, capped: at most {@link WELCOME_MAX_CHARS} characters
  * read, {@link WELCOME_MAX_LINES} lines out, each text at most {@link WELCOME_MAX_LINE} characters.
  */
-export function parseWelcomeContents(contents: string): WelcomeLine[] {
-  const lines: Omit<WelcomeLine, "id">[] = [];
+export function parseWelcomeContents(contents: string, keyPrefix = ""): WelcomeLine[] {
+  const lines: ParsedLine[] = [];
   const source = contents.slice(0, WELCOME_MAX_CHARS);
   for (const raw of source.split(/\r?\n/)) {
     if (lines.length >= WELCOME_MAX_LINES) break;
     if (raw.trim() === "" || REFERENCE_DEFINITION.test(raw)) continue;
     lines.push(...parseLine(raw));
   }
-  return lines.slice(0, WELCOME_MAX_LINES).map((line, id): WelcomeLine => ({ ...line, id }));
+  return lines.slice(0, WELCOME_MAX_LINES).map((line, index): WelcomeLine => {
+    const id = `${keyPrefix}${index}`;
+    return {
+      ...line,
+      id,
+      parts: line.parts.map((part, partIndex) => ({ ...part, id: `${id}.${partIndex}` })),
+    };
+  });
 }
 
 /** A host welcome block under one mount's product policy: its lines and what its links run. */

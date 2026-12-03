@@ -100,6 +100,21 @@ describe("host welcome contributions", () => {
     ]);
   });
 
+  it("draws a link to a command the product replaces, as the replacement", () => {
+    const { hostWelcome, load } = setup();
+    load(
+      "acme.welcome",
+      welcome("[Go](command:acme.welcome.go)", undefined, [
+        "acme.welcome.go",
+        "acme.welcome.other",
+      ]),
+    );
+    const [block] = hostWelcome.snapshotFor({
+      replace: { "acme.welcome.go": "acme.welcome.other" },
+    });
+    expect(block?.lines[0]?.button).toEqual({ text: "Go", command: "acme.welcome.other" });
+  });
+
   it("is not drawn in a host id that isn't an empty state", () => {
     const { hostWelcome, load } = setup();
     load("acme.welcome", { viewsWelcome: [{ view: "omnigent.chat", contents: "Nope" }] });

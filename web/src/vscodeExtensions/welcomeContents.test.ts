@@ -69,8 +69,14 @@ describe("parseWelcomeContents", () => {
 
   it("numbers the lines and their parts in order, for stable keys", () => {
     const lines = parseWelcomeContents("one [a](command:acme.a)\n\ntwo");
-    expect(lines.map((line) => line.id)).toEqual([0, 1]);
-    expect(lines[0]?.parts.map((part) => part.id)).toEqual([0, 1]);
+    expect(lines.map((line) => line.id)).toEqual(["0", "1"]);
+    expect(lines[0]?.parts.map((part) => part.id)).toEqual(["0.0", "0.1"]);
+  });
+
+  it("keeps the keys of several welcomes apart with a prefix", () => {
+    const first = parseWelcomeContents("one", "0:");
+    const second = parseWelcomeContents("one", "1:");
+    expect([...first, ...second].map((line) => line.id)).toEqual(["0:0", "1:0"]);
   });
 });
 

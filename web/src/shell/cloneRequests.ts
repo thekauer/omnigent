@@ -96,10 +96,14 @@ export function finishClone(
     if (listener) listener.onSuccess(forkId);
     else {
       openClones.set(forkId, () => request.openClone(forkId));
+      // Open is armed only while the toast is up.
+      const dropOpen = () => openClones.delete(forkId);
       toast.success("Session created", {
         id: toastId,
         duration: 10_000,
         action: hostToastAction("Open", OPEN_CLONE_COMMAND, { forkId }),
+        onDismiss: dropOpen,
+        onAutoClose: dropOpen,
       });
     }
   } else if (listener) {

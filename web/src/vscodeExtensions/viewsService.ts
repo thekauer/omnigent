@@ -37,7 +37,7 @@ import { type KeybindingSource, lookupPrimaryKeybinding } from "@/menus/keybindi
 import { runMenuEntry } from "@/menus/menuRunner";
 import type { ProductKeyedEntries } from "@/menus/productKeyedEntries";
 import type { ProductMenusConfig } from "@/menus/productMenus";
-import { productAllowsContribution, productHidesCommand } from "@/menus/productMenuRules";
+import { productAllowsContribution, routeProductCommand } from "@/menus/productMenuRules";
 import { mountContextLookup } from "@/workbench/recoveryCommands";
 import { plainTitle, titleSkeleton } from "@/menus/plainText";
 import type { CommandCaller } from "./commands";
@@ -50,6 +50,7 @@ import {
   contributedHostWelcome,
   isHostWelcomeId,
   parseWelcomeContents,
+  type WelcomeLine,
 } from "./welcomeContents";
 import {
   type ViewContainerRegistry,
@@ -1038,18 +1039,26 @@ export class ViewsService {
       if (!isHostWelcomeId(entry.view)) continue;
       if (entry.when && !entry.when.evaluate(lookup)) continue;
       if (!productAllowsContribution(product, entry.view, extensionId)) continue;
-      // A link runs only a command its owner declares (or a built-in), and the product doesn't hide.
-      const runnable = (command: string) =>
-        this.menuRegistry.commandInfo(command) !== undefined &&
-        !productHidesCommand(product, command);
-      const lines = parseWelcomeContents(entry.contents).flatMap((line) => {
-        if (line.button) return runnable(line.button.command) ? [line] : [];
+      // A link's target is the product's route for its command (a replacement in place; a hidden
+      // command refused), and must be a command its owner declares or a built-in.
+      const target = (command: string): string | undefined => {
+        const route = routeProductCommand(product, command);
+        if ("refused" in route) return undefined;
+        return this.menuRegistry.commandInfo(route.command) !== undefined
+          ? route.command
+          : undefined;
+      };
+      const lines = parseWelcomeContents(entry.contents).flatMap((line): WelcomeLine[] => {
+        if (line.button) {
+          const command = target(line.button.command);
+          return command === undefined ? [] : [{ ...line, button: { ...line.button, command } }];
+        }
         // A link that doesn't run keeps its text, as a plain part.
-        const parts = line.parts.map((part) =>
-          part.command !== undefined && !runnable(part.command)
-            ? { id: part.id, text: part.text }
-            : part,
-        );
+        const parts = line.parts.map((part) => {
+          if (part.command === undefined) return part;
+          const command = target(part.command);
+          return command === undefined ? { id: part.id, text: part.text } : { ...part, command };
+        });
         return [{ ...line, parts }];
       });
       if (lines.length === 0) continue;
