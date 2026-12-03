@@ -57,7 +57,9 @@ describe("menu parse", () => {
         "scm/change/title": [{ command: "acme.tools.run" }],
       },
     });
-    expect(warnings).toEqual([expect.stringContaining('menu "scm/change/title" is not supported yet')]);
+    expect(warnings).toEqual([
+      expect.stringContaining('menu "scm/change/title" is not supported yet'),
+    ]);
     expect(contributions.commands[0]).toMatchObject({ category: "Tools" });
     expect(
       contributions.commands[0].enablement?.evaluate(lookup({ "acme.tools.ready": true })),
