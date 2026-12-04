@@ -830,7 +830,7 @@ def load_product_menus(config: Mapping[str, Any]) -> dict[str, Any] | None:
     every menu, a ``deny`` list closes its menu, and a ``replace`` or ``order`` entry past the
     limit (or over the budget) hides its built-in command or item. A closed menu is served as
     ``{"deny": ["*"]}`` under its id, ``"*"`` for every menu, and a menu whose entries are all
-    hidden but the recovery items is served under ``closed``. Other malformed entries are
+    hidden is served under ``closed``. Other malformed entries are
     logged and left out.
 
     :param config: Loaded server config carrying the optional ``product`` mapping.
@@ -919,7 +919,7 @@ def load_product_menus(config: Mapping[str, Any]) -> dict[str, Any] | None:
     if len(hidden_entries) > _PRODUCT_MENUS_LIST_LIMIT:
         logger.warning(
             "server config product.menus.hidden has more than %d entries;"
-            " the menus of the rest hide all but the recovery items",
+            " the menus of the rest hide all their entries",
             _PRODUCT_MENUS_LIST_LIMIT,
         )
         for entry in hidden_entries[_PRODUCT_MENUS_LIST_LIMIT:]:
@@ -929,7 +929,7 @@ def load_product_menus(config: Mapping[str, Any]) -> dict[str, Any] | None:
         if not _menus_text(entry, _PRODUCT_MENUS_ID) or ":" not in entry:
             logger.warning(
                 "server config product.menus.hidden has a malformed entry;"
-                " its menu hides all but the recovery items"
+                " its menu hides all its entries"
             )
             closed_hidden.add(hidden_menu_of(entry))
         elif budget.take(product_theme_cost(entry) + 1):
@@ -937,7 +937,7 @@ def load_product_menus(config: Mapping[str, Any]) -> dict[str, Any] | None:
         else:
             logger.warning(
                 "server config product.menus.hidden is over the budget;"
-                " its menu hides all but the recovery items"
+                " its menu hides all its entries"
             )
             closed_hidden.add(hidden_menu_of(entry))
     if hidden:
@@ -1027,7 +1027,7 @@ def load_product_menus(config: Mapping[str, Any]) -> dict[str, Any] | None:
         if len(order_menus) > _PRODUCT_MENUS_MAP_LIMIT:
             logger.warning(
                 "server config product.menus.order has more than %d menus;"
-                " every menu hides all but the recovery items",
+                " every menu hides all its entries",
                 _PRODUCT_MENUS_MAP_LIMIT,
             )
             closed_hidden.add(PRODUCT_MENUS_ALL)

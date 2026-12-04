@@ -2537,7 +2537,7 @@ function AppShellImpl() {
     },
     isActiveMount,
   );
-  // The recovery items' host commands (Settings, the Command Palette) run for this mount only.
+  // The shell commands (Settings, the Command Palette) run for this mount only.
   const mountRequest = useMountRequests((state) => state.request);
   const handledRequest = useRef(useMountRequests.getState().request?.sequence ?? 0);
   useEffect(() => {
