@@ -87,6 +87,10 @@ import {
 const ViewGraph = lazy(() =>
   import("./ViewGraph").then((module) => ({ default: module.ViewGraph })),
 );
+// Only an extension's Markdown view draws it, so stock never loads it.
+const ExtensionMarkdownView = lazy(() =>
+  import("./ExtensionMarkdownView").then((module) => ({ default: module.ExtensionMarkdownView })),
+);
 
 const NO_PROVIDER_MESSAGE = "There is no data provider registered that can provide view data.";
 // Deeper trees still load, as their nodes are expanded.
@@ -1379,6 +1383,29 @@ export function ExtensionRailView({
           onOpenPullRequest={onOpenPullRequest}
           bridge={bridge}
         />
+      </div>
+    );
+  }
+  if (view.markdown) {
+    // A Markdown view draws its own heading and back link: no title bar.
+    return (
+      <div
+        data-testid={`extension-view-${view.id}`}
+        className="@container/filespanel flex min-h-0 flex-1 flex-col overflow-hidden bg-card"
+      >
+        <Suspense
+          fallback={
+            <div className="flex min-h-0 flex-1 items-center justify-center text-muted-foreground">
+              <Spinner />
+            </div>
+          }
+        >
+          <ExtensionMarkdownView
+            key={`markdown:${conversationId}`}
+            view={view}
+            conversationId={conversationId}
+          />
+        </Suspense>
       </div>
     );
   }

@@ -59,6 +59,7 @@ import {
 } from "@/workbench/layoutService";
 import { layoutWidthOf } from "@/workbench/layoutViewport";
 import type { ViewsService } from "./viewsService";
+import { createEnvApi, type EnvApiDeps } from "./envApi";
 import { textSearchQueryProblem, type WorkspaceService } from "./workspaceService";
 
 export const OMNIGENT_API_VERSION = "0.1.0";
@@ -86,6 +87,7 @@ export const OMNIGENT_API_EXPORT_NAMES = [
   "CancellationTokenSource",
   "ThemeColor",
   "ColorThemeKind",
+  "env",
 ] as const;
 
 /** As `vscode.TreeItemCollapsibleState`. */
@@ -121,6 +123,8 @@ export interface HostServices {
   configuration?: ConfigurationContributionSink;
   /** The layout extensions read (`window.layout`); the window's (the active mount's) by default. */
   layout?: LayoutService;
+  /** How `env.openExternal` checks for a user gesture and opens a link; the page's by default. */
+  env?: Pick<EnvApiDeps, "hasUserGesture" | "open" | "warn">;
 }
 
 /** Where an extension's `contributes.configuration` and `configurationDefaults` go. */
@@ -373,6 +377,25 @@ export function createExtensionApi(
       };
     }
     const view = services.views.createPullRequestView(extensionId, viewId, logError);
+    const dispose = view.dispose;
+    view.dispose = () => {
+      resources.delete(view);
+      dispose();
+    };
+    return track(view);
+  }
+
+  function createMarkdownView(viewId: string): omnigent.MarkdownView {
+    if (disposed) {
+      refuse("createMarkdownView");
+      return {
+        content: { kind: "loading" },
+        visible: false,
+        onDidChangeVisibility: () => new Disposable(() => {}),
+        dispose: () => {},
+      };
+    }
+    const view = services.views.createMarkdownView(extensionId, viewId, logError);
     const dispose = view.dispose;
     view.dispose = () => {
       resources.delete(view);
@@ -784,6 +807,7 @@ export function createExtensionApi(
       createTreeView,
       createPlanView,
       createPullRequestView,
+      createMarkdownView,
       withProgress,
       showInformationMessage: (message: string, ...items: string[]) =>
         showMessage("info", "showInformationMessage", message, items),
@@ -903,6 +927,11 @@ export function createExtensionApi(
       watchActiveSessionTasks,
     }),
     CancellationTokenSource,
+    env: createEnvApi(
+      extensionId,
+      { ...services.env, activeSessionId: () => services.workspace.activeSessionId },
+      () => disposed,
+    ),
   };
 
   return {

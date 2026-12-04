@@ -43,6 +43,11 @@ import { plainTitle, titleSkeleton } from "@/menus/plainText";
 import type { CommandCaller } from "./commands";
 import { createTreeViewModel } from "./treeView";
 import { planContentOf } from "./planContent";
+import {
+  MARKDOWN_VIEW_LOADING,
+  MAX_MARKDOWN_VIEWS_PER_EXTENSION,
+  markdownViewContentOf,
+} from "./markdownViewContent";
 import { pullRequestContentOf } from "./pullRequestContent";
 import { WORKSPACE_SETTING_NAMES } from "./workspaceService";
 import {
@@ -593,6 +598,22 @@ export class ViewsService {
         this.options.executeCommand(command, args, { extensionId }).catch((error: unknown) => {
           this.options.showError(`${command}: ${errorText(error)}`);
         });
+      },
+      runCommandForResult: async (command: string, args: readonly unknown[] = []) => {
+        const extensionId = entry()?.extensionId;
+        if (extensionId === undefined) return { ok: false };
+        if (!this.menuRegistry.isEnabled(command, this.options.contextKeys.lookup())) {
+          return { ok: false };
+        }
+        try {
+          return {
+            ok: true,
+            value: await this.options.executeCommand(command, args, { extensionId }),
+          };
+        } catch (error) {
+          this.options.showError(`${command}: ${errorText(error)}`);
+          return { ok: false };
+        }
       },
       getSearchInput: (sessionId: string | undefined) => {
         const view = entry();
@@ -1481,6 +1502,77 @@ export class ViewsService {
         if (entry.plan === contentEntry) {
           entry.plan = undefined;
           entry.handle.update({ pullRequests: undefined, pullRequestsBySession: new Map() });
+        }
+      },
+    };
+  }
+
+  /** Markdown views each extension created, for the per-extension cap. */
+  private readonly markdownViews = new Map<string, number>();
+
+  /** `window.createMarkdownView` for `extensionId`; throws for a view it did not contribute. */
+  createMarkdownView(
+    extensionId: string,
+    viewId: string,
+    logError: (message: string, error?: unknown) => void,
+  ): omnigent.MarkdownView {
+    const entry = this.views.get(viewId);
+    if (!entry || entry.extensionId !== extensionId) {
+      throw new Error(`no view with id '${viewId}' is contributed by ${extensionId}`);
+    }
+    if (entry.tree !== undefined || entry.plan !== undefined) {
+      throw new Error(`view '${viewId}' already has content`);
+    }
+    const created = this.markdownViews.get(extensionId) ?? 0;
+    if (created >= MAX_MARKDOWN_VIEWS_PER_EXTENSION) {
+      throw new Error(
+        `${extensionId} already has ${MAX_MARKDOWN_VIEWS_PER_EXTENSION} Markdown views`,
+      );
+    }
+    this.markdownViews.set(extensionId, created + 1);
+    // The plan slot carries any host-drawn content's visibility.
+    const contentEntry = {
+      visibility: new EventEmitter<omnigent.TreeViewVisibilityChangeEvent>((error) =>
+        logError("onDidChangeVisibility listener threw", error),
+      ),
+    };
+    entry.plan = contentEntry;
+    let content = MARKDOWN_VIEW_LOADING;
+    let disposed = false;
+    let bySession: ReadonlyMap<string, omnigent.MarkdownViewContent> = new Map();
+    entry.handle.update({ markdown: content, markdownBySession: bySession });
+    return {
+      get content() {
+        return content;
+      },
+      set content(value) {
+        if (disposed) return;
+        content = markdownViewContentOf(value, extensionId, logError);
+        const sessionId = content.kind === "markdown" ? content.sessionId : undefined;
+        if (sessionId !== undefined) {
+          const next = new Map(bySession);
+          next.delete(sessionId);
+          next.set(sessionId, content);
+          for (const oldest of next.keys()) {
+            if (next.size <= MAX_PLAN_SNAPSHOTS) break;
+            next.delete(oldest);
+          }
+          bySession = next;
+        }
+        entry.handle.update({ markdown: content, markdownBySession: bySession });
+      },
+      get visible() {
+        return !disposed && entry.shown > 0;
+      },
+      onDidChangeVisibility: contentEntry.visibility.event,
+      dispose: () => {
+        if (disposed) return;
+        disposed = true;
+        contentEntry.visibility.dispose();
+        this.markdownViews.set(extensionId, (this.markdownViews.get(extensionId) ?? 1) - 1);
+        if (entry.plan === contentEntry) {
+          entry.plan = undefined;
+          entry.handle.update({ markdown: undefined, markdownBySession: new Map() });
         }
       },
     };

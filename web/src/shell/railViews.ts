@@ -194,6 +194,11 @@ export interface RailViewHost {
   reportVisible: () => () => void;
   /** Runs a command a message link or a plan's content names, with JSON arguments. */
   runCommand: (command: string, args?: readonly unknown[]) => void;
+  /** As {@link runCommand}, resolving once it ran: whether it ran without failing, and its result. */
+  runCommandForResult?: (
+    command: string,
+    args?: readonly unknown[],
+  ) => Promise<{ readonly ok: boolean; readonly value?: unknown }>;
   /** The search input's value kept for `sessionId`. */
   getSearchInput: (sessionId: string | undefined) => RailSearchInputValue;
   setSearchInput: (sessionId: string | undefined, value: RailSearchInputValue) => void;
@@ -280,6 +285,10 @@ export interface RailViewState {
   readonly pullRequests: omnigent.PullRequestViewContent | undefined;
   /** The last pull request content published for each session, latest last. */
   readonly pullRequestsBySession: ReadonlyMap<string, omnigent.PullRequestViewContent>;
+  /** A Markdown view's content (`window.createMarkdownView`), checked plain data. */
+  readonly markdown?: omnigent.MarkdownViewContent;
+  /** The last Markdown content published for each session, latest last. */
+  readonly markdownBySession?: ReadonlyMap<string, omnigent.MarkdownViewContent>;
   /** Running tasks the view shows progress for, latest last. */
   readonly progress: readonly RailViewProgress[];
   /** The folder the view browses, drawn as its location bar. */

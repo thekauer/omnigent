@@ -1251,6 +1251,48 @@ account? })`, `.updateLabels(sessionId, url, { add, remove })`,
     composer's and grid's pull request links run
     `omnigent.pull-requests.reveal` through the workspace bridge
     (`shell/revealPullRequest.ts`).
+37. **More allowlisted icons.** `paperclip`, `ticket`, `flag` and `rocket`
+    (`shell/railViewIcons.ts`), for an extension's views and items.
+38. **`env.openExternal(uri)`** (`vscodeExtensions/envApi.ts`), as
+    `vscode.env.openExternal`: opens an http or https link outside the app and
+    resolves whether something opened. It refuses (resolving `false` with a console
+    warning) any other scheme, a relative link, user info, spaces or control
+    characters and links over 2048 characters, and any call outside a user gesture:
+    the page's transient activation (`navigator.userActivation.isActive`) must hold,
+    so a command run from a click, a menu pick or a key opens, a timer or a load
+    does not. It opens as the host opens a chat link: the in-app browser when the user
+    opted in (desktop app), else the shell's window-open policy there; on the web a new
+    tab whose opener is cleared, navigated with `rel="noopener noreferrer"`. Unlike a
+    link click it never falls back to navigating the app itself when the popup is
+    refused; it resolves `false`. No built-in calls it; nothing draws.
+39. **Markdown views** (`window.createMarkdownView(viewId)`,
+    `vscodeExtensions/markdownViewContent.ts`, `shell/extensionViews/ExtensionMarkdownView.tsx`),
+    a host-drawn view kind like the plan and pull request views: `content` is
+    `loading` (an optional label) or `markdown` with a title, description, back link,
+    a message line with an optional button (such as Reload), the document, entries
+    (author, author kind, time, badge, Markdown; such as comments) and an input box
+    whose submit runs one of the extension's own commands (its id starts with the
+    extension id) with the typed text appended. The host keeps the draft per view and
+    session, clears it when the command resolves, and keeps it when it fails or
+    resolves `false`. Content is kept per session for grid cells. The view's code is
+    a lazy chunk, loaded only when an extension's Markdown view draws.
+    - Content check: one-line plain texts (format characters and bidi controls
+      dropped), NUL dropped from Markdown, the document cut at a block boundary at
+      256 KiB, entries at 16 KiB each, 2 MiB together and 500 in all, the input at
+      8000 characters, commands as JSON (8 arguments, 8 KiB); at most 4 Markdown views
+      per extension. Content that cannot be read shows as loading, logged against the
+      extension.
+    - Rendering is stricter than a file preview (`extensionMarkdown.tsx`): GFM through
+      `react-markdown` with raw HTML skipped (no `rehype-raw`), then images replaced by
+      their alt text (nothing is fetched), then `rehype-sanitize` with a schema of only
+      the tags Markdown produces, no `id`, `name`, `class` (but GFM's task list and
+      code language classes) or `src`, and `href` only with http, https or mailto. No
+      heading anchors, math, mermaid or highlighting. An http(s) link opens like a chat
+      link (a new tab without opener or referrer, or the in-app browser); a mailto link
+      is a plain link; any other link (relative, `#`, a stripped scheme) is plain text.
+    - No built-in moves onto it: the built-in views draw richer host content (plans,
+      pull requests) through their own view kinds. It is the reverse of the pull
+      request view kind, which only a built-in uses.
 
 ### Security and trust model
 
@@ -1710,6 +1752,8 @@ the window's (settings are per window).
 | (none)                                                               | `TreeView.location`, `onDidChangeLocation`                    | The host's location bar                             |
 | `languages.registerDocumentLinkProvider` (closest)                   | `git.registerHostProvider`, `git.matchPullRequestUrl`         | Plain `{ host, owner, repo, number }`; GitHub first |
 | `vscode.diff` (the diff editor opened by command)                    | `window.createPullRequestView`, host-drawn details and diff   | Plain data; see deviations                          |
+| `env.openExternal`                                                   | same                                                          | http(s) only, during a user gesture                 |
+| `WebviewView` with Markdown (closest)                                | `window.createMarkdownView`, host-drawn document and entries  | Plain data, strict Markdown; see item 39            |
 | (none)                                                               | `pullRequests.activeSessionPullRequests`, watch with a focus  | The pull requests of the workspace on screen        |
 
 Deviations and why:

@@ -966,6 +966,13 @@ declare module "omnigent" {
     export function createPullRequestView(viewId: string): PullRequestView;
 
     /**
+     * Give a view the extension contributes Markdown content with entries (such as comments)
+     * and an input box, drawn by the host. Throws for a view the extension did not
+     * contribute, one that already has content, or past 4 Markdown views per extension.
+     */
+    export function createMarkdownView(viewId: string): MarkdownView;
+
+    /**
      * The workbench layout on screen (plain data and change events). It follows the active
      * mounted app: when the window's commands reach another app, the reads and events change
      * to that app's layout, and the events fire where its values differ.
@@ -1158,6 +1165,20 @@ declare module "omnigent" {
   export namespace hosts {
     /** @returns A {@link Disposable} that unregisters the provider. */
     export function registerReconnectProvider(provider: HostReconnectProvider): Disposable;
+  }
+
+  /** The environment the extension runs in, as `vscode.env`. */
+  export namespace env {
+    /**
+     * Open an http or https link outside the app, as `vscode.env.openExternal`: in the
+     * in-app browser when the user chose it (desktop app), otherwise in a new browser tab
+     * without an opener or referrer. Only while the host handles a user gesture (a command
+     * run from a click, a menu pick or a key); otherwise, and for any other scheme, a link
+     * with user info, a relative link or one over 2048 characters, nothing opens and it
+     * resolves `false` with a warning in the console.
+     * @returns Whether a window or tab opened.
+     */
+    export function openExternal(uri: string): Promise<boolean>;
   }
 
   /** The session shown in the window. */
@@ -1844,6 +1865,89 @@ declare module "omnigent" {
    */
   export interface PullRequestView {
     content: PullRequestViewContent;
+    readonly visible: boolean;
+    readonly onDidChangeVisibility: Event<TreeViewVisibilityChangeEvent>;
+    /** Removes the content; the view stays, without data. */
+    dispose: () => void;
+  }
+
+  /** One entry under a {@link MarkdownView}'s document, such as a comment. */
+  export interface MarkdownViewEntry {
+    /** Names the entry across updates. */
+    readonly id: string;
+    /** Plain text, at most 100 characters. */
+    readonly author: string;
+    /** Whose entry: drawn as a small label after the author ("You", "Agent"). */
+    readonly authorKind?: string;
+    /** An ISO 8601 time or epoch milliseconds, drawn as the reader's local time. */
+    readonly timestamp?: string | number;
+    /** At most 16 KiB, drawn as the document is. */
+    readonly markdown: string;
+    /** A short tag such as "New", at most 24 characters. */
+    readonly badge?: string;
+  }
+
+  /** The input box under a {@link MarkdownView}'s entries. */
+  export interface MarkdownViewInput {
+    readonly placeholder?: string;
+    /** The box's accessible name; the placeholder when unset. */
+    readonly ariaLabel?: string;
+    /** The submit button's label ("Comment"). */
+    readonly submitTitle?: string;
+    /**
+     * Runs with the typed text appended to its arguments. It must be one of the extension's
+     * own commands (its id starts with the extension id). The host keeps the text while it
+     * runs and clears it when it resolves, unless it resolves `false` or fails.
+     */
+    readonly submit: Command;
+    /** At most 8000 characters, the default. */
+    readonly maxLength?: number;
+    readonly disabled?: boolean;
+    /** Drawn as working: the box stays, the button waits. */
+    readonly busy?: boolean;
+  }
+
+  /** A line above the document, with an optional button (such as "Reload"). */
+  export interface MarkdownViewMessage {
+    readonly text: string;
+    readonly severity?: "info" | "warning" | "error";
+    readonly action?: { readonly title: string; readonly command: Command };
+  }
+
+  /**
+   * A Markdown view's content. The host renders the Markdown itself, in a strict mode for
+   * extension content: raw HTML is dropped, images show as their alt text, only http,
+   * https and mailto links are links (an http(s) one opens as {@link env.openExternal}
+   * does), and headings get no anchors. The document keeps 256 KiB, a view 500 entries.
+   */
+  export type MarkdownViewContent =
+    | { readonly kind: "loading"; readonly label?: string }
+    | {
+        readonly kind: "markdown";
+        /** The session the content is for; kept per session for grid cells. */
+        readonly sessionId?: string;
+        readonly title?: string;
+        /** Muted text under the title, such as "Version 3, updated by an agent". */
+        readonly description?: string;
+        /** A link back, such as to the list the document was opened from. */
+        readonly back?: { readonly title: string; readonly command: Command };
+        readonly message?: MarkdownViewMessage;
+        readonly markdown: string;
+        /** The entries' heading ("Comments"). */
+        readonly entriesTitle?: string;
+        /** Shown when there are no entries ("No comments yet"). */
+        readonly entriesEmpty?: string;
+        readonly entries?: readonly MarkdownViewEntry[];
+        readonly input?: MarkdownViewInput;
+      };
+
+  /**
+   * A view drawn by the host from Markdown: a document, entries under it and an input box.
+   * The closest VS Code shape is a webview showing a `MarkdownString`; here the extension
+   * sends plain data and the host draws it.
+   */
+  export interface MarkdownView {
+    content: MarkdownViewContent;
     readonly visible: boolean;
     readonly onDidChangeVisibility: Event<TreeViewVisibilityChangeEvent>;
     /** Removes the content; the view stays, without data. */
