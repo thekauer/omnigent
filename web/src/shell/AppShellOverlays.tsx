@@ -1,4 +1,4 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useState } from "react";
 import { KeyboardShortcutsDialog } from "@/components/KeyboardShortcutsDialog";
 import { ImportReviewGate } from "@/components/onboarding/HostImportReview";
 import { Toaster } from "@/components/ui/sonner";
@@ -77,7 +77,11 @@ export function AppShellOverlays({
 }: AppShellOverlaysProps) {
   // Both palettes take the same props; the flag picks one for ⌘K and the session switcher.
   const quickPick = isFeatureEnabled(serverInfo, "quick_pick_palette");
-  const Palette = quickPick ? QuickPickCommandPalette : CommandPalette;
+  // Server info answering while ⌘K is open keeps the open palette, so what was typed and
+  // picked stays; the flag picks the palette from the next opening.
+  const [paletteQuickPick, setPaletteQuickPick] = useState(quickPick);
+  if (!commandPaletteOpen && paletteQuickPick !== quickPick) setPaletteQuickPick(quickPick);
+  const Palette = paletteQuickPick ? QuickPickCommandPalette : CommandPalette;
   const workbench = useWorkbenchScope();
   const settingsJsonOpen = useSettingsJsonEditorOpen(workbench.id);
   const themePickerRequested = useThemePickerRequested();
