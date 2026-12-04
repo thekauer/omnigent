@@ -33,8 +33,6 @@ export interface MenuCustomization {
   readonly hidden: readonly MenuIdRule[];
   /** Per id: the trusted rule (no owner) and each extension's own rule for it, by owner. */
   readonly order: ReadonlyMap<string, readonly MenuOrderRule[]>;
-  /** Entries hidden by a product's fail-closed rule that still draw: the host's recovery items. */
-  readonly keep?: readonly string[];
 }
 
 /** The menus' customizations, by menu id; the entry under {@link ALL_MENUS} covers every menu. */
@@ -42,12 +40,6 @@ export type MenuCustomizations = ReadonlyMap<string, MenuCustomization>;
 
 /** The key of the customization that applies to every menu (no menu id has it). */
 export const ALL_MENUS = "*";
-
-/**
- * The host's recovery items, which still draw when a product's value fails closed: the settings
- * stay openable to read why the menus are hidden.
- */
-export const RECOVERY_ENTRIES: readonly string[] = ["omnigent.openSettings"];
 
 export const NO_MENU_CUSTOMIZATIONS: MenuCustomizations = new Map();
 
@@ -196,8 +188,7 @@ interface Layer {
 
 /**
  * Layers parsed values, later over earlier. A product value it can't read fails closed: the menus
- * it names (every menu, for a value that isn't an object) hide all their entries but the host's
- * recovery items.
+ * it names (every menu, for a value that isn't an object) hide all their entries.
  */
 function layer(values: readonly Layer[]): MenuCustomizations {
   const result = new Map<
@@ -205,7 +196,6 @@ function layer(values: readonly Layer[]): MenuCustomizations {
     {
       hidden: MenuIdRule[];
       order: Map<string, MenuOrderRule[]>;
-      keep?: readonly string[];
     }
   >();
   for (const { value, owner, replaces = false, product = false } of values) {
@@ -234,7 +224,7 @@ function layer(values: readonly Layer[]): MenuCustomizations {
     if (wholeValue || broken.size > 0) {
       const named = wholeValue ? "every menu" : [...broken].join(", ");
       console.warn(
-        `[omnigent-menus] the product's ${MENU_CUSTOMIZATIONS_SETTING} is malformed for ${named}; hiding its entries except ${RECOVERY_ENTRIES.join(", ")}`,
+        `[omnigent-menus] the product's ${MENU_CUSTOMIZATIONS_SETTING} is malformed for ${named}; hiding its entries`,
       );
     }
     for (const menuId of broken) {
@@ -245,7 +235,6 @@ function layer(values: readonly Layer[]): MenuCustomizations {
       const current: {
         hidden: MenuIdRule[];
         order: Map<string, MenuOrderRule[]>;
-        keep?: readonly string[];
       } = result.get(menuId) ?? { hidden: [], order: new Map() };
       if (menu.hidden) {
         const hidden = menu.hidden.map((pattern) => ({ pattern, ...limit }));
@@ -256,20 +245,13 @@ function layer(values: readonly Layer[]): MenuCustomizations {
         const others = (current.order.get(id) ?? []).filter((rule) => rule.owner !== owner);
         current.order.set(id, [...others, { group, ...limit }]);
       }
-      if (product && (menuId === ALL_MENUS || broken.has(menuId))) {
-        current.keep = RECOVERY_ENTRIES;
-      }
       result.set(menuId, current);
     }
   }
   return new Map(
     [...result].map(([menuId, menu]) => [
       menuId,
-      Object.freeze({
-        hidden: Object.freeze(menu.hidden),
-        order: menu.order,
-        ...(menu.keep === undefined ? {} : { keep: menu.keep }),
-      }),
+      Object.freeze({ hidden: Object.freeze(menu.hidden), order: menu.order }),
     ]),
   );
 }
@@ -313,7 +295,7 @@ export function readMenuCustomizations(
 
 /**
  * `menuId`'s customization with the all-menus entry's rules merged in (the registry's view of a
- * menu): its hidden patterns, order rules and recovery entries, as the menu draws them.
+ * menu): its hidden patterns and order rules, as the menu draws them.
  */
 export function customizationOfMenu(
   customizations: MenuCustomizations,
@@ -325,11 +307,7 @@ export function customizationOfMenu(
   // The all-menus entry applies to every menu, alongside the menu's own.
   const order = new Map(menu.order);
   for (const [id, rules] of all.order) order.set(id, [...(order.get(id) ?? []), ...rules]);
-  return {
-    hidden: [...menu.hidden, ...all.hidden],
-    order,
-    keep: [...(menu.keep ?? []), ...(all.keep ?? [])],
-  };
+  return { hidden: [...menu.hidden, ...all.hidden], order };
 }
 
 /** Whether a rule may name an entry of `extensionId`. */
@@ -343,7 +321,6 @@ export function isHiddenByCustomization(
   id: string,
   extensionId: string,
 ): boolean {
-  if (menu?.keep?.includes(id)) return false;
   return (
     menu?.hidden.some(
       (rule) => applies(rule, extensionId) && matchesIdPattern(id, [rule.pattern]),
@@ -385,11 +362,6 @@ export function isHiddenInMenu(
 /** A text that changes exactly when what the customizations apply changes. */
 export function menuCustomizationsKey(customizations: MenuCustomizations): string {
   return JSON.stringify(
-    [...customizations].map(([menuId, menu]) => [
-      menuId,
-      menu.hidden,
-      [...menu.order],
-      menu.keep ?? null,
-    ]),
+    [...customizations].map(([menuId, menu]) => [menuId, menu.hidden, [...menu.order]]),
   );
 }

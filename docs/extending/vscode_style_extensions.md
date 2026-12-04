@@ -640,7 +640,7 @@ menu) and `lock` (`true`, or menu ids). Each mount has its own policy, built fro
 the build's and the server's. The menus apply it per mount: a hidden entry is gone from that mount's
 menus and palette, `hiddenCommands` refuse to run (`executeCommand` included), `replace` puts the
 product's command in a built-in's place, `lock` leaves the user's hiding and order unread for the
-menu, and a malformed `hidden` entry closes its menu to everything but the recovery items. The keys
+menu, and a malformed `hidden` entry closes its menu (every entry hidden). The keys
 and the fail-closed table are in `docs/extending/menus_plan.md`, "Product control"; the parts still
 to come (the shell's own built-in shortcuts, and the window-level stores) are listed there too.
 15. **`when` clauses and context keys** (`when.ts`, `contextKeys.ts`). `key`,
@@ -1497,8 +1497,7 @@ only, never written to the window's store):
   `omnigent.scm.can*`; `omnigent.tabPinned` and `omnigent.tab.can*`; `omnigent.pane.primary`,
   `omnigent.pane.zoomed`; `terminalFocus`.
 - `omnigent.signedIn`, `omnigent.accounts.native`; `omnigent.automation.*`,
-  `omnigent.workflow.*` (each row's state); `omnigent.layoutWidth`; `omnigent.menus.recovery`
-  (a product's menus value failed closed: the recovery item draws).
+  `omnigent.workflow.*` (each row's state); `omnigent.layoutWidth`.
 
 ### Entries
 
@@ -1602,7 +1601,7 @@ From the embed's `product` prop, `web/product.json` and the server's `product: m
 | `lock` | `true` or menu ids: the user's hiding and order are not read there |
 
 The product's `hidden`, `hiddenCommands`, `replace` and `lock` apply over the user's setting.
-Malformed input fails closed (a menu closes to all but the recovery item, or to third-party
+Malformed input fails closed (a menu hides every entry, or closes to third-party
 entries); the full table is in the plan's "Product control". While a product's policy is pending
 (the server hasn't answered `/v1/info`), a third party's command run waits for it, at most 10
 seconds, then is refused; a host run waits at most 1.5 seconds and only where a product source

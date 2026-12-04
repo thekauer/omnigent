@@ -1,6 +1,6 @@
 // The title bar's command buttons under the menus rules (menus plan MN2, "Validation 1 rules"):
-// the recovery item draws and opens Settings under a product value that fails closed, and a
-// button's command runs only while its entry is still drawn (its settings and `when`) and enabled.
+// a product value that fails closed draws no button, a host command's included, and a button's
+// command runs only while its entry is still drawn (its settings and `when`) and enabled.
 import type * as ExtensionHostModule from "@/vscodeExtensions/extensionHost";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
@@ -20,7 +20,7 @@ import { CommandRegistry } from "@/vscodeExtensions/commands";
 import { ContextKeyService } from "@/vscodeExtensions/contextKeys";
 import { parseContributions } from "@/vscodeExtensions/contributions";
 import { useMountRequests } from "@/workbench/mountRequests";
-import { OPEN_SETTINGS_COMMAND, registerRecoveryCommands } from "@/workbench/recoveryCommands";
+import { OPEN_SETTINGS_COMMAND, registerShellCommands } from "@/workbench/shellCommands";
 import { type ContributedTitleBarEntry, contributedTitleBarEntries } from "@/workbench/titleBar";
 import { TitleBar } from "./TitleBar";
 
@@ -77,7 +77,7 @@ function startRuntime() {
   const commands = new CommandRegistry();
   const contextKeys = new ContextKeyService();
   const run = vi.fn();
-  const registrations = [registerRecoveryCommands(commands), commands.register(TOOLS, RUN, run)];
+  const registrations = [registerShellCommands(commands), commands.register(TOOLS, RUN, run)];
   runtime.current = { menus, commands, contextKeys, isCommandEnabled: () => true };
   return {
     menus,
@@ -121,24 +121,25 @@ function draw() {
   );
 }
 
-describe("the recovery item under a product value that fails closed", () => {
-  it("still draws in the title bar and opens Settings when clicked", () => {
+describe("the title bar under a product value that fails closed", () => {
+  it("draws no button, a host command's entry included, and runs nothing", () => {
     const { menus, run, dispose } = startRuntime();
     stop = dispose;
-    // A product's value the schema doesn't take: every menu hides its entries but the recovery.
-    // The recovery key is not set by hand: a closed product policy shows it in this mount.
+    // A product's value the schema doesn't take: every menu hides its entries.
     menus.setCustomizations(readMenuCustomizations(settings("not an object", { lock: true })));
     standaloneProductMenus.set(
       mergeProductMenuConfigs([parseProductMenus({ hidden: ["nocolon"] }, "test")]),
     );
-    // The title bar draws what the registry keeps: the third party's button is gone, the recovery is not.
     act(() =>
-      contributedTitleBarEntries.set([entry(OPEN_SETTINGS_COMMAND, "right", "omnigent.workbench")]),
+      contributedTitleBarEntries.set([
+        entry(RUN, "left", TOOLS),
+        entry(OPEN_SETTINGS_COMMAND, "right", "omnigent.workbench"),
+      ]),
     );
     draw();
     expect(screen.queryByRole("button", { name: "Run tools" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Open Settings" }));
-    expect(useMountRequests.getState().request?.action).toBe("openSettings");
+    expect(screen.queryByRole("button", { name: "Open Settings" })).toBeNull();
+    expect(useMountRequests.getState().request).toBeNull();
     expect(run).not.toHaveBeenCalled();
   });
 });

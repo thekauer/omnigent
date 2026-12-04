@@ -102,10 +102,10 @@ describe("product menus in the registry", () => {
     expect(more?.items?.map((item) => item.id)).toEqual(["acme.tools.open"]);
   });
 
-  it("keeps only the recovery items in a closed menu", () => {
+  it("hides every entry of a closed menu, a host command's included", () => {
     const registry = registryWithTools();
     const product = { closed: ["titleBar/right"] };
-    expect(ids(registry, "titleBar/right", product)).toEqual(["omnigent.openSettings"]);
+    expect(ids(registry, "titleBar/right", product)).toEqual([]);
     expect(ids(registry, "view/title", product)).toContain("acme.tools.run");
   });
 

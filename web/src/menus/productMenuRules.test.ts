@@ -25,10 +25,10 @@ describe("product menu rules", () => {
     expect(productHidesEntry(product, "titleBar/left", "omnigent.share")).toBe(true);
   });
 
-  it("closes a menu to everything but the recovery items", () => {
+  it("closes a menu to every entry, Settings included", () => {
     const product = { closed: ["*"] };
     expect(productHidesEntry(product, "view/title", "acme.tools.run")).toBe(true);
-    expect(productHidesEntry(product, "view/title", "omnigent.openSettings")).toBe(false);
+    expect(productHidesEntry(product, "view/title", "omnigent.openSettings")).toBe(true);
   });
 
   it("removes hiddenCommands by id or pattern", () => {

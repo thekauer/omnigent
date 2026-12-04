@@ -304,30 +304,35 @@ describe("validation fixes: order rules and a product's malformed value", () => 
     expect(customizedGroup(menu, "acme.tools.a", "acme.evil")).toBe("navigation@9");
   });
 
-  it("a product value that isn't an object hides every menu's entries but the recovery items", () => {
+  it("a product value that isn't an object hides every menu's entries, Settings included", () => {
     const menus = registry();
     const service = configuration();
     service.setPolicy("product", { locked: { [KEY]: ["*"] } });
     menus.setCustomizations(readMenuCustomizations(service));
     expect(ids(menus)).toEqual([]);
     expect(ids(menus, "some/other")).toEqual([]);
-    expect(menus.customizationOf("view/title")?.keep).toEqual(["omnigent.openSettings"]);
     expect(
       isHiddenByCustomization(
         menus.customizationOf("view/title"),
         "omnigent.openSettings",
         "omnigent",
       ),
-    ).toBe(false);
+    ).toBe(true);
   });
 
-  it("a product's malformed menu hides that menu's entries, keeping the recovery items", () => {
+  it("a product's malformed menu hides all of that menu's entries", () => {
     const menus = registry();
     const service = configuration();
     service.setPolicy("product", { locked: { [KEY]: { "view/title": { hidden: [7] } } } });
     menus.setCustomizations(readMenuCustomizations(service));
     expect(ids(menus)).toEqual([]);
-    expect(menus.customizationOf("view/title")?.keep).toEqual(["omnigent.openSettings"]);
+    expect(
+      isHiddenByCustomization(
+        menus.customizationOf("view/title"),
+        "omnigent.openSettings",
+        "omnigent",
+      ),
+    ).toBe(true);
   });
 });
 
@@ -400,16 +405,10 @@ describe("validation fixes: the all-menus entry and a product's malformed value"
 });
 
 describe("menuCustomizationsKey", () => {
-  it("changes when the recovery entries a menu keeps change", () => {
-    const base = (keep?: readonly string[]) =>
-      new Map([
-        [
-          "titleBar/right",
-          { hidden: [{ pattern: "*" }], order: new Map(), ...(keep ? { keep } : {}) },
-        ],
-      ]);
-    expect(menuCustomizationsKey(base(["omnigent.openSettings"]))).not.toBe(
-      menuCustomizationsKey(base()),
-    );
+  it("changes when a menu's hidden patterns change", () => {
+    const base = (pattern: string) =>
+      new Map([["titleBar/right", { hidden: [{ pattern }], order: new Map() }]]);
+    expect(menuCustomizationsKey(base("*"))).not.toBe(menuCustomizationsKey(base("acme.*")));
+    expect(menuCustomizationsKey(base("*"))).toBe(menuCustomizationsKey(base("*")));
   });
 });

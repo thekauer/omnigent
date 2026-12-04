@@ -13,7 +13,7 @@ import { layoutState } from "@/workbench/layoutState";
 import { builtInExtensions } from "@/builtinExtensions";
 import { registerLayoutCommands } from "@/workbench/layoutCommands";
 import { registerNavigationCommands } from "@/workbench/navigationCommands";
-import { MENU_RECOVERY_CONTEXT_KEY, registerRecoveryCommands } from "@/workbench/recoveryCommands";
+import { registerShellCommands } from "@/workbench/shellCommands";
 import { registerProjectCommands } from "@/workbench/projectCommands";
 import { registerChatCommands } from "@/workbench/chatCommands";
 import { registerFileCommands } from "@/workbench/fileCommands";
@@ -138,8 +138,8 @@ export function createExtensionRuntime(options: ExtensionRuntimeOptions = {}): E
     ...(options.containers ? { containers: options.containers } : {}),
   });
   const navigationCommands = registerNavigationCommands(commands);
-  // The recovery items' commands (Settings, the Command Palette), per mount.
-  const recoveryCommands = registerRecoveryCommands(commands);
+  // The shell's commands (Settings, the Command Palette), per mount.
+  const shellCommands = registerShellCommands(commands);
   const sessionCommands = registerSessionCommands(commands);
   const projectCommands = registerProjectCommands(commands);
   const sectionCommands = registerSectionCommands(commands);
@@ -204,11 +204,6 @@ export function createExtensionRuntime(options: ExtensionRuntimeOptions = {}): E
     if (text === menuCustomizationsText) return;
     menuCustomizationsText = text;
     menus.setCustomizations(next, withoutUser);
-    // A product's value that fails closed shows the recovery items (`omnigent.menus.recovery`).
-    contextKeys.setHost(
-      MENU_RECOVERY_CONTEXT_KEY,
-      [...next.values()].some((menu) => menu.keep !== undefined),
-    );
   };
   let menuCustomizationsText = `${menuCustomizationsKey(NO_MENU_CUSTOMIZATIONS)}|${menuCustomizationsKey(NO_MENU_CUSTOMIZATIONS)}`;
   syncMenuCustomizations();
@@ -373,7 +368,7 @@ export function createExtensionRuntime(options: ExtensionRuntimeOptions = {}): E
       builtInCommands.dispose();
       layoutCommands.dispose();
       navigationCommands.dispose();
-      recoveryCommands.dispose();
+      shellCommands.dispose();
       sessionCommands.dispose();
       projectCommands.dispose();
       sectionCommands.dispose();

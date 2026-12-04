@@ -242,11 +242,6 @@
       ],
       "titleBar/right": [
         {
-          "command": "omnigent.openSettings",
-          "when": "omnigent.menus.recovery",
-          "group": "navigation"
-        },
-        {
           "builtInItem": "layoutControls",
           "when": "config.workbench.layoutControl.enabled"
         },

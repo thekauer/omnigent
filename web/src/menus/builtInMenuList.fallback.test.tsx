@@ -1,6 +1,6 @@
 // The built-in menu list with no extension runtime (tests, early start): the built-in items draw
 // with the settings' hides applied, as the runtime draws them. A valid product lock applies its
-// hides; a lock it can't read leaves only the recovery entries, so the fallback never fails open
+// hides; a lock it can't read hides every entry, so the fallback never fails open
 // (menus plan MN5).
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -42,7 +42,7 @@ describe("built-in menu list without an extension runtime", () => {
     expect(ids).not.toContain("omnigent.project.rename");
   });
 
-  it("draws only the recovery entries under an unreadable product lock, never the built-in items", () => {
+  it("draws nothing under an unreadable product lock, never the built-in items", () => {
     configurationService.setPolicy("product", {
       locked: { [MENU_CUSTOMIZATIONS_SETTING]: "not an object" },
     });

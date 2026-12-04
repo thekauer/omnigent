@@ -1,9 +1,8 @@
 // The product's menu rules (menus plan, "Product control") as the menus, palettes, keybindings and
 // `executeCommand` read them. Plain functions over one mount's `ProductMenusConfig`, so each
-// surface asks the policy of the mount it draws in. Fail closed: a closed menu hides everything but
-// the recovery items; `hiddenCommands` refuse to run.
+// surface asks the policy of the mount it draws in. Fail closed: a closed menu hides every entry;
+// `hiddenCommands` refuse to run.
 import { matchesIdPattern } from "@/workbench/productLayout";
-import { RECOVERY_ENTRIES } from "./menuCustomizations";
 import { PRODUCT_MENUS_ALL, type ProductMenusConfig } from "./productMenus";
 
 /** Whether the product locks `menuId`: no user hiding or reordering there. */
@@ -15,8 +14,7 @@ export function productLocksMenu(product: ProductMenusConfig | undefined, menuId
 
 /**
  * Whether the product removes entry `id` (a command or submenu id, or a built-in item's key) of
- * `extensionId` from `menuId`: its `hidden` rules, or the menu being closed (the recovery items
- * stay in a closed menu).
+ * `extensionId` from `menuId`: its `hidden` rules, or the menu being closed (every entry).
  */
 export function productHidesEntry(
   product: ProductMenusConfig | undefined,
@@ -24,13 +22,7 @@ export function productHidesEntry(
   id: string,
 ): boolean {
   if (!product) return false;
-  if (
-    product.closed !== undefined &&
-    matchesIdPattern(menuId, product.closed) &&
-    !RECOVERY_ENTRIES.includes(id)
-  ) {
-    return true;
-  }
+  if (product.closed !== undefined && matchesIdPattern(menuId, product.closed)) return true;
   return (product.hidden ?? []).some((rule) => {
     const colon = rule.indexOf(":");
     return (

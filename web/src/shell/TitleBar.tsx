@@ -38,7 +38,6 @@ import {
   useTitleBarItems,
   useTitleBarSetting,
 } from "@/workbench/titleBar";
-import { mountContextLookup } from "@/workbench/recoveryCommands";
 import { useProductHidesPart } from "@/workbench/productLayout";
 import { whenHolds, workbenchContext } from "@/workbench/workbenchContext";
 import { menuEntryCommand } from "@/menus/menuRunner";
@@ -69,7 +68,7 @@ function runCommand(
       runtime.menus,
       { menuId: target.menuId, path: [target.id] },
       {
-        lookup: mountContextLookup(runtime.contextKeys.lookup(), scope.productMenus.get()),
+        lookup: runtime.contextKeys.lookup(),
         product: scope.productMenus.get(),
       },
     );

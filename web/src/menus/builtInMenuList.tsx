@@ -51,7 +51,7 @@ function builtInOnlyRegistry(source: BuiltInMenuSource): MenuRegistry {
  * The entries of `menuId` for one surface, resolved under its context keys: built-in and
  * third-party. With no extension runtime (tests, early start) the built-in items draw with the
  * settings' hides and order applied, the same as the runtime's: a product lock's value applies,
- * and a value the product can't read already fails closed to the recovery entries
+ * and a value the product can't read already fails closed, hiding every entry
  * (`readMenuCustomizations`).
  */
 export function resolveBuiltInMenu(

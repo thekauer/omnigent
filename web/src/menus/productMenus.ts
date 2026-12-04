@@ -21,9 +21,9 @@ export interface ProductMenusConfig {
   /** Entries removed from a menu: `<menuId>:<id>`, or a pattern. */
   readonly hidden?: readonly string[];
   /**
-   * Menus (`*` covers every menu) whose entries are all hidden but the host's recovery items: a
-   * malformed or over-budget `hidden` entry closes the menu it names (every menu, when its menu
-   * id isn't readable). Fail closed, as `lock`.
+   * Menus (`*` covers every menu) whose entries are all hidden: a malformed or over-budget
+   * `hidden` entry closes the menu it names (every menu, when its menu id isn't readable). Fail
+   * closed, as `lock`.
    */
   readonly closed?: readonly string[];
   /** Commands gone from every menu, both palettes and the keybindings, and refused: ids or patterns. */
@@ -207,7 +207,7 @@ export function parseProductMenus(raw: unknown, origin: string): ProductMenusCon
           );
           closed.add(PRODUCT_MENUS_ALL);
         } else {
-          warn("hidden has a malformed entry; its menu hides all but the recovery items");
+          warn("hidden has a malformed entry; its menu hides all its entries");
           closedHidden.add(hiddenMenuOf(entry));
         }
       } else if (budget.take(productMenusCost(entry) + 1)) kept.push(entry);
@@ -217,7 +217,7 @@ export function parseProductMenus(raw: unknown, origin: string): ProductMenusCon
         );
         closed.add(PRODUCT_MENUS_ALL);
       } else {
-        warn("hidden is over the budget; its menu hides all but the recovery items");
+        warn("hidden is over the budget; its menu hides all its entries");
         closedHidden.add(hiddenMenuOf(entry));
       }
     }

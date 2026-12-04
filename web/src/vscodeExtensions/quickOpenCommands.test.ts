@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { WorkspaceBridge } from "@/shell/workspaceBridge";
 import { parseQuickAccess } from "@/shell/quickAccess";
 import { useMountRequests } from "@/workbench/mountRequests";
-import { registerRecoveryCommands, SHOW_COMMANDS_COMMAND } from "@/workbench/recoveryCommands";
+import { registerShellCommands, SHOW_COMMANDS_COMMAND } from "@/workbench/shellCommands";
 
 import { QUICK_OPEN_COMMAND, registerBuiltInCommands } from "./builtinCommands";
 import { CommandRegistry } from "./commands";
@@ -19,7 +19,7 @@ function setup() {
     contextKeys: new ContextKeyService(),
     workspace: new WorkspaceBridge(),
   });
-  registerRecoveryCommands(commands);
+  registerShellCommands(commands);
   return commands;
 }
 

@@ -579,7 +579,7 @@ export class MenuRegistry {
 
   /**
    * The entries of `menuId` the product's policy keeps (`productMenuRules.ts`): `hiddenCommands`
-   * anywhere, the menu's `hidden` rules and a closed menu (the recovery items stay), the
+   * anywhere, the menu's `hidden` rules and a closed menu (every entry), the
    * `contributions` filter for third parties, and `replace`. A built-in command's entry takes its
    * replacement's place, with the replacement's owner's `when`; the replacement's own entries
    * here give way to it. A replacement that isn't registered hides the entry (closed).

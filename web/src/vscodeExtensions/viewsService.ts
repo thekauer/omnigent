@@ -38,7 +38,6 @@ import { runMenuEntry } from "@/menus/menuRunner";
 import type { ProductKeyedEntries } from "@/menus/productKeyedEntries";
 import type { ProductMenusConfig } from "@/menus/productMenus";
 import { productAllowsContribution, routeProductCommand } from "@/menus/productMenuRules";
-import { mountContextLookup } from "@/workbench/recoveryCommands";
 import { plainTitle, titleSkeleton } from "@/menus/plainText";
 import type { CommandCaller } from "./commands";
 import { createTreeViewModel } from "./treeView";
@@ -1015,8 +1014,7 @@ export class ViewsService {
 
   /** The title bar's contributed command entries under `product` (a mount's policy). */
   private titleBarEntries(product: ProductMenusConfig): ContributedTitleBarEntry[] {
-    // A closed product policy shows its recovery items in this mount (`mountContextLookup`).
-    const lookup = mountContextLookup(this.options.contextKeys.lookup(), product);
+    const lookup = this.options.contextKeys.lookup();
     // The title bar is a host toolbar with no "..." menu: a third party's buttons past its
     // inline cap in a region aren't drawn (security rule 6).
     const items = Object.entries(TITLE_BAR_MENUS).flatMap(([menuId, region]) => {
@@ -1024,7 +1022,7 @@ export class ViewsService {
       return (
         this.menuRegistry
           .resolve(menuId, { lookup, includeInactive: true, product })
-          // A built-in command (the recovery items) draws here like a third party's, under its `when`.
+          // A built-in command's entry draws here like a third party's, under its `when`.
           .filter((item) => item.command !== "")
           .filter((item) => {
             if (!item.active) return true;
