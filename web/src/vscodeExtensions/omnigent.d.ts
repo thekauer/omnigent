@@ -1896,10 +1896,16 @@ declare module "omnigent" {
     readonly submitTitle?: string;
     /**
      * Runs with the typed text appended to its arguments. It must be one of the extension's
-     * own commands (its id starts with the extension id). The host keeps the text while it
+     * own commands (its id starts with the extension id, outside another loaded extension's
+     * namespace). The host keeps the text while it
      * runs and clears it when it resolves, unless it resolves `false` or fails.
      */
     readonly submit: Command;
+    /**
+     * Names the draft the host keeps while the view shows other content (such as another
+     * document); by default the submit command and its arguments.
+     */
+    readonly draftKey?: string;
     /** At most 8000 characters, the default. */
     readonly maxLength?: number;
     readonly disabled?: boolean;

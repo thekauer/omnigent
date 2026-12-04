@@ -5,7 +5,7 @@ import type { Element, ElementContent, Root } from "hast";
 import ReactMarkdown, { type Components, type Options } from "react-markdown";
 import rehypeSanitize from "rehype-sanitize";
 import remarkGfm from "remark-gfm";
-import { followLinkWithPopupFallback } from "@/lib/openLinkInApp";
+import { openExternalLink } from "@/vscodeExtensions/envApi";
 
 /** The tags Markdown (with GFM) produces, and nothing else. */
 const TAGS = [
@@ -122,7 +122,21 @@ function components(conversationId: string | undefined): Components {
           href={href}
           target="_blank"
           rel="noopener noreferrer"
-          onClick={(event) => followLinkWithPopupFallback(event, href, conversationId)}
+          onClick={(event) => {
+            // A plain click opens as `env.openExternal` does; a refused popup never navigates the
+            // app itself. Modified clicks keep the browser's own behavior.
+            if (
+              event.button !== 0 ||
+              event.metaKey ||
+              event.ctrlKey ||
+              event.shiftKey ||
+              event.altKey
+            ) {
+              return;
+            }
+            event.preventDefault();
+            openExternalLink(href, conversationId);
+          }}
         >
           {children}
         </a>

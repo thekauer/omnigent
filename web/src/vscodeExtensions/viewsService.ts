@@ -43,6 +43,7 @@ import { plainTitle, titleSkeleton } from "@/menus/plainText";
 import type { CommandCaller } from "./commands";
 import { createTreeViewModel } from "./treeView";
 import { planContentOf } from "./planContent";
+import { commandIdProblem } from "./commands";
 import {
   MARKDOWN_VIEW_LOADING,
   MAX_MARKDOWN_VIEWS_PER_EXTENSION,
@@ -762,6 +763,7 @@ export class ViewsService {
         this.views.get(viewId)?.handle.dispose();
         this.views.delete(viewId);
       }
+      this.markdownViews.delete(extensionId);
       this.refreshActions();
     };
   }
@@ -1540,6 +1542,7 @@ export class ViewsService {
     let content = MARKDOWN_VIEW_LOADING;
     let disposed = false;
     let bySession: ReadonlyMap<string, omnigent.MarkdownViewContent> = new Map();
+    const menuRegistry = this.menuRegistry;
     entry.handle.update({ markdown: content, markdownBySession: bySession });
     return {
       get content() {
@@ -1547,7 +1550,14 @@ export class ViewsService {
       },
       set content(value) {
         if (disposed) return;
-        content = markdownViewContentOf(value, extensionId, logError);
+        content = markdownViewContentOf(
+          value,
+          extensionId,
+          logError,
+          // As the command registry decides: a loaded extension's namespace is its own.
+          (command) =>
+            commandIdProblem(extensionId, command, menuRegistry.loadedExtensions()) === undefined,
+        );
         const sessionId = content.kind === "markdown" ? content.sessionId : undefined;
         if (sessionId !== undefined) {
           const next = new Map(bySession);

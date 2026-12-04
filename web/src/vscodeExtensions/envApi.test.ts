@@ -56,6 +56,30 @@ describe("env.openExternal", () => {
     expect(open).not.toHaveBeenCalled();
   });
 
+  it("opens at most three links in five seconds", async () => {
+    let clock = 0;
+    const open = vi.fn(() => true);
+    const warn = vi.fn();
+    const env = createEnvApi(
+      "pub.ext",
+      {
+        activeSessionId: () => undefined,
+        hasUserGesture: () => true,
+        open,
+        warn,
+        now: () => clock,
+      },
+      () => false,
+    );
+    const first = await Promise.all([1, 2, 3].map(() => env.openExternal("https://example.com/")));
+    expect(first).toEqual([true, true, true]);
+    expect(await env.openExternal("https://example.com/")).toBe(false);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("3 links opened"));
+    clock = 5_000;
+    expect(await env.openExternal("https://example.com/")).toBe(true);
+    expect(open).toHaveBeenCalledTimes(4);
+  });
+
   it("refuses outside a user gesture", async () => {
     const { env, open, warn } = setup(false);
     await expect(env.openExternal("https://example.com/")).resolves.toBe(false);

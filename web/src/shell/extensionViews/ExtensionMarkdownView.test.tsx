@@ -177,6 +177,57 @@ describe("ExtensionMarkdownView", () => {
     expect(run).toHaveBeenCalledTimes(3);
   });
 
+  it("keeps a draft per input, so another document's box starts empty", () => {
+    const input = (name: string): omnigent.MarkdownViewInput => ({
+      placeholder: "Add",
+      submit: { command: "pub.md.comment", arguments: ["conv", name, 1] },
+      draftKey: `conv/${name}`,
+    });
+    const first = viewWith({ kind: "markdown", markdown: "A", input: input("a") }).view;
+    const { rerender } = render(
+      <ExtensionMarkdownView view={first} conversationId="conv-drafts" />,
+    );
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "for A" } });
+    const loading = { ...first, markdown: { kind: "loading" } } as unknown as RailView;
+    rerender(<ExtensionMarkdownView view={loading} conversationId="conv-drafts" />);
+    const second = {
+      ...first,
+      markdown: { kind: "markdown", markdown: "B", input: input("b") },
+    } as unknown as RailView;
+    rerender(<ExtensionMarkdownView view={second} conversationId="conv-drafts" />);
+    expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("");
+    const again = {
+      ...first,
+      markdown: { kind: "markdown", markdown: "A", input: input("a") },
+    } as unknown as RailView;
+    rerender(<ExtensionMarkdownView view={again} conversationId="conv-drafts" />);
+    expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("for A");
+  });
+
+  it("opens a link in a new tab and never navigates the app when the popup is refused", () => {
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    const { view } = viewWith({
+      kind: "markdown",
+      markdown: "[web](https://example.com/page)",
+      entries: [
+        { id: "1", author: "A", markdown: "[js](javascript:alert(1)) [ok](https://example.com/e)" },
+      ],
+    });
+    render(<ExtensionMarkdownView view={view} conversationId="conv-links" />);
+    const before = window.location.href;
+    const link = screen.getByRole("link", { name: "web" });
+    const event = new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 });
+    link.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(open).toHaveBeenCalledWith("about:blank", "_blank");
+    expect(window.location.href).toBe(before);
+    expect(screen.getByText("js").tagName).toBe("SPAN");
+    expect(screen.getByRole("link", { name: "ok" }).getAttribute("rel")).toBe(
+      "noopener noreferrer",
+    );
+    open.mockRestore();
+  });
+
   it("disables the input while busy or disabled", () => {
     const { view } = viewWith({
       kind: "markdown",

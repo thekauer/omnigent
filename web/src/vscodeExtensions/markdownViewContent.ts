@@ -28,27 +28,34 @@ export const MARKDOWN_VIEW_LOADING: omnigent.MarkdownViewContent = Object.freeze
 /** Markdown as given, minus NUL characters, capped at a block boundary. */
 function markdownOf(value: unknown, max: number): string | undefined {
   if (typeof value !== "string") return undefined;
-  return truncateMarkdown(value.replaceAll("\u0000", ""), max);
+  // Cut first, so the work stays bounded by the cap, not by what the extension sent.
+  return truncateMarkdown(value.slice(0, max + 1).replaceAll("\u0000", ""), max);
 }
 
-/** A command the extension owns: its id starts with the extension id. */
-function ownCommandOf(value: unknown, extensionId: string): omnigent.Command | undefined {
+/** Whether `extensionId` owns `command`; by default its id starts with the extension id. */
+export type OwnsCommand = (command: string) => boolean;
+
+function ownCommandOf(value: unknown, owns: OwnsCommand): omnigent.Command | undefined {
   const command = planCommandOf(value);
-  return command && command.command.startsWith(`${extensionId}.`) ? command : undefined;
+  return command && owns(command.command) ? command : undefined;
 }
+
+/** `plainTitle` on a bounded prefix: a title never needs more than a few times its cap. */
+const boundedTitle = (value: unknown, max: number) =>
+  plainTitle(typeof value === "string" ? value.slice(0, max * 8) : value, max);
 
 function linkOf(
   value: unknown,
 ): { readonly title: string; readonly command: omnigent.Command } | undefined {
   if (!isRecord(value)) return undefined;
-  const title = plainTitle(value.title, 100);
+  const title = boundedTitle(value.title, 100);
   const command = planCommandOf(value.command);
   return title && command ? Object.freeze({ title, command }) : undefined;
 }
 
 function messageOf(value: unknown): omnigent.MarkdownViewMessage | undefined {
   if (!isRecord(value)) return undefined;
-  const text = plainTitle(value.text, 500);
+  const text = boundedTitle(value.text, 500);
   if (!text) return undefined;
   const severity =
     value.severity === "warning" || value.severity === "error" ? value.severity : "info";
@@ -72,26 +79,26 @@ function entriesOf(value: unknown): omnigent.MarkdownViewEntry[] {
   for (const raw of value.slice(0, MAX_ENTRIES)) {
     if (!isRecord(raw) || budget <= 0) continue;
     const id = typeof raw.id === "string" ? raw.id.slice(0, 200) : undefined;
-    const author = plainTitle(raw.author, 100);
+    const author = boundedTitle(raw.author, 100);
     const markdown = markdownOf(raw.markdown, Math.min(MAX_ENTRY_MARKDOWN, budget));
     if (!id || seen.has(id) || !author || markdown === undefined) continue;
     seen.add(id);
     budget -= markdown.length;
     const entry: Record_ = { id, author, markdown };
-    const authorKind = plainTitle(raw.authorKind, 24);
+    const authorKind = boundedTitle(raw.authorKind, 24);
     if (authorKind) entry.authorKind = authorKind;
     const timestamp = timestampOf(raw.timestamp);
     if (timestamp !== undefined) entry.timestamp = timestamp;
-    const badge = plainTitle(raw.badge, 24);
+    const badge = boundedTitle(raw.badge, 24);
     if (badge) entry.badge = badge;
     entries.push(Object.freeze(entry) as unknown as omnigent.MarkdownViewEntry);
   }
   return entries;
 }
 
-function inputOf(value: unknown, extensionId: string): omnigent.MarkdownViewInput | undefined {
+function inputOf(value: unknown, owns: OwnsCommand): omnigent.MarkdownViewInput | undefined {
   if (!isRecord(value)) return undefined;
-  const submit = ownCommandOf(value.submit, extensionId);
+  const submit = ownCommandOf(value.submit, owns);
   if (!submit) return undefined;
   const maxLength =
     typeof value.maxLength === "number" && Number.isInteger(value.maxLength) && value.maxLength > 0
@@ -103,12 +110,14 @@ function inputOf(value: unknown, extensionId: string): omnigent.MarkdownViewInpu
     disabled: value.disabled === true,
     busy: value.busy === true,
   };
-  const placeholder = plainTitle(value.placeholder, 200);
+  const placeholder = boundedTitle(value.placeholder, 200);
   if (placeholder) input.placeholder = placeholder;
-  const ariaLabel = plainTitle(value.ariaLabel, 200);
+  const ariaLabel = boundedTitle(value.ariaLabel, 200);
   if (ariaLabel) input.ariaLabel = ariaLabel;
-  const submitTitle = plainTitle(value.submitTitle, 40);
+  const submitTitle = boundedTitle(value.submitTitle, 40);
   if (submitTitle) input.submitTitle = submitTitle;
+  const draftKey = boundedTitle(value.draftKey, 200);
+  if (draftKey) input.draftKey = draftKey;
   return Object.freeze(input) as unknown as omnigent.MarkdownViewInput;
 }
 
@@ -120,9 +129,10 @@ export function markdownViewContentOf(
   value: unknown,
   extensionId: string,
   logError?: (message: string, error?: unknown) => void,
+  owns: OwnsCommand = (command) => command.startsWith(`${extensionId}.`),
 ): omnigent.MarkdownViewContent {
   try {
-    return checkedContent(value, extensionId, logError);
+    return checkedContent(value, owns, logError);
   } catch (error) {
     logError?.("markdown view content could not be read", error);
     return MARKDOWN_VIEW_LOADING;
@@ -131,7 +141,7 @@ export function markdownViewContentOf(
 
 function checkedContent(
   value: unknown,
-  extensionId: string,
+  owns: OwnsCommand,
   logError?: (message: string) => void,
 ): omnigent.MarkdownViewContent {
   if (!isRecord(value)) {
@@ -139,7 +149,7 @@ function checkedContent(
     return MARKDOWN_VIEW_LOADING;
   }
   if (value.kind === "loading") {
-    const label = plainTitle(value.label, 200);
+    const label = boundedTitle(value.label, 200);
     return label ? Object.freeze({ kind: "loading", label }) : MARKDOWN_VIEW_LOADING;
   }
   const markdown = value.kind === "markdown" ? markdownOf(value.markdown, MAX_MARKDOWN) : undefined;
@@ -151,21 +161,21 @@ function checkedContent(
   if (typeof value.sessionId === "string" && value.sessionId !== "") {
     content.sessionId = value.sessionId.slice(0, 200);
   }
-  const title = plainTitle(value.title, 200);
+  const title = boundedTitle(value.title, 200);
   if (title) content.title = title;
-  const description = plainTitle(value.description, 500);
+  const description = boundedTitle(value.description, 500);
   if (description) content.description = description;
   const back = linkOf(value.back);
   if (back) content.back = back;
   const message = messageOf(value.message);
   if (message) content.message = message;
-  const entriesTitle = plainTitle(value.entriesTitle, 100);
+  const entriesTitle = boundedTitle(value.entriesTitle, 100);
   if (entriesTitle) content.entriesTitle = entriesTitle;
   const entriesEmpty = plainText(value.entriesEmpty, 200);
   if (entriesEmpty) content.entriesEmpty = entriesEmpty;
   content.entries = Object.freeze(entriesOf(value.entries));
   if (value.input !== undefined) {
-    const input = inputOf(value.input, extensionId);
+    const input = inputOf(value.input, owns);
     if (input) content.input = input;
     else logError?.("MarkdownView.content.input needs a submit command of the extension's own");
   }

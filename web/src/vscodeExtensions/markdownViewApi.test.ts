@@ -193,6 +193,38 @@ describe("window.createMarkdownView", () => {
     expect(registry.get("pub.md.view1")?.markdown).toBeUndefined();
   });
 
+  it("takes an input's submit only from the extension's own namespace", () => {
+    const { registry, api } = setup();
+    const view = api.window.createMarkdownView("pub.md.view1");
+    view.content = {
+      kind: "markdown",
+      markdown: "",
+      input: { submit: { command: "pub.md.comment" } },
+    };
+    expect(registry.get("pub.md.view1")?.markdown).toHaveProperty("input");
+    view.content = {
+      kind: "markdown",
+      markdown: "",
+      input: { submit: { command: "omnigent.newSession" } },
+    };
+    expect(registry.get("pub.md.view1")?.markdown).not.toHaveProperty("input");
+  });
+
+  it("resets the count when the extension's views go", () => {
+    const registry = new RailViewRegistry();
+    const commands = new CommandRegistry();
+    const views = testViewsService(commands, { registry });
+    const { contributions } = parseContributions("pub.md", VIEWS);
+    const remove = views.addExtension("pub.md", contributions);
+    views.extensionSettled("pub.md");
+    for (const index of [1, 2, 3, 4])
+      views.createMarkdownView("pub.md", `pub.md.view${index}`, vi.fn());
+    remove();
+    views.addExtension("pub.md", contributions);
+    views.extensionSettled("pub.md");
+    expect(() => views.createMarkdownView("pub.md", "pub.md.view1", vi.fn())).not.toThrow();
+  });
+
   it("caps an extension at four Markdown views", () => {
     const { api } = setup();
     const made = [1, 2, 3, 4].map((index) => api.window.createMarkdownView(`pub.md.view${index}`));

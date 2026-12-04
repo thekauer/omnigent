@@ -32,8 +32,20 @@ function formatTime(timestamp: string | number | undefined): string | undefined 
   return Number.isNaN(date.getTime()) ? undefined : date.toLocaleString();
 }
 
-/** Drafts kept per view and session while the page lives, so a switch keeps what was typed. */
+/** Drafts kept per view, session and input while the page lives, so a switch keeps what was typed. */
 const drafts = new Map<string, string>();
+const MAX_DRAFTS = 50;
+
+/** One input's draft: the extension's `draftKey`, else its submit command and arguments. */
+export function inputDraftKey(
+  viewId: string,
+  conversationId: string | undefined,
+  input: omnigent.MarkdownViewInput,
+): string {
+  const own =
+    input.draftKey ?? JSON.stringify([input.submit.command, ...(input.submit.arguments ?? [])]);
+  return JSON.stringify([viewId, conversationId ?? "", own]);
+}
 
 function MarkdownInput({
   view,
@@ -55,8 +67,12 @@ function MarkdownInput({
   }, []);
   const update = (value: string) => {
     setText(value);
+    drafts.delete(draftKey);
     if (value) drafts.set(draftKey, value);
-    else drafts.delete(draftKey);
+    for (const oldest of drafts.keys()) {
+      if (drafts.size <= MAX_DRAFTS) break;
+      drafts.delete(oldest);
+    }
   };
   const busy = sending || input.busy === true;
   const canSend = !busy && !input.disabled && text.trim() !== "";
@@ -196,7 +212,7 @@ function MarkdownBody({
                       <time className="text-muted-foreground">{formatTime(entry.timestamp)}</time>
                     )}
                     {entry.badge && (
-                      <span className="rounded bg-accent px-1 text-[10px] text-accent-foreground">
+                      <span className="rounded bg-accent px-1 text-xs text-accent-foreground">
                         {entry.badge}
                       </span>
                     )}
@@ -214,10 +230,10 @@ function MarkdownBody({
       </div>
       {content.input && (
         <MarkdownInput
-          key={`${view.id}:${conversationId ?? ""}`}
+          key={inputDraftKey(view.id, conversationId, content.input)}
           view={view}
           input={content.input}
-          draftKey={`${view.id}:${conversationId ?? ""}`}
+          draftKey={inputDraftKey(view.id, conversationId, content.input)}
         />
       )}
     </>

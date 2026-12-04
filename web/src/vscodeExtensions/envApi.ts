@@ -7,6 +7,9 @@ import { maybeOpenLinkInApp } from "@/lib/openLinkInApp";
 
 /** The longest link `openExternal` opens. */
 export const MAX_EXTERNAL_URI = 2048;
+/** At most this many links open per extension in {@link OPEN_WINDOW_MS}. */
+export const MAX_OPENS_PER_WINDOW = 3;
+export const OPEN_WINDOW_MS = 5_000;
 
 /**
  * Why `openExternal` refuses `uri`, or undefined when it may open: an absolute http(s) URL of
@@ -37,9 +40,14 @@ export interface EnvApiDeps {
   /** Opens `href` outside the app; true when something opened. */
   open?: (href: string, conversationId: string | undefined) => boolean;
   warn?: (message: string) => void;
+  now?: () => number;
 }
 
-/** The page's transient user activation: a click, a key or a menu pick in the last seconds. */
+/**
+ * The page's transient user activation: a click, a key or a menu pick in the last few seconds
+ * (about 5 in Chrome), anywhere on the page. So a link opens only shortly after the user did
+ * something, and {@link MAX_OPENS_PER_WINDOW} bounds how many.
+ */
 export function pageHasUserGesture(): boolean {
   const activation = (navigator as Navigator & { userActivation?: { isActive: boolean } })
     .userActivation;
@@ -75,6 +83,8 @@ export function createEnvApi(extensionId: string, deps: EnvApiDeps, isDisposed: 
   const hasUserGesture = deps.hasUserGesture ?? pageHasUserGesture;
   const open = deps.open ?? openExternalLink;
   const warn = deps.warn ?? ((message: string) => console.warn(message));
+  const now = deps.now ?? Date.now;
+  const opened: number[] = [];
   return Object.freeze({
     openExternal(uri: unknown): Promise<boolean> {
       if (isDisposed()) {
@@ -92,9 +102,19 @@ export function createEnvApi(extensionId: string, deps: EnvApiDeps, isDisposed: 
         );
         return Promise.resolve(false);
       }
+      const at = now();
+      while (opened.length && at - opened[0] >= OPEN_WINDOW_MS) opened.shift();
+      if (opened.length >= MAX_OPENS_PER_WINDOW) {
+        warn(
+          `[omnigent-extensions] ${extensionId}: env.openExternal refused, ${MAX_OPENS_PER_WINDOW} links opened in the last ${OPEN_WINDOW_MS / 1000} seconds`,
+        );
+        return Promise.resolve(false);
+      }
       const href = new URL(uri as string).href;
       try {
-        return Promise.resolve(open(href, deps.activeSessionId()));
+        const done = open(href, deps.activeSessionId());
+        if (done) opened.push(at);
+        return Promise.resolve(done);
       } catch (error) {
         warn(`[omnigent-extensions] ${extensionId}: env.openExternal failed: ${String(error)}`);
         return Promise.resolve(false);
