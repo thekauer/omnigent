@@ -157,6 +157,7 @@ function inertSessionHeaderItem(
     text: "",
     tooltip: undefined,
     color: undefined,
+    number: undefined,
     show: () => {},
     hide: () => {},
     dispose: () => {},

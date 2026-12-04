@@ -7,6 +7,18 @@ type Alignment = (typeof SessionHeaderItemAlignment)[keyof typeof SessionHeaderI
 
 export const MAX_HEADER_ITEM_TEXT_LENGTH = 40;
 export const MAX_HEADER_ITEM_TOOLTIP_LENGTH = 200;
+/** A numeric item's prefix and suffix, each. */
+export const MAX_HEADER_NUMBER_AFFIX_LENGTH = 8;
+
+/** A checked, frozen copy of an item's `number`; the header draws it as an animated number. */
+export interface SessionHeaderNumberSnapshot {
+  /** Finite. */
+  readonly value: number;
+  /** Allow-listed `Intl.NumberFormat` options, formatted in the host's locale. */
+  readonly format: Readonly<omnigent.SessionHeaderNumberFormat> | undefined;
+  readonly prefix: string | undefined;
+  readonly suffix: string | undefined;
+}
 
 /** What the header renders for one visible item. Immutable. */
 export interface SessionHeaderItemSnapshot {
@@ -19,6 +31,8 @@ export interface SessionHeaderItemSnapshot {
   readonly tooltip: string | undefined;
   /** The text's CSS colour, checked (`var(--token)` for a theme colour); undefined: the host's. */
   readonly color: string | undefined;
+  /** When set, drawn as an animated number, with `text` as its label and loading fallback. */
+  readonly number: SessionHeaderNumberSnapshot | undefined;
 }
 
 /** Turns an item's `color` into checked CSS, or undefined (dropping what it can't take). */
@@ -32,6 +46,102 @@ export function boundText(value: unknown, maxLength: number): string {
   const codePoints = Array.from(singleLine);
   if (codePoints.length <= maxLength) return singleLine;
   return `${codePoints.slice(0, maxLength - 1).join("")}…`;
+}
+
+// Each allowed `Intl.NumberFormatOptions` key and the values it takes. Others are dropped;
+// a disallowed value drops the whole number (the item shows its text).
+const NUMBER_FORMAT_KEYS: Record<
+  keyof omnigent.SessionHeaderNumberFormat,
+  (value: unknown) => boolean
+> = {
+  style: (value) => value === "decimal" || value === "currency" || value === "percent",
+  currency: (value) => typeof value === "string",
+  currencyDisplay: (value) =>
+    value === "symbol" || value === "narrowSymbol" || value === "code" || value === "name",
+  minimumFractionDigits: (value) => typeof value === "number",
+  maximumFractionDigits: (value) => typeof value === "number",
+  notation: (value) => value === "standard" || value === "compact",
+  compactDisplay: (value) => value === "short" || value === "long",
+  signDisplay: (value) =>
+    value === "auto" ||
+    value === "never" ||
+    value === "always" ||
+    value === "exceptZero" ||
+    value === "negative",
+  useGrouping: (value) =>
+    typeof value === "boolean" || value === "always" || value === "auto" || value === "min2",
+};
+
+/** One line and capped, as `boundText`, but untrimmed: a suffix such as " left" keeps its space. */
+function boundAffix(value: unknown): string | undefined {
+  if (value === undefined || value === null) return undefined;
+  const codePoints = Array.from(String(value).replace(/\s+/g, " "));
+  if (codePoints.length <= MAX_HEADER_NUMBER_AFFIX_LENGTH) return codePoints.join("") || undefined;
+  return `${codePoints.slice(0, MAX_HEADER_NUMBER_AFFIX_LENGTH - 1).join("")}…`;
+}
+
+/**
+ * An item's `number` as the header can draw it, or undefined (the item shows its text): a
+ * finite value, allow-listed format options `Intl.NumberFormat` accepts in the host's locale,
+ * and formatted output (with prefix and suffix) within the text cap.
+ */
+export function checkHeaderNumber(input: unknown): SessionHeaderNumberSnapshot | undefined {
+  if (typeof input !== "object" || input === null) return undefined;
+  const { value, format, prefix, suffix } = input as Record<string, unknown>;
+  if (typeof value !== "number" || !Number.isFinite(value)) return undefined;
+  let options: omnigent.SessionHeaderNumberFormat | undefined;
+  if (format !== undefined && format !== null) {
+    if (typeof format !== "object") return undefined;
+    const kept: Record<string, unknown> = {};
+    for (const [key, accepts] of Object.entries(NUMBER_FORMAT_KEYS)) {
+      const option = (format as Record<string, unknown>)[key];
+      if (option === undefined) continue;
+      if (!accepts(option)) return undefined;
+      kept[key] = option;
+    }
+    options = Object.freeze(kept) as omnigent.SessionHeaderNumberFormat;
+  }
+  const number: SessionHeaderNumberSnapshot = Object.freeze({
+    value,
+    format: options,
+    prefix: boundAffix(prefix),
+    suffix: boundAffix(suffix),
+  });
+  let formatted: string;
+  try {
+    // The host's locale, as the rest of the UI formats numbers.
+    formatted = new Intl.NumberFormat(undefined, options).format(value);
+  } catch {
+    // A RangeError (an unknown currency, fraction digits out of range, ...).
+    return undefined;
+  }
+  const length = Array.from(`${number.prefix ?? ""}${formatted}${number.suffix ?? ""}`).length;
+  return length > MAX_HEADER_ITEM_TEXT_LENGTH ? undefined : number;
+}
+
+function sameFormat(
+  a: Readonly<omnigent.SessionHeaderNumberFormat> | undefined,
+  b: Readonly<omnigent.SessionHeaderNumberFormat> | undefined,
+): boolean {
+  if (a === b) return true;
+  if (a === undefined || b === undefined) return false;
+  const keysA = Object.keys(a) as (keyof omnigent.SessionHeaderNumberFormat)[];
+  return keysA.length === Object.keys(b).length && keysA.every((key) => a[key] === b[key]);
+}
+
+/** Equal by value, so setting the same number again does not republish. */
+export function sameHeaderNumber(
+  a: SessionHeaderNumberSnapshot | undefined,
+  b: SessionHeaderNumberSnapshot | undefined,
+): boolean {
+  if (a === b) return true;
+  if (a === undefined || b === undefined) return false;
+  return (
+    Object.is(a.value, b.value) &&
+    a.prefix === b.prefix &&
+    a.suffix === b.suffix &&
+    sameFormat(a.format, b.format)
+  );
 }
 
 /**
@@ -112,6 +222,7 @@ export class SessionHeaderItemRegistry {
         text: "",
         tooltip: undefined,
         color: undefined,
+        number: undefined,
       },
       visible: false,
     };
@@ -165,6 +276,16 @@ export class SessionHeaderItemRegistry {
       set color(value: string | omnigent.ThemeColor | undefined) {
         color = value ?? undefined;
         update({ color: colorOf && color !== undefined ? colorOf(color) : undefined });
+      },
+      get number() {
+        return state.snapshot.number;
+      },
+      set number(value: omnigent.SessionHeaderNumber | undefined) {
+        const number = checkHeaderNumber(value);
+        // Keep the published object when nothing changed (update compares by reference).
+        update({
+          number: sameHeaderNumber(number, state.snapshot.number) ? state.snapshot.number : number,
+        });
       },
       show: () => update({}, true),
       hide: () => update({}, false),

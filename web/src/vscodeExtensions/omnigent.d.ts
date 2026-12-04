@@ -157,11 +157,48 @@ declare module "omnigent" {
      * and other values are dropped with a warning; undefined is the host's own colour.
      */
     color: string | ThemeColor | undefined;
+    /**
+     * Draw the item as a number whose digits animate when it changes (the host draws them
+     * statically when the system asks for reduced motion). `text` stays required: it is the
+     * item's accessible label, what shows while the host loads the number's renderer, and
+     * what hosts without this property show. The host keeps a checked, frozen copy, and
+     * falls back to `text` when the value is not finite, the format is not one it takes, or
+     * the formatted number is longer than 40 characters.
+     */
+    number: SessionHeaderNumber | undefined;
     /** Show the item. New items are hidden until shown. */
     show: () => void;
     hide: () => void;
     /** Remove the item for good. */
     dispose: () => void;
+  }
+
+  /**
+   * The `Intl.NumberFormatOptions` a {@link SessionHeaderNumber} can use. The host formats
+   * in its own locale; other options are ignored, and a value outside these drops the number.
+   */
+  export interface SessionHeaderNumberFormat {
+    style?: "decimal" | "currency" | "percent";
+    /** An ISO 4217 code, such as `USD`; required with the `currency` style. */
+    currency?: string;
+    currencyDisplay?: "symbol" | "narrowSymbol" | "code" | "name";
+    minimumFractionDigits?: number;
+    maximumFractionDigits?: number;
+    notation?: "standard" | "compact";
+    compactDisplay?: "short" | "long";
+    signDisplay?: "auto" | "never" | "always" | "exceptZero" | "negative";
+    useGrouping?: boolean | "always" | "auto" | "min2";
+  }
+
+  /** A number for a {@link SessionHeaderItem}, formatted by the host. */
+  export interface SessionHeaderNumber {
+    /** A finite number; anything else falls back to the item's text. */
+    value: number;
+    format?: SessionHeaderNumberFormat;
+    /** Short literal text before the number, such as `<`. The host truncates it to 8 characters. */
+    prefix?: string;
+    /** Short literal text after the number. The host truncates it to 8 characters. */
+    suffix?: string;
   }
 
   /** Which region of the title bar an item sits in (layout plan L7). */

@@ -643,13 +643,19 @@ describe("ExtensionHost", () => {
           api.sessions.onDidChangeUsage(listener);
           const item = api.window.createSessionHeaderItem(api.SessionHeaderItemAlignment.Right, 5);
           item.text = "hi";
+          item.number = { value: 2, prefix: "~" };
           item.show();
         },
       },
     });
     await host.start([describeExtension("pub.a")]);
     expect(headerItems.getSnapshot()).toEqual([
-      expect.objectContaining({ key: "pub.a.item1", alignment: 2, priority: 5 }),
+      expect.objectContaining({
+        key: "pub.a.item1",
+        alignment: 2,
+        priority: 5,
+        number: { value: 2, format: undefined, prefix: "~", suffix: undefined },
+      }),
     ]);
     await host.deactivate("pub.a");
     expect(headerItems.getSnapshot()).toEqual([]);
@@ -703,6 +709,7 @@ describe("createExtensionApi", () => {
     expect(create).not.toHaveBeenCalled();
     expect(item).toMatchObject({ id: "pub.a.cost", alignment: 2, priority: 3 });
     item.text = "x";
+    item.number = { value: 1 };
     item.show();
     item.dispose();
     expect(headerItems.getSnapshot()).toEqual([]);

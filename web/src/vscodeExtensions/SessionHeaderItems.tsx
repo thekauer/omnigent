@@ -1,15 +1,37 @@
-import { useSyncExternalStore } from "react";
+import { lazy, Suspense, useSyncExternalStore } from "react";
 import { cn } from "@/lib/utils";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { sessionHeaderItems, type SessionHeaderItemRegistry } from "./sessionHeaderItems";
+import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
+import {
+  sessionHeaderItems,
+  type SessionHeaderItemRegistry,
+  type SessionHeaderNumberSnapshot,
+} from "./sessionHeaderItems";
+
+// Code-split: only an item with a `number` loads the animated number (and its library).
+const AnimatedHeaderNumber = lazy(() => import("./AnimatedHeaderNumber"));
 
 const ITEM_CLASS =
   "hidden h-6 shrink-0 items-center whitespace-nowrap px-1 text-sm tabular-nums md:inline-flex";
+
+/** An item's number, animated unless the system asks for reduced motion; `text` is its label. */
+function HeaderItemNumber({ text, number }: { text: string; number: SessionHeaderNumberSnapshot }) {
+  const prefersReducedMotion = usePrefersReducedMotion();
+  return (
+    <>
+      <span className="sr-only">{text}</span>
+      <Suspense fallback={<span aria-hidden>{text}</span>}>
+        <AnimatedHeaderNumber number={number} animated={!prefersReducedMotion} />
+      </Suspense>
+    </>
+  );
+}
 
 /**
  * Extension-contributed header items, in display order. Desktop only, like the
  * agent info button it sits beside. Renders nothing (no wrapper) when empty.
  */
+
 export function SessionHeaderItems({
   registry = sessionHeaderItems,
 }: {
@@ -26,8 +48,9 @@ export function SessionHeaderItems({
         style={item.color === undefined ? undefined : { color: item.color }}
         // Focusable only when there is a tooltip to reveal from the keyboard.
         tabIndex={item.tooltip ? 0 : undefined}
+        data-animated-number={item.number ? "" : undefined}
       >
-        {item.text}
+        {item.number ? <HeaderItemNumber text={item.text} number={item.number} /> : item.text}
       </span>
     );
     if (!item.tooltip) return label;

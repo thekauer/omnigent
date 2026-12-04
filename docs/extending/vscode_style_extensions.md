@@ -313,6 +313,15 @@ timing.
      `alignment`, `priority`, `text`, `tooltip`, `show()`, `hide()`, `dispose()`.
      `SessionHeaderItemAlignment.Left` / `.Right`. Text is plain, single line,
      capped at 40 characters; tooltip plain, capped at 200 (host side).
+     `number` (`{ value, format?, prefix?, suffix? }`) draws the item as an animated
+     number (NumberFlow, digits rolling to the new value; static under
+     `prefers-reduced-motion`). The host keeps a frozen copy: a finite value, only the
+     allow-listed `Intl.NumberFormat` options (`style` decimal, currency or percent,
+     `currency`, `currencyDisplay`, the fraction digits, `notation` standard or compact,
+     `compactDisplay`, `signDisplay`, `useGrouping`) in the host's locale, prefix and
+     suffix up to 8 characters each. A bad format, a non-finite value or output over 40
+     characters falls back to `text`, which stays required: it is the label and what
+     shows while the renderer loads.
    - `omnigent.sessions.activeSession` (`{ id } | undefined`),
      `onDidChangeActiveSession`.
    - `omnigent.sessions.onDidChangeUsage` with
@@ -331,6 +340,10 @@ timing.
    - Order: left-aligned items first, then right-aligned items next to the info
      button. Within a group, higher priority sits closer to that group's edge
      (left edge for `Left`, the info button for `Right`), then by id.
+   - An item with a `number` renders `AnimatedHeaderNumber.tsx`, the only importer of
+     `@number-flow/react`, through `lazy()` with the text as the Suspense fallback, so
+     the library is fetched only once an extension uses it; the text stays as the
+     visually hidden label and NumberFlow is `aria-hidden`.
 6. **Typed API**: `web/src/vscodeExtensions/omnigent.d.ts` (`declare module
 "omnigent"`, modeled on `@types/vscode`). The host implementation is checked
    against it. Extensions vendor a copy until typings are published; the verify
