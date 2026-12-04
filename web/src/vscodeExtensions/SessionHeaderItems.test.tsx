@@ -3,10 +3,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SessionHeaderItems } from "./SessionHeaderItems";
 import { SessionHeaderItemAlignment, SessionHeaderItemRegistry } from "./sessionHeaderItems";
 
-// Counts loads of the lazy module (the real one, over a NumberFlow stand-in).
-const loads = vi.hoisted(() => ({ count: 0 }));
+// Counts imports of the lazy module (the real one, over a NumberFlow stand-in), and holds
+// the first import until `release()`, so the loading fallback can be seen.
+const chunk = vi.hoisted(() => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return { loads: 0, held, release: () => release() };
+});
 vi.mock("./AnimatedHeaderNumber", async (importOriginal) => {
-  loads.count += 1;
+  chunk.loads += 1;
+  await chunk.held;
   return importOriginal();
 });
 // NumberFlow's element only upgrades in a browser build; under vitest, stand in a plain
@@ -25,18 +33,23 @@ vi.mock("@number-flow/react", () => ({
     prefix?: string;
     suffix?: string;
     animated?: boolean;
-  }) => (
-    <span
-      {...rest}
-      data-number-flow=""
-      data-animated={String(animated)}
-      data-value={value}
-      data-prefix={prefix}
-      data-suffix={suffix}
-      data-format={JSON.stringify(format)}
-    />
-  ),
+  }) => {
+    if (value === THROWING_VALUE) throw new Error("render failed");
+    return (
+      <span
+        {...rest}
+        data-number-flow=""
+        data-animated={String(animated)}
+        data-value={value}
+        data-prefix={prefix}
+        data-suffix={suffix}
+        data-format={JSON.stringify(format)}
+      />
+    );
+  },
 }));
+// The stand-in throws for this value.
+const THROWING_VALUE = vi.hoisted(() => 666);
 
 const USD = {
   style: "currency",
@@ -87,6 +100,8 @@ async function numberFlow(): Promise<HTMLElement> {
 
 beforeEach(() => {
   stubReducedMotion(false);
+  // Only the loading test sees the import held; it releases it itself.
+  if (!expect.getState().currentTestName?.includes("while the chunk loads")) chunk.release();
 });
 
 afterEach(() => {
@@ -106,7 +121,28 @@ describe("SessionHeaderItems", () => {
       });
     });
     // The first test in the file: nothing has imported the module yet.
-    expect(loads.count).toBe(0);
+    expect(chunk.loads).toBe(0);
+  });
+
+  it("draws the text, aria-hidden, while the chunk loads", async () => {
+    const { item } = setup();
+    act(() => {
+      item.number = { value: 1.23, format: USD };
+    });
+    const label = screen.getByTestId(TEST_ID);
+    const fallback = label.querySelector('span[aria-hidden="true"]');
+    expect(fallback?.textContent).toBe("$1.23");
+    expect(label.querySelector("[data-number-flow]")).toBeNull();
+    // The visually hidden label is the only accessible text.
+    expect(screen.getByText("$1.23", { ignore: '[aria-hidden="true"]' })).toBe(
+      label.querySelector(".sr-only"),
+    );
+    await act(async () => {
+      chunk.release();
+      await chunk.held;
+    });
+    await numberFlow();
+    expect(label.querySelector('span[aria-hidden="true"]:not([data-number-flow])')).toBeNull();
   });
 
   it("shows the text first, then the animated number, with the text as the label", async () => {
@@ -126,19 +162,7 @@ describe("SessionHeaderItems", () => {
     expect(element.dataset.value).toBe("1.23");
     expect(JSON.parse(element.dataset.format!)).toEqual(USD);
     expect(label.querySelector('span[aria-hidden="true"]:not([data-number-flow])')).toBeNull();
-    expect(loads.count).toBeGreaterThan(0);
-  });
-
-  it("draws the fallback text while the chunk loads", () => {
-    const { item } = setup();
-    act(() => {
-      item.number = { value: 1.23, format: USD };
-    });
-    const label = screen.getByTestId(TEST_ID);
-    // Suspense's fallback or, when the chunk is already cached, the number itself.
-    const fallback = label.querySelector('span[aria-hidden="true"]');
-    const flow = label.querySelector("[data-number-flow]");
-    expect(fallback?.textContent === "$1.23" || flow !== null).toBe(true);
+    expect(chunk.loads).toBe(1);
   });
 
   it("follows a value change and goes back to text when the number is cleared", async () => {
@@ -185,6 +209,25 @@ describe("SessionHeaderItems", () => {
     expect(element.dataset.prefix).toBe("<");
     expect(element.dataset.suffix).toBeUndefined();
     expect(screen.getByTestId(TEST_ID).querySelector(".sr-only")!.textContent).toBe("<$0.01");
+  });
+
+  it("keeps drawing the text when the animated number fails", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    // React rethrows a caught render error to the window in development; jsdom reports it.
+    const quiet = (event: ErrorEvent) => event.preventDefault();
+    window.addEventListener("error", quiet);
+    const { item } = setup();
+    act(() => {
+      item.number = { value: THROWING_VALUE, format: USD };
+    });
+    const label = screen.getByTestId(TEST_ID);
+    await waitFor(() => expect(warn).toHaveBeenCalled());
+    expect(label.querySelector('span[aria-hidden="true"]')?.textContent).toBe("$1.23");
+    expect(label.querySelector(".sr-only")?.textContent).toBe("$1.23");
+    window.removeEventListener("error", quiet);
+    warn.mockRestore();
+    error.mockRestore();
   });
 
   it("draws the text for a number the host refused", () => {

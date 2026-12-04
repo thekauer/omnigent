@@ -74,8 +74,8 @@ const NUMBER_FORMAT_KEYS: Record<
 
 /** One line and capped, as `boundText`, but untrimmed: a suffix such as " left" keeps its space. */
 function boundAffix(value: unknown): string | undefined {
-  if (value === undefined || value === null) return undefined;
-  const codePoints = Array.from(String(value).replace(/\s+/g, " "));
+  if (typeof value !== "string") return undefined;
+  const codePoints = Array.from(value.replace(/\s+/g, " "));
   if (codePoints.length <= MAX_HEADER_NUMBER_AFFIX_LENGTH) return codePoints.join("") || undefined;
   return `${codePoints.slice(0, MAX_HEADER_NUMBER_AFFIX_LENGTH - 1).join("")}…`;
 }
@@ -91,7 +91,7 @@ export function checkHeaderNumber(input: unknown): SessionHeaderNumberSnapshot |
   if (typeof value !== "number" || !Number.isFinite(value)) return undefined;
   let options: omnigent.SessionHeaderNumberFormat | undefined;
   if (format !== undefined && format !== null) {
-    if (typeof format !== "object") return undefined;
+    if (typeof format !== "object" || Array.isArray(format)) return undefined;
     const kept: Record<string, unknown> = {};
     for (const [key, accepts] of Object.entries(NUMBER_FORMAT_KEYS)) {
       const option = (format as Record<string, unknown>)[key];

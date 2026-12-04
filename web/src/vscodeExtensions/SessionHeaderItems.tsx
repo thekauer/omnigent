@@ -1,4 +1,4 @@
-import { lazy, Suspense, useSyncExternalStore } from "react";
+import { Component, lazy, Suspense, useSyncExternalStore, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
@@ -14,15 +14,44 @@ const AnimatedHeaderNumber = lazy(() => import("./AnimatedHeaderNumber"));
 const ITEM_CLASS =
   "hidden h-6 shrink-0 items-center whitespace-nowrap px-1 text-sm tabular-nums md:inline-flex";
 
+/**
+ * The animated number is decoration over the item's text: if its chunk fails to load or it
+ * throws, the item keeps drawing its text instead of taking down the header.
+ */
+class HeaderNumberBoundary extends Component<
+  { fallback: ReactNode; children: ReactNode },
+  { failed: boolean }
+> {
+  override state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  override componentDidCatch(error: Error) {
+    console.warn(
+      "[omnigent-extensions] the animated header number failed; showing its text",
+      error,
+    );
+  }
+
+  override render() {
+    return this.state.failed ? this.props.fallback : this.props.children;
+  }
+}
+
 /** An item's number, animated unless the system asks for reduced motion; `text` is its label. */
 function HeaderItemNumber({ text, number }: { text: string; number: SessionHeaderNumberSnapshot }) {
   const prefersReducedMotion = usePrefersReducedMotion();
+  const fallback = <span aria-hidden>{text}</span>;
   return (
     <>
       <span className="sr-only">{text}</span>
-      <Suspense fallback={<span aria-hidden>{text}</span>}>
-        <AnimatedHeaderNumber number={number} animated={!prefersReducedMotion} />
-      </Suspense>
+      <HeaderNumberBoundary fallback={fallback}>
+        <Suspense fallback={fallback}>
+          <AnimatedHeaderNumber number={number} animated={!prefersReducedMotion} />
+        </Suspense>
+      </HeaderNumberBoundary>
     </>
   );
 }
@@ -31,7 +60,6 @@ function HeaderItemNumber({ text, number }: { text: string; number: SessionHeade
  * Extension-contributed header items, in display order. Desktop only, like the
  * agent info button it sits beside. Renders nothing (no wrapper) when empty.
  */
-
 export function SessionHeaderItems({
   registry = sessionHeaderItems,
 }: {

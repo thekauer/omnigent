@@ -159,6 +159,11 @@ describe("session header item numbers", () => {
       prefix: undefined,
       suffix: undefined,
     });
+    // Not a string (even one with no prototype, which String() would throw on): dropped.
+    expect(checkHeaderNumber({ value: 1, prefix: Object.create(null), suffix: 5 })).toMatchObject({
+      prefix: undefined,
+      suffix: undefined,
+    });
   });
 
   it.each([
@@ -168,6 +173,7 @@ describe("session header item numbers", () => {
     ["no object", 5],
     ["null", null],
     ["a format that is not an object", { value: 1, format: "USD" }],
+    ["a format that is an array", { value: 1, format: ["USD"] }],
     [
       "an unknown currency (RangeError)",
       { value: 1, format: { style: "currency", currency: "ZZ" } },
@@ -210,7 +216,7 @@ describe("session header item numbers", () => {
     ).toBeUndefined();
   });
 
-  it("formats in the host's locale, not one the extension names", () => {
+  it("ignores a locale the extension names (the host formats in its own)", () => {
     const number = checkHeaderNumber({ value: 1, format: { locale: "de-DE" } as never });
     expect(number!.format).toEqual({});
   });
