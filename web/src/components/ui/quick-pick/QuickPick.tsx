@@ -95,6 +95,11 @@ export interface QuickPickProps<Value> {
    * Escape or Backspace in an empty query return to the parent page.
    */
   onBack?: () => void;
+  /**
+   * Backspace in an empty query where `onBack` doesn't take it, such as leaving a page a
+   * palette shows in place of its list; Escape still closes.
+   */
+  onEmptyBackspace?: () => void;
   /** Accessible name for the back button, such as "Back to themes". */
   backLabel?: string;
   /**
@@ -310,6 +315,7 @@ export function QuickPick<Value>({
   onDismiss,
   onClose = onDismiss,
   onBack,
+  onEmptyBackspace,
   backLabel = "Back",
   onExpand,
   selectionScope,
@@ -530,6 +536,9 @@ export function QuickPick<Value>({
     } else if (event.key === "Backspace" && onBack && fieldQuery === "") {
       event.preventDefault();
       goBack();
+    } else if (event.key === "Backspace" && onEmptyBackspace && fieldQuery === "") {
+      event.preventDefault();
+      onEmptyBackspace();
     }
   };
 

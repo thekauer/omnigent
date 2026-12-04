@@ -14,6 +14,7 @@ import type { PaletteCommand } from "@/store/paletteCommands";
 import { useWorkbenchScope } from "@/workbench/workbenchScope";
 
 import type { FeaturePaletteRow, FeaturePaletteSource } from "./featurePaletteRows";
+import { continueInPalette } from "./palettePages";
 import { useTabsSidebar } from "./useTabsSidebar";
 
 export type { FeaturePaletteRow };
@@ -55,6 +56,7 @@ function extensionRow(command: PaletteCommand): FeaturePaletteRow {
     ...(command.availability?.available === false
       ? { disabledReason: command.availability.reason }
       : {}),
+    ...(command.continuesInPalette ? { continuesInPalette: true } : {}),
   };
 }
 const noSubscription = () => () => {};
@@ -117,7 +119,17 @@ export function useFeaturePaletteCommands(open: boolean): FeaturePaletteCommands
       if (row.id.startsWith(EXTENSION_ROW_PREFIX)) {
         // Run once the palette closed and gave focus back, so the command may move it.
         const command = row.id.slice(EXTENSION_ROW_PREFIX.length);
-        runAfterClose.current = () => runContributedPaletteCommand(command);
+        // Unless it continues in the palette: it runs with the palette open, which closes once it
+        // ran unless the command showed a page in its place.
+        if (row.continuesInPalette) {
+          void continueInPalette(mount, () => runContributedPaletteCommand(command)).then(
+            (result) => {
+              if (result !== "keepOpen") close();
+            },
+          );
+          return;
+        }
+        runAfterClose.current = () => void runContributedPaletteCommand(command);
         close();
         return;
       }

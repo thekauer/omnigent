@@ -639,6 +639,10 @@ export function parseContributions(
         if (requiresArgs !== undefined && typeof requiresArgs !== "boolean") {
           warnings.push(`${where}: "omnigent.requiresArgs" must be a boolean; ignoring it`);
         }
+        const continuesInPalette = entry["omnigent.continuesInPalette"];
+        if (continuesInPalette !== undefined && typeof continuesInPalette !== "boolean") {
+          warnings.push(`${where}: "omnigent.continuesInPalette" must be a boolean; ignoring it`);
+        }
         commands.push(
           Object.freeze({
             command: entry.command,
@@ -648,6 +652,7 @@ export function parseContributions(
             ...(category === undefined ? {} : { category }),
             ...(enablement === undefined ? {} : { enablement }),
             ...(requiresArgs === true ? { requiresArgs: true } : {}),
+            ...(continuesInPalette === true ? { continuesInPalette: true } : {}),
           }),
         );
       });

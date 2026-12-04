@@ -212,3 +212,26 @@ describe("validation fixes: built-in labels from the palette's own rows", () => 
     warn.mockRestore();
   });
 });
+
+describe('"omnigent.continuesInPalette"', () => {
+  it("marks a row that runs with the palette still open, and warns on a non-boolean", () => {
+    const { contributions, warnings } = parseContributions("acme.tools", {
+      commands: [
+        { command: "acme.tools.pick", title: "Pick", "omnigent.continuesInPalette": true },
+        { command: "acme.tools.run", title: "Run" },
+        { command: "acme.tools.bad", title: "Bad", "omnigent.continuesInPalette": 1 },
+      ],
+    });
+    expect(warnings).toEqual([
+      'contributes.commands[2]: "omnigent.continuesInPalette" must be a boolean; ignoring it',
+    ]);
+    const menus = new MenuRegistry();
+    menus.addExtension("acme.tools", contributions);
+    const rows = contributedPaletteCommands(menus, () => undefined);
+    expect(rows.map((row) => [row.command, row.continuesInPalette ?? false])).toEqual([
+      ["acme.tools.pick", true],
+      ["acme.tools.run", false],
+      ["acme.tools.bad", false],
+    ]);
+  });
+});

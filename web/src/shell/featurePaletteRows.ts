@@ -33,6 +33,8 @@ export interface FeaturePaletteRow {
   builtIn?: string;
   /** Set on a built-in row the product replaces: what it runs in its mount instead. */
   run?: () => void;
+  /** An extension command that runs with the palette still open (`"omnigent.continuesInPalette"`). */
+  continuesInPalette?: boolean;
 }
 
 export interface FeaturePaletteSource {

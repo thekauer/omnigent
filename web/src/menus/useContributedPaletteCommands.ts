@@ -66,14 +66,15 @@ function paletteOptionsOf(runtime: ExtensionRuntime): ContributedPaletteOptions 
 
 /**
  * Runs a row's command if the palette still lists it and it is enabled, for its owner, in the mount
- * that drew the row (`scope`, which activates first): its product policy decides the row.
+ * that drew the row (`scope`, which activates first): its product policy decides the row. Settles
+ * once it ran; a failure shows as a toast.
  */
 export function runContributedPaletteCommand(
   command: string,
   scope: WorkbenchScope = activeWorkbenchScope(),
-): void {
+): Promise<void> {
   const runtime = currentExtensionHost();
-  if (!runtime) return;
+  if (!runtime) return Promise.resolve();
   activateWorkbenchScope(scope);
   const row = runnablePaletteCommand(
     runtime.menus,
@@ -82,14 +83,17 @@ export function runContributedPaletteCommand(
     (id) => runtime.commands.has(id),
     { ...paletteOptionsOf(runtime), product: scope.productMenus.get() },
   );
-  if (!row) return;
-  runtime.commands
+  if (!row) return Promise.resolve();
+  return runtime.commands
     .execute(command, [], () => {}, { extensionId: row.extensionId })
-    .catch((error: unknown) => {
-      toastNotifications.error(
-        `${row.label}: ${error instanceof Error ? error.message : String(error)}`,
-      );
-    });
+    .then(
+      () => {},
+      (error: unknown) => {
+        toastNotifications.error(
+          `${row.label}: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      },
+    );
 }
 
 /** The palette rows of the window's extensions' commands now (also after the palette closed). */
@@ -121,9 +125,13 @@ function paletteCommandsOf(
     ...(row.description === undefined ? {} : { description: row.description }),
     ...(row.keys.length > 0 ? { shortcutKeys: row.keys } : {}),
     availability: row.enabled ? AVAILABLE : NOT_ENABLED,
-    // Run once the palette closed and gave focus back, so the command may move it.
+    // Run once the palette closed and gave focus back, so the command may move it; one that
+    // continues in the palette runs with it open, so a page it opens shows in its place.
     movesFocus: true,
-    run: () => runContributedPaletteCommand(row.command, scope),
+    run: () => void runContributedPaletteCommand(row.command, scope),
+    ...(row.continuesInPalette === true
+      ? { continuesInPalette: () => runContributedPaletteCommand(row.command, scope) }
+      : {}),
   }));
 }
 

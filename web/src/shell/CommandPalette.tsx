@@ -3,7 +3,7 @@
 // cmdk filtering is off and the static actions are filtered here.
 
 import type React from "react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { XIcon } from "lucide-react";
 import { useNavigate } from "@/lib/routing";
 import { useIsMobileViewport } from "@/hooks/useIsMobileViewport";
@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/command";
 import { type ActionCommand, filterAppCommands, useAppCommands } from "./appCommands";
 import { PaletteSessionContext } from "./PaletteSessionContext";
+import { PALETTE_PAGE_OVERLAY_CLASS, PALETTE_PAGE_TITLES, usePalettePage } from "./palettePages";
 import { type PaletteOpenQuery, useCommandModeEnabled, useOpenWithQuery } from "./quickAccess";
 import { type FeaturePaletteRow, useFeaturePaletteCommands } from "./useFeaturePaletteCommands";
 import { type PaletteSession, usePaletteSessionSearch } from "./usePaletteSessionSearch";
@@ -85,6 +86,9 @@ function groupByHeading(
   }
   return [...groups];
 }
+
+// A host page, such as the theme list, loads only once one is asked for.
+const PalettePageContent = lazy(() => import("./PalettePageContent"));
 
 /** Keys that move cmdk's selection; see `userMovedSelection`. */
 const SELECTION_KEYS = new Set(["ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"]);
@@ -166,6 +170,19 @@ export function CommandPalette({
   useEffect(() => {
     if (!userMovedSelection.current) setSelectedValue(firstItemValue);
   }, [firstItemValue, open, debouncedQuery]);
+
+  // A host page shows in place of the list, in the same box; leaving it focuses the query again.
+  const palettePage = usePalettePage(open && !sessionsOnly);
+  const pageBack = useRef<(() => void) | null>(null);
+  const [pageMounted, setPageMounted] = useState(false);
+  const leavePage = (): void => {
+    // The list's query, in the dialog the page's field (focused now) is in.
+    const listQuery = document.activeElement
+      ?.closest("[role=dialog]")
+      ?.querySelector<HTMLInputElement>("[cmdk-input]");
+    palettePage.leave();
+    requestAnimationFrame(() => listQuery?.focus());
+  };
 
   const paletteLabel = sessionsOnly ? "Switch session" : "Command palette";
   const placeholder = sessionsOnly
@@ -267,13 +284,38 @@ export function CommandPalette({
         }
         showCloseButton={false}
         onCloseAutoFocus={featureCommands.onCloseAutoFocus}
+        overlayClassName={palettePage.shown ? PALETTE_PAGE_OVERLAY_CLASS : undefined}
+        // On a page's child page, such as Appearance, Escape goes back.
+        onEscapeKeyDown={(event) => {
+          if (!palettePage.shown || !pageBack.current) return;
+          event.preventDefault();
+          pageBack.current();
+        }}
       >
-        <DialogTitle className="sr-only">{paletteLabel}</DialogTitle>
+        <DialogTitle className="sr-only">
+          {palettePage.shown ? PALETTE_PAGE_TITLES[palettePage.shown] : paletteLabel}
+        </DialogTitle>
+        {palettePage.shown && (
+          <Suspense fallback={null}>
+            <PalettePageContent
+              page={palettePage.shown}
+              open={open}
+              onClose={close}
+              onLeave={leavePage}
+              backRef={pageBack}
+              onMountedChange={setPageMounted}
+              fillHeight={isMobile}
+            />
+          </Suspense>
+        )}
         {/* shouldFilter=false: the server filters sessions and we filter actions
             (see file header). vimBindings=false: keep Ctrl+K/J from doubling as
             list-nav on Win/Linux, where Ctrl+K is also the opener. */}
         {/* Command's base class is `size-full`, so it already fills the sheet. */}
         <Command
+          // Hidden, not unmounted, while a page shows, so leaving the page finds it as it was.
+          className={palettePage.shown && pageMounted ? "hidden" : undefined}
+          hidden={palettePage.shown !== null && pageMounted}
           shouldFilter={false}
           vimBindings={false}
           label={paletteLabel}

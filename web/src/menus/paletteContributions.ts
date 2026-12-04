@@ -41,6 +41,8 @@ export interface ContributedPaletteCommand {
   readonly extensionId: string;
   /** The extension's name, as its provenance (the row's detail), or none. */
   readonly description?: string;
+  /** `"omnigent.continuesInPalette": true`: it runs with ⌘K still open. */
+  readonly continuesInPalette?: boolean;
 }
 
 /** The label a palette row shows for `info`: `Category: Title`, or the title. */
@@ -139,6 +141,7 @@ export function contributedPaletteCommands(
         enabled: !info.enablement || info.enablement.evaluate(lookup),
         extensionId: info.extensionId,
         ...provenance(options, info.extensionId),
+        ...(info.continuesInPalette === true ? { continuesInPalette: true } : {}),
       }))
       // A label that reads like a built-in row's, or mixes scripts, is refused (security rule 5).
       .filter((row) => {

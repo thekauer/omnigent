@@ -10,9 +10,8 @@ import { useIsMobileViewport } from "@/hooks/useIsMobileViewport";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
-  type QuickPickAcceptResult,
   QuickPickDialog,
-  type QuickPickHandOff,
+  type QuickPickDialogAcceptResult,
   type QuickPickItem,
   type QuickPickSegment,
 } from "@/components/ui/quick-pick";
@@ -50,6 +49,8 @@ import {
 import { currentPaletteCommand, paletteCommandItems } from "./paletteCommandRows";
 import { useWorkbenchScope } from "@/workbench/workbenchScope";
 import { PaletteSessionContext } from "./PaletteSessionContext";
+import { continueInPalette, usePalettePage } from "./palettePages";
+import { pageDialogProps, usePalettePageView } from "./palettePageViews";
 import { useCommandModeEnabled, useOpenWithQuery } from "./quickAccess";
 import type { PaletteTarget as PaletteRow } from "./paletteTarget";
 import { type OptionSettingReader, useSettingChoicesPage } from "./settingChoicesPage";
@@ -252,6 +253,10 @@ export function QuickPickCommandPalette({
         ]
       : [];
 
+  // A host page, such as the theme list, shows in place of the rows, in the same dialog.
+  const palettePage = usePalettePage(open && !sessionsOnly);
+  const pageView = usePalettePageView(palettePage.shown, open);
+
   const { visibleSessions, contentSessions, searching } = search;
   const activePage =
     childPage?.kind === "setting-choices" ? settingPage : childPage ? optionsPage : null;
@@ -318,7 +323,7 @@ export function QuickPickCommandPalette({
     ? [{ sourceId: "page", ranking: "client", fuzzyMatching: "words", items: pageItems }]
     : rootSegments;
 
-  const accept = (item: QuickPickItem<PaletteRow>): QuickPickAcceptResult | QuickPickHandOff => {
+  const accept = (item: QuickPickItem<PaletteRow>): QuickPickDialogAcceptResult => {
     const row = item.value;
     if (row.kind === "more") {
       setParkedId(row.lastRowId ?? null);
@@ -360,6 +365,11 @@ export function QuickPickCommandPalette({
         setPageQuery("");
         setParkedId(null);
         return "keepOpen";
+      }
+      // One that continues in the palette runs with it open; it closes once that ran, unless a
+      // page showed in its place.
+      if (command.continuesInPalette) {
+        return continueInPalette(mount, command.continuesInPalette);
       }
       if (command.keepsPaletteOpen) {
         command.run();
@@ -504,6 +514,7 @@ export function QuickPickCommandPalette({
         )
       }
       fillHeight={isMobile}
+      {...(pageView ? pageDialogProps<PaletteRow>(pageView, palettePage.leave) : {})}
     />
   );
 }

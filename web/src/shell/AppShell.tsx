@@ -199,6 +199,7 @@ import { PermissionsModal } from "@/components/PermissionsModal";
 import { AppShellOverlays } from "./AppShellOverlays";
 import { AppShellRootProviders } from "./AppShellRootProviders";
 import { replaceThemePicker, useThemePickerOpen } from "@/store/themePicker";
+import { usePalettePageOpener } from "./palettePages";
 import { useThemePickerHidden } from "@/theme/themeService";
 import { COMMAND_MODE_SETTING, COMMANDS_PREFIX, type PaletteOpenQuery } from "./quickAccess";
 import { commandViewForPath, useCommandSession } from "./commandContext";
@@ -2509,6 +2510,14 @@ function AppShellImpl() {
   useEffect(() => {
     if (!commandPaletteOpen) setPaletteOpenWith(null);
   }, [commandPaletteOpen]);
+  // A host palette page, such as `workbench.action.selectTheme`'s theme list: ⌘K opens on it
+  // (on its commands, not the session switcher), and a close leaves the page.
+  const openPaletteOnPage = useCallback(() => {
+    setSessionSearch(false);
+    setPaletteOpenWith(null);
+    setCommandPaletteOpen(true);
+  }, []);
+  usePalettePageOpener(workbenchScope.id, commandPaletteOpen, openPaletteOnPage);
   // ⌘K's Go to Session…: the open palette continues as the session switcher.
   const handleGoToSession = useCallback(() => {
     setPaletteOpenWith(null);

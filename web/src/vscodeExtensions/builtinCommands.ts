@@ -6,7 +6,8 @@ import { Disposable } from "./base";
 import type { CommandCaller, CommandHandler, CommandRegistry } from "./commands";
 import type { ContextKeyService } from "./contextKeys";
 import type { ThemeService } from "@/theme/themeService";
-import { openThemePicker, useThemePickerStore } from "@/store/themePicker";
+import { palettePageOf, showPalettePage } from "@/shell/palettePages";
+import { useThemePickerStore } from "@/store/themePicker";
 import { requestMountAction } from "@/workbench/mountRequests";
 import { activeWorkbenchScope } from "@/workbench/workbenchScope";
 import { openSettingsJsonEditor } from "@/store/settingsJsonEditor";
@@ -41,10 +42,10 @@ export const PULL_REQUESTS_POST_COMMENT_COMMAND = "omnigent.pullRequests.postCom
  */
 export const SELECT_COLOR_THEME_COMMAND = "omnigent.selectColorTheme";
 /**
- * VS Code's "Preferences: Color Theme": opens the host's theme picker (live preview, Escape
- * reverts, Enter keeps) in the active mount. Registered without a title, so it has no palette
- * row of its own; a product that hides the picker refuses it, and a call while it is open
- * does nothing.
+ * VS Code's "Preferences: Color Theme": the host's theme list (live preview, Escape reverts,
+ * Enter keeps) as a page of ⌘K in the active mount, in place of the open palette's list or in a
+ * palette it opens. Registered without a title, so it has no palette row of its own; a product
+ * that hides the picker refuses it, and a call while a theme picker is open does nothing.
  */
 export const SELECT_THEME_PICKER_COMMAND = "workbench.action.selectTheme";
 /** VS Code's Quick Open: opens ⌘K in the active mount, with an optional query (a prefix). */
@@ -171,9 +172,13 @@ export function registerBuiltInCommands(
       if (services.themes.getProductPolicy?.()?.hidePicker === true) {
         throw new Error(`${SELECT_THEME_PICKER_COMMAND}: this product hides the theme picker`);
       }
-      // A second call while it is open (in any mount) is ignored, so it can't be re-opened in a loop.
+      // A call while a theme picker is open (the dialog in any mount, or this mount's palette
+      // page) is ignored, so it can't be re-opened in a loop.
       if (useThemePickerStore.getState().open) return;
-      openThemePicker();
+      const mount = activeWorkbenchScope().id;
+      if (palettePageOf(mount)?.page === "colorTheme") return;
+      // ⌘K turns into the theme list in place, or opens on it.
+      showPalettePage(mount, "colorTheme");
     }),
     register(QUICK_OPEN_COMMAND, (query) => {
       if (query !== undefined && query !== null) {

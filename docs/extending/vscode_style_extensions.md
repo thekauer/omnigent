@@ -593,7 +593,11 @@ sandboxProvider, resumable }`.
       both palettes, under "Extensions": `Category: Title`, its icon and its key. Its owner's
       `contributes.menus["commandPalette"]` entries gate it (`{ "command": ..., "when":
       "false" }` hides it); a command that needs a menu's args declares
-      `"omnigent.requiresArgs": true` and gets no row. While its `enablement` doesn't hold the
+      `"omnigent.requiresArgs": true` and gets no row; one that opens a host picker page, such as
+      `workbench.action.selectTheme`, declares `"omnigent.continuesInPalette": true`, so its row
+      runs with ⌘K still open and the page shows in its place (⌘K closes once the command ran
+      if it showed none; it runs under the palette's focus, so it is not for a command that
+      moves focus or opens its own dialog). While its `enablement` doesn't hold the
       row is greyed, and no menu entry, button, navigation row or key runs it (a key then
       reaches whatever else takes it); `commands.executeCommand` still runs it, as in VS Code.
       Built-in commands keep the palette's own rows.
@@ -1677,7 +1681,7 @@ the window's (settings are per window).
 | `contributes.keybindings`                                            | same, a subset                                                | One chord; letters, digits, F-keys                  |
 | `contributes.themes`, `contributes.colors`                           | same, plus `family` and `brand`; colours as `--x-*` variables  | Tokens, not workbench colours; VS Code ids aliased  |
 | `window.activeColorTheme`, `onDidChangeActiveColorTheme`, `ColorThemeKind` | same, plus `id`, `label`, `options` and `variants`         | Committed theme only; not fired for previews        |
-| `workbench.action.selectTheme` ("Preferences: Color Theme")          | same                                                          | Opens the host's theme picker (live preview, Escape reverts) in the active app; no palette row or key of its own; refused under the product's `hidePicker` (context key `omnigent.themePicker.hidden`), ignored while open |
+| `workbench.action.selectTheme` ("Preferences: Color Theme")          | same                                                          | Turns ⌘K into the host's theme list in place (live preview, Escape reverts and closes, Enter keeps, Backspace in the empty query goes back), or opens ⌘K on it, in the active app; no palette row or key of its own; refused under the product's `hidePicker` (context key `omnigent.themePicker.hidden`), ignored while a theme picker is open |
 | `ThemeColor`, `StatusBarItem.color`                                  | `ThemeColor`, `SessionHeaderItem.color`                       | Registry tokens and the extension's own colours     |
 | (none; webviews read `--vscode-*`)                                   | `window.getThemeToken(id)`                                    | A computed value as a string                        |
 | (none; product icon and font themes are separate in VS Code)         | `contributes.fonts`                                           | `.woff2` only, namespaced families                  |

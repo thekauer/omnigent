@@ -1,13 +1,14 @@
 // @vitest-environment node
-// `workbench.action.selectTheme`, VS Code's "Preferences: Color Theme": opens the host's theme
-// picker in the active mount, refuses under the product's `hidePicker`, ignores a call while
-// it is open, and has no palette row of its own.
+// `workbench.action.selectTheme`, VS Code's "Preferences: Color Theme": shows the host's theme
+// list as a ⌘K page in the active mount, refuses under the product's `hidePicker`, ignores a
+// call while a theme picker is open, and has no palette row of its own.
 
 import { afterEach, describe, expect, it } from "vitest";
 
 import { BUILT_IN_EXTENSIONS } from "@/builtinExtensions";
 import { builtInPaletteLabels } from "@/menus/paletteContributions";
 import { MenuRegistry } from "@/menus/menuRegistry";
+import { palettePageOf, usePalettePagesStore } from "@/shell/palettePages";
 import { WorkspaceBridge } from "@/shell/workspaceBridge";
 import { useThemePickerStore } from "@/store/themePicker";
 import type { ThemeProductPolicy } from "@/theme/themeService";
@@ -33,6 +34,7 @@ function setup(policy: ThemeProductPolicy | null = null) {
 
 afterEach(() => {
   useThemePickerStore.setState({ open: false, mountId: null, replaced: false, requested: false });
+  usePalettePagesStore.setState({ pages: {} });
 });
 
 describe(SELECT_THEME_PICKER_COMMAND, () => {
@@ -40,26 +42,30 @@ describe(SELECT_THEME_PICKER_COMMAND, () => {
     expect(SELECT_THEME_PICKER_COMMAND).toBe("workbench.action.selectTheme");
   });
 
-  it("opens the picker in the active mount, for any caller", async () => {
+  it("shows the theme page in the active mount's palette, for any caller", async () => {
     const commands = setup();
-    expect(useThemePickerStore.getState()).toMatchObject({ open: false, requested: false });
+    expect(palettePageOf("window")).toBeNull();
     await commands.execute(SELECT_THEME_PICKER_COMMAND, [], () => {}, {
       extensionId: "acme.tools",
     });
-    expect(useThemePickerStore.getState()).toMatchObject({
-      open: true,
-      mountId: "window",
-      requested: true,
-      replaced: false,
-    });
+    expect(palettePageOf("window")).toMatchObject({ page: "colorTheme" });
+    // Not the standalone dialog.
+    expect(useThemePickerStore.getState()).toMatchObject({ open: false, requested: false });
   });
 
-  it("ignores a call while the picker is open", async () => {
+  it("ignores a call while the page shows", async () => {
     const commands = setup();
     await commands.execute(SELECT_THEME_PICKER_COMMAND, [], () => {});
-    useThemePickerStore.setState({ mountId: "workbench-9" });
+    const first = palettePageOf("window");
     await commands.execute(SELECT_THEME_PICKER_COMMAND, [], () => {});
-    // Not moved to the active mount, nor reopened.
+    expect(palettePageOf("window")).toBe(first);
+  });
+
+  it("ignores a call while the standalone picker is open", async () => {
+    const commands = setup();
+    useThemePickerStore.setState({ open: true, mountId: "workbench-9" });
+    await commands.execute(SELECT_THEME_PICKER_COMMAND, [], () => {});
+    expect(palettePageOf("window")).toBeNull();
     expect(useThemePickerStore.getState()).toMatchObject({ open: true, mountId: "workbench-9" });
   });
 
@@ -68,7 +74,7 @@ describe(SELECT_THEME_PICKER_COMMAND, () => {
     await expect(commands.execute(SELECT_THEME_PICKER_COMMAND, [], () => {})).rejects.toThrow(
       /hides the theme picker/,
     );
-    expect(useThemePickerStore.getState()).toMatchObject({ open: false, requested: false });
+    expect(palettePageOf("window")).toBeNull();
   });
 
   it("refuses without a theme service", async () => {

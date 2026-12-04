@@ -50,6 +50,11 @@ export interface MenuCommandContribution {
   readonly enablement?: WhenClause;
   /** `"omnigent.requiresArgs": true`: it needs a menu's args, so the palette doesn't list it. */
   readonly requiresArgs?: boolean;
+  /**
+   * `"omnigent.continuesInPalette": true`: its palette row runs with ⌘K still open, so a host
+   * page the command opens (such as `workbench.action.selectTheme`'s) shows in its place.
+   */
+  readonly continuesInPalette?: boolean;
 }
 
 /** Host command namespaces: only built-in extensions title them. */

@@ -55,6 +55,12 @@ export interface PaletteCommand {
    */
   continuesAs?: string;
   /**
+   * Run instead of `run` with the palette left open, such as an extension command that opens a
+   * host page (`palettePages`) in the palette's place; the palette closes once it settles
+   * unless a page showed meanwhile.
+   */
+  continuesInPalette?: () => Promise<unknown>;
+  /**
    * The built-in command this row stands for (`omnigent.newSession` for New chat). The product's
    * `hiddenCommands` removes the row, and its `replace` runs the replacement in its place.
    */
