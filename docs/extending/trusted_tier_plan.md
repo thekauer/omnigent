@@ -1,5 +1,8 @@
 # Trusted tier plan: React from trusted code into named slots (Stage 6)
 
+Status: Parked (user decision 2026-12-07). Kept for reference.
+Why: it adds a lot for little gain; its only drivers are DevHub's workspace switcher, app grid and account hover card, and the first two are menus ([menus_followup_plan.md](menus_followup_plan.md)).
+
 Proposed, not yet reviewed. Nothing here is implemented. Stage 1 (theming) is
 [theming_plan.md](theming_plan.md), Stage 2 (layout) is [layout_plan.md](layout_plan.md), Stage 3
 (menus) is [menus_plan.md](menus_plan.md); Stage 5 (product config,
@@ -22,7 +25,7 @@ The durable state to resume from. Update it in the same commit that lands each m
 
 | # | State | Notes |
 |---|---|---|
-| Plan | Proposed | 2026-12-07: waiting for the user's decisions (end of this doc). |
+| Plan | Parked | 2026-12-07 (user): not planned; the menus follow-up covers the switcher and the app grid. |
 | RT0 to RT9 | Not started | |
 
 ## Context

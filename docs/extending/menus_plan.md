@@ -134,17 +134,15 @@ it); with New project and Canvas hidden, DevHub has no visible way to create a p
 Not possible with JSON and contributions alone (needs new host UI or the trusted tier): the top
 bar's workspace switcher and app grid, the account hover card, the Projects filter icon, a session
 search tab, the right panel's "+", refresh buttons on Agents and pull requests, the Changes tab's
-label and icon, always-on Back and Forward, and the Canvas icon.
+label and icon, always-on Back and Forward, and the Canvas icon. The menus follow-up
+([menus_followup_plan.md](menus_followup_plan.md)) takes up the switcher and the app grid as dynamic
+submenus and gives a verdict on the rest; the trusted tier is parked.
 
 Line numbers are from `fe8c061888`; "~" marks one read from a search offset.
 
 ## Context
 
-- Roadmap: theming (done), layout (done), **menus everywhere** (this plan), then the trusted
-  React tier (Stage 6; Theia-style: products and built-ins may supply React, third-party
-  extensions stay plain data), for the DevHub pieces that need host React: the workspace
-  switcher, the app grid and the account hover card. Stage 5 (product config,
-  [product_config_plan.md](product_config_plan.md)) is skipped (user decision 2026-12-07). No App Builder work.
+- Roadmap: theming (done), layout (done), **menus everywhere** (this plan), then a small follow-up. Stage 5 (product config, [product_config_plan.md](product_config_plan.md)) is skipped and Stage 6 (the trusted React tier, [trusted_tier_plan.md](trusted_tier_plan.md)) is parked (user decisions 2026-12-07). Next is a small menus follow-up ([menus_followup_plan.md](menus_followup_plan.md)): dynamic submenus for extensions, for DevHub's workspace switcher and app grid. No App Builder work.
 - User preferences that shape every choice: VS Code's model and names; generic, product-level
   mechanisms; settings in the settings JSON, no new Settings UI rows; built-in UI is itself
   extensions, hideable or replaceable by products; development cost carries little weight.

@@ -150,7 +150,7 @@ Paths are relative to the omnigent repo root unless they start with `my-extensio
 ## Context
 
 - Long-term goal: Omnigent becomes a fully customizable UI platform. Products built on Omnigent must be able to control style, layout, menus and branding. Frontend and backend stay clearly split.
-- Roadmap: theming (this plan, Stage 1), then layout (activity bar, sidebar view containers, top bar), menus everywhere, then the trusted React tier (Stage 6), for the DevHub pieces that need host React: the workspace switcher, the app grid and the account hover card. Stage 5 (product config, [product_config_plan.md](product_config_plan.md)) is skipped (user decision 2026-12-07).
+- Roadmap: theming (this plan, Stage 1), then layout (activity bar, sidebar view containers, top bar), menus everywhere. Stage 5 (product config, [product_config_plan.md](product_config_plan.md)) is skipped and Stage 6 (the trusted React tier, [trusted_tier_plan.md](trusted_tier_plan.md)) is parked (user decisions 2026-12-07). Next is a small menus follow-up ([menus_followup_plan.md](menus_followup_plan.md)): dynamic submenus for extensions, for DevHub's workspace switcher and app grid.
 - Architecture: two tiers, Theia-style.
   - Trusted products and built-ins can supply React slots.
   - Third-party extensions stay plain data.
