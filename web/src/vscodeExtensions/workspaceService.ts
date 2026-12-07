@@ -27,6 +27,8 @@ import {
   type ConfigurationService,
   configurationService as windowConfiguration,
 } from "@/configuration/configurationService";
+import { readSessionWorkspaceState, saveSessionWorkspaceState } from "@/lib/sessionWorkspaceState";
+import { checkViewRoot, decodedPathSegment } from "@/lib/workspaceViewRoot";
 import { EventEmitter } from "./base";
 
 const MAX_GLOBS_LENGTH = 4096;
@@ -128,22 +130,6 @@ function toChangedFile(file: WorkspaceChangedFile): omnigent.ChangedFile {
 const MAX_LOCATION_LENGTH = 4096;
 const MAX_PATTERN_LENGTH = 1000;
 
-/** `part` with its percent-escapes decoded, as a server that decodes again would read it. */
-function decodedSegment(part: string): string {
-  let current = part;
-  for (let round = 0; round < 3 && current.includes("%"); round += 1) {
-    let next: string;
-    try {
-      next = decodeURIComponent(current);
-    } catch {
-      return current;
-    }
-    if (next === current) break;
-    current = next;
-  }
-  return current;
-}
-
 /**
  * A folder path as the API takes it: "" (the root), workspace-relative, or
  * absolute. Empty and "." segments of a relative path are dropped, so
@@ -162,7 +148,7 @@ function locationOf(value: unknown, what: string): string {
   const parts: string[] = [];
   for (const part of value.split("/")) {
     if (part === "") continue;
-    const decoded = decodedSegment(part);
+    const decoded = decodedPathSegment(part);
     if (part === ".." || decoded === "..") {
       throw new TypeError(`${what}: a folder path cannot contain ".."`);
     }
@@ -255,6 +241,9 @@ export class WorkspaceService {
   private readonly configurationEmitter = new EventEmitter<omnigent.ConfigurationChangeEvent>();
   private readonly sessionEmitter = new EventEmitter<string | undefined>();
   private readonly fileSystemEmitter = new EventEmitter<omnigent.FilesChangeEvent>();
+  private readonly viewRootEmitter = new EventEmitter<string | undefined>();
+  /** The view root of the session on screen, as last delivered to listeners. */
+  private viewRootOnScreen: string | undefined;
   private readonly unsubscribe: () => void;
   private readonly unsubscribeConfiguration: () => void;
   private readonly bridge: WorkspaceBridge;
@@ -272,12 +261,15 @@ export class WorkspaceService {
   readonly onDidChangeActiveSessionId = this.sessionEmitter.event;
   /** Fires when the files of the workspace on screen may have changed on disk. */
   readonly onDidChangeFiles = this.fileSystemEmitter.event;
+  /** Fires with the new {@link viewRoot} when it changes, set or on a session switch. */
+  readonly onDidChangeViewRoot = this.viewRootEmitter.event;
 
   constructor(bridge: WorkspaceBridge, configuration: ConfigurationService = windowConfiguration) {
     this.bridge = bridge;
     this.configuration = configuration;
     this.source = bridge.getState();
     this.snapshot = this.copy(this.source);
+    this.viewRootOnScreen = this.readViewRoot();
     this.unsubscribe = bridge.subscribe(() => this.scheduleFlush());
     // The workspace's own settings change through the bridge; the rest here.
     this.unsubscribeConfiguration = configuration.onDidChangeConfiguration((event) => {
@@ -301,6 +293,48 @@ export class WorkspaceService {
   /** The session whose workspace is on screen, as last delivered to listeners. */
   get activeSessionId(): string | undefined {
     return this.source.sessionId ?? undefined;
+  }
+
+  /** The view root of the session on screen (`undefined`: the workspace root). */
+  get viewRoot(): string | undefined {
+    return this.readViewRoot();
+  }
+
+  private readViewRoot(): string | undefined {
+    const sessionId = this.source.sessionId;
+    return sessionId ? readSessionWorkspaceState(sessionId).viewRoot : undefined;
+  }
+
+  /**
+   * `workspace.setViewRoot`: sets (or with `""`/undefined clears) the session on screen's view
+   * root. Resolves false, and says why through `refused`, when the session is not the viewer's
+   * to change, the path is not a valid one, or the browser refused to store it.
+   */
+  setViewRoot(path: unknown, refused: (message: string) => void = () => {}): Promise<boolean> {
+    const sessionId = this.source.sessionId;
+    if (!sessionId) {
+      refused("setViewRoot: no session is on screen");
+      return Promise.resolve(false);
+    }
+    if (this.source.owner !== true) {
+      refused("setViewRoot: only the session's owner can set its view root");
+      return Promise.resolve(false);
+    }
+    // `undefined` clears, as `""` does.
+    const checked = checkViewRoot(path === undefined ? "" : path);
+    if (!checked.ok) {
+      refused(`setViewRoot refused a path (${checked.problem})`);
+      return Promise.resolve(false);
+    }
+    if (!saveSessionWorkspaceState(sessionId, { viewRoot: checked.value })) {
+      refused("setViewRoot: the browser refused to store it");
+      return Promise.resolve(false);
+    }
+    if (checked.value !== this.viewRootOnScreen) {
+      this.viewRootOnScreen = checked.value;
+      this.viewRootEmitter.fire(checked.value);
+    }
+    return Promise.resolve(true);
   }
 
   /** The changed files of the workspace on screen; `undefined` while they load or without one. */
@@ -550,6 +584,13 @@ export class WorkspaceService {
         );
       }
       if (sessionChanged) this.sessionEmitter.fire(next.sessionId ?? undefined);
+      if (sessionChanged) {
+        const viewRoot = this.readViewRoot();
+        if (viewRoot !== this.viewRootOnScreen) {
+          this.viewRootOnScreen = viewRoot;
+          this.viewRootEmitter.fire(viewRoot);
+        }
+      }
       if (!sessionChanged && (next.filesRevision ?? 0) !== (previous.filesRevision ?? 0)) {
         this.fileSystemEmitter.fire(Object.freeze({ sessionId: next.sessionId ?? undefined }));
       }
@@ -575,5 +616,6 @@ export class WorkspaceService {
     this.configurationEmitter.dispose();
     this.sessionEmitter.dispose();
     this.fileSystemEmitter.dispose();
+    this.viewRootEmitter.dispose();
   }
 }

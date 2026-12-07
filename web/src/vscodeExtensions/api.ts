@@ -65,7 +65,14 @@ import {
 } from "@/workbench/layoutService";
 import { layoutWidthOf } from "@/workbench/layoutViewport";
 import type { ViewsService } from "./viewsService";
-import { createEnvApi, type EnvApiDeps } from "./envApi";
+import { createEnvApi, type EnvApiDeps, pageHasUserGesture } from "./envApi";
+import { activeWorkbenchScope } from "@/workbench/workbenchScope";
+import {
+  checkQuickPickItems,
+  type ExtensionQuickPicks,
+  extensionQuickPicks,
+  quickPickOptions,
+} from "./quickPick";
 import { textSearchQueryProblem, type WorkspaceService } from "./workspaceService";
 
 export const OMNIGENT_API_VERSION = "0.1.0";
@@ -134,6 +141,8 @@ export interface HostServices {
   layout?: LayoutService;
   /** How `env.openExternal` checks for a user gesture and opens a link; the page's by default. */
   env?: Pick<EnvApiDeps, "hasUserGesture" | "open" | "warn">;
+  /** `window.showQuickPick`'s pick; the window's when unset. */
+  quickPicks?: ExtensionQuickPicks;
 }
 
 /** Where an extension's `contributes.configuration` and `configurationDefaults` go. */
@@ -278,6 +287,41 @@ export function createExtensionApi(
     return track(item);
   }
 
+  /**
+   * `window.showQuickPick`: a pick in the quick pick dialog, with this extension's name as its
+   * provenance. Only after a user gesture (the page's transient activation, as `env.openExternal`
+   * has it); otherwise, while another pick is open, or when the items fail, it resolves
+   * `undefined`. Resolves the picked item's object (the one passed), or `undefined`.
+   */
+  function showQuickPick(items: unknown, options?: unknown): Promise<unknown> {
+    if (disposed) {
+      refuse("showQuickPick");
+      return Promise.resolve(undefined);
+    }
+    if (!Array.isArray(items) && !isThenable(items)) {
+      return Promise.reject(
+        new TypeError("showQuickPick needs an array of items, or a promise of one"),
+      );
+    }
+    const hasUserGesture = services.env?.hasUserGesture ?? pageHasUserGesture;
+    if (!hasUserGesture()) {
+      logError("window.showQuickPick refused outside a user gesture");
+      return Promise.resolve(undefined);
+    }
+    const warn = (message: string) => logError(message);
+    const registry = services.quickPicks ?? extensionQuickPicks;
+    return registry.open(
+      {
+        ...quickPickOptions(options),
+        extensionId,
+        extensionName: services.views.displayNameOf(extensionId) ?? extensionId,
+        entries: Promise.resolve(items).then((list) => checkQuickPickItems(list, warn)),
+        scopeId: activeWorkbenchScope().id,
+      },
+      warn,
+    );
+  }
+
   function createComposerItem(
     idOrAlignment?: string | omnigent.ComposerItemAlignment,
     alignmentOrPriority?: omnigent.ComposerItemAlignment | number,
@@ -340,6 +384,7 @@ export function createExtensionApi(
     "onDidChangeConfiguration",
   );
   const onDidChangeFiles = guard(services.workspace.onDidChangeFiles, "onDidChangeFiles");
+  const onDidChangeViewRoot = guard(services.workspace.onDidChangeViewRoot, "onDidChangeViewRoot");
   const onDidChangeActiveSessionTree = guard(
     services.sessionTree.onDidChangeActiveSessionTree,
     "onDidChangeActiveSessionTree",
@@ -847,6 +892,7 @@ export function createExtensionApi(
       createSessionHeaderItem,
       createTitleBarItem,
       createComposerItem,
+      showQuickPick: showQuickPick as unknown as typeof omnigent.window.showQuickPick,
       createTreeView,
       createPlanView,
       createPullRequestView,
@@ -898,6 +944,17 @@ export function createExtensionApi(
     workspace: Object.freeze({
       get activeSessionId() {
         return services.workspace.activeSessionId;
+      },
+      get viewRoot() {
+        return services.workspace.viewRoot;
+      },
+      onDidChangeViewRoot,
+      setViewRoot: (path: string | undefined): Promise<boolean> => {
+        if (disposed) {
+          refuse("setViewRoot");
+          return Promise.resolve(false);
+        }
+        return services.workspace.setViewRoot(path, (message) => logError(message));
       },
       getChangedFiles: () => services.workspace.getChangedFiles(),
       get changedFilesError() {

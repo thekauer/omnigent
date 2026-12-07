@@ -67,7 +67,9 @@ function fieldsFor(item: QuickPickItem<unknown>): ItemFields {
   ];
   const searchable: SearchField[] = [
     ...labels,
-    { key: "description", text: item.description ?? "", weight: DESCRIPTION_WEIGHT },
+    ...(item.matchDescription === false
+      ? []
+      : [{ key: "description", text: item.description ?? "", weight: DESCRIPTION_WEIGHT }]),
     ...(item.keywords ?? []).map((keyword) => ({ text: keyword, weight: KEYWORD_WEIGHT })),
   ];
   const fields: ItemFields = {

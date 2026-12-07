@@ -247,3 +247,114 @@ describe("changes model", () => {
     expect(message([file("a.ts")]).message).toBeUndefined();
   });
 });
+
+describe("changes model with a view root", () => {
+  const multi = [
+    file("universe/apps/a.ts", { repositoryRoot: "universe" }),
+    file("universe/apps/web/b.ts", { repositoryRoot: "universe" }),
+    file("universe/docs/c.md", { repositoryRoot: "universe" }),
+    file("other/d.ts", { repositoryRoot: "other" }),
+  ];
+  const single = [file("apps/a.ts"), file("apps/web/b.ts"), file("docs/c.md"), file(".env")];
+
+  /** The model's roots as plain labels, to compare shapes without the ids. */
+  function shapeOf(nodes: ChangeNode[]): unknown {
+    return nodes.map((node) => {
+      if (node.kind === "repo")
+        return { repo: node.root, count: node.count, children: shapeOf(node.children) };
+      if (node.kind === "folder") return { folder: node.path, children: shapeOf(node.children) };
+      return { file: node.file.path, dir: node.dir };
+    });
+  }
+
+  function modelOf(
+    files: omnigent.ChangedFile[],
+    extra: Partial<Parameters<typeof buildChangesModel>[0]> = {},
+  ) {
+    return buildChangesModel({
+      files,
+      mode: "list",
+      sort: "alpha",
+      showHidden: true,
+      query: "",
+      ...extra,
+    });
+  }
+
+  it("is the same model as before when no view root is set, in every mode", () => {
+    for (const mode of ["list", "tree"] as const) {
+      for (const files of [multi, single]) {
+        expect(modelOf(files, { mode })).toEqual(modelOf(files, { mode, viewRoot: undefined }));
+      }
+    }
+  });
+
+  it("filters a single-repository workspace by the folder's path prefix, shown relative to it", () => {
+    const result = modelOf(single, { viewRoot: "apps" });
+    expect(shapeOf(result.roots)).toEqual([
+      { file: "apps/a.ts", dir: "" },
+      { file: "apps/web/b.ts", dir: "web" },
+    ]);
+    expect(result.hiddenCount).toBe(0);
+  });
+
+  it("keeps the repository groups in multi-repository mode, with the root's repository in its path", () => {
+    const result = modelOf(multi, { viewRoot: "universe/apps" });
+    expect(shapeOf(result.roots)).toEqual([
+      {
+        repo: "universe",
+        count: 2,
+        children: [
+          { file: "universe/apps/a.ts", dir: "" },
+          { file: "universe/apps/web/b.ts", dir: "web" },
+        ],
+      },
+    ]);
+  });
+
+  it("accepts a whole repository as the root in multi-repository mode", () => {
+    const result = modelOf(multi, { viewRoot: "universe", mode: "tree" });
+    expect(shapeOf(result.roots)).toEqual([
+      {
+        repo: "universe",
+        count: 3,
+        children: [
+          {
+            folder: "universe/apps",
+            children: [
+              {
+                folder: "universe/apps/web",
+                children: [{ file: "universe/apps/web/b.ts", dir: undefined }],
+              },
+              { file: "universe/apps/a.ts", dir: undefined },
+            ],
+          },
+          { folder: "universe/docs", children: [{ file: "universe/docs/c.md", dir: undefined }] },
+        ],
+      },
+    ]);
+  });
+
+  it("gives tree folders their full workspace paths, so the rows keep their identity", () => {
+    const result = modelOf(single, { viewRoot: "apps", mode: "tree" });
+    const [web] = result.roots.filter((node) => node.kind === "folder");
+    expect(web).toMatchObject({ kind: "folder", name: "web", path: "apps/web" });
+  });
+
+  it("applies the view root before the hidden-files count and the empty states", () => {
+    const withHidden = modelOf(single, { viewRoot: "apps", showHidden: false });
+    expect(withHidden.hiddenCount).toBe(0);
+    const none = modelOf(single, { viewRoot: "nowhere" });
+    expect(none.roots).toEqual([]);
+    expect(none.noMatch).toBe(false);
+    expect(
+      viewMessage({ files: [], error: undefined, query: "", viewRoot: "nowhere" }, none, "cmd"),
+    ).toEqual({
+      message: "No changed files in nowhere",
+      severity: undefined,
+    });
+    expect(viewMessage({ files: [], error: undefined, query: "" }, none, "cmd").message).toBe(
+      "No workspace changes yet",
+    );
+  });
+});

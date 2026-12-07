@@ -1341,6 +1341,60 @@ account? })`, `.updateLabels(sessionId, url, { add, remove })`,
       (and their observers) are drawn only while an item shows, and their code is a lazy
       chunk.
 
+41. **Per-session view root** (`workspace.viewRoot`, `workspace.onDidChangeViewRoot`,
+    `workspace.setViewRoot(path)`; `lib/workspaceViewRoot.ts`, `workspaceService.ts`,
+    `lib/sessionWorkspaceState.ts`). A workspace-relative folder that the built-in Files and
+    Changes views start at and stay inside. It is kept per chat session in the host's session
+    state (the `viewRoot` field of the session's entry, not an extension's bucket) and read for
+    the session on screen (`workspace.activeSessionId`).
+    - `setViewRoot` resolves `true` once stored; `""` or `undefined` clears it. It resolves
+      `false`, logged against the extension, when the viewer does not own the session on screen
+      (the shell publishes `owner` on the workspace bridge from the session's permission level,
+      and an unknown owner refuses), no session is on screen, the path is not workspace-relative
+      (no leading `/`, no backslash, no empty, `.` or `..` segment, no escaped `.` or separator
+      such as `%2e%2e` or `%2f`, no control or format characters), or it is longer than 1024
+      characters. A trailing slash is dropped. It does not check that the folder exists.
+    - Multi-repository paths carry their repository, so a root is written `universe/apps`; a
+      view keeps the files whose full path starts with `<root>/`. A stored value that is not
+      valid is dropped when read.
+    - Files starts at the root when nothing is browsed. "Back one folder" stops at the root: the
+      location bar gets a `floor` (`ViewLocation.floor`), which keeps it from roaming past the
+      root and turns the folder picker off there. "Back to working folder" returns to the root,
+      and a change of root starts the tree there.
+    - Changes lists, counts and badges only the files under the root, shown relative to it (the
+      repository group stays in multi-repository mode, and the tree's folders keep their full
+      paths). An empty root reads "No changed files in <root>".
+    - With no root set, both views run their previous code path: the Changes model is
+      deep-equal to the unset-root model in every mode (`changesModel.test.ts`), and the existing
+      Files and Changes view tests pass unchanged.
+42. **`window.showQuickPick(items, options?)`** (`vscodeExtensions/quickPick.ts`,
+    `shell/ExtensionQuickPick.tsx`, mounted lazily by `AppShellOverlays.tsx`), as VS Code's
+    `window.showQuickPick`. Items are plain data: `label` (required, 200 characters),
+    `description` and `detail` (300 each), `iconPath` (an allowlisted rail icon name from
+    `railViewIcons.ts`, else no icon), and separators (`kind: -1`, as `QuickPickItemKind.Separator`
+    in VS Code, whose label heads the items after it and which are never returned; the constant
+    is not a runtime export yet). At most 1000 items, and `items` may be a promise of them.
+    `options` are `title` and `placeHolder` (200 characters each), and `matchOnDescription` and
+    `matchOnDetail`, both off by default.
+    - The pick is drawn by the quick pick dialog (`components/ui/quick-pick`), headed by the
+      extension's display name. One pick is open per window. A second call, a call outside a user
+      gesture, or a rejected item promise resolves `undefined` (the last with a logged error).
+      Escape, a click outside and a route change close the pick and resolve `undefined`; a pick
+      resolves the item object the extension passed, by reference.
+    - Gesture rule: the page's transient user activation (`navigator.userActivation.isActive`,
+      the rule `env.openExternal` uses, in `envApi.ts`). A pick opens when the user has just
+      clicked, picked from a menu or pressed a key, and not from a timer or a load. Chrome keeps
+      that activation for a few seconds, so an extension that waits longer before calling is
+      refused and must ask again from the user's action.
+    - Matching: the query matches labels always, descriptions only with `matchOnDescription`
+      (the shared quick pick item gains an optional `matchDescription`, undefined as before), and
+      details only with `matchOnDetail`.
+    - Stock parity: the picker's chunk is fetched and mounted only once an extension has called
+      (`useExtensionQuickPickRequested`), so no stock UI changes.
+    - No built-in moves onto it. The built-in pickers (⌘K, the theme picker, the session
+      switcher) need their own pages, live previews, recents and session-aware sources, which
+      a plain item list does not model. Moving them would widen the API for no second user.
+
 ### Security and trust model
 
 A dev-path extension is trusted local code, like a folder passed to VS Code's
@@ -1679,6 +1733,11 @@ under its own id; args are frozen JSON copies and built-in commands validate the
 confirming in host UI whoever calls; welcome contents and toast text plain; product locks never fail
 open.
 
+The view root and the quick pick (items 41 and 42) follow the same lines: the view root is
+workspace-relative, checked on set and on read, kept in the host's session state, and only the
+session's owner may set it; a pick's items and options are plain text within their caps, its
+heading is the extension's name, and it opens only after a user gesture.
+
 ### Per mount
 
 The registry and the extension host are one per window; each mounted app (an embed, the standalone
@@ -1800,6 +1859,8 @@ the window's (settings are per window).
 | `languages.registerDocumentLinkProvider` (closest)                   | `git.registerHostProvider`, `git.matchPullRequestUrl`         | Plain `{ host, owner, repo, number }`; GitHub first |
 | `vscode.diff` (the diff editor opened by command)                    | `window.createPullRequestView`, host-drawn details and diff   | Plain data; see deviations                          |
 | `env.openExternal`                                                   | same                                                          | http(s) only, during a user gesture                 |
+| `window.showQuickPick`                                                | `window.showQuickPick(items, options?)`                       | Plain items in the quick pick dialog, headed by the extension's name; see item 42 |
+| (none)                                                               | `workspace.viewRoot`, `workspace.setViewRoot`, `onDidChangeViewRoot` | Per chat session; the Files and Changes views start there; see item 41 |
 | `WebviewView` with Markdown (closest)                                | `window.createMarkdownView`, host-drawn document and entries  | Plain data, strict Markdown; see item 39            |
 | (none)                                                               | `pullRequests.activeSessionPullRequests`, watch with a focus  | The pull requests of the workspace on screen        |
 

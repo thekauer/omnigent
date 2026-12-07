@@ -2136,6 +2136,7 @@ function AppShellImpl() {
     showHidden: filesPanelShowHidden,
     onShowHiddenChange: setFilesPanelShowHidden,
     rootSessionId,
+    owner: isOwnerLevel(permissionLevel),
     // With the panel setting on, a sub-agent opens as a rail tab beside this chat.
     openSession: (sessionId, { asSubagent }) =>
       openSessionFromView(sessionId, {

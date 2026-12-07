@@ -7,6 +7,7 @@
 // effect drops keys whose PTY has gone away once the terminal list loads.
 
 import { isRailTab, type RightRailTab } from "@/shell/railTabs";
+import { viewRootOf } from "@/lib/workspaceViewRoot";
 import { parseTerminalSplitState, type TerminalSplitState } from "./terminalSplitLayout";
 import type { DefaultWorkspaceTab } from "./workspaceTabPreferences";
 
@@ -27,6 +28,11 @@ export interface SessionWorkspaceState {
   rightRailTab?: RightRailTab | null;
   /** Unpinned built-in pages explicitly opened from the Workspace menu. */
   openPanels?: DefaultWorkspaceTab[];
+  /**
+   * The workspace-relative folder the Files and Changes views start at (`workspace.viewRoot`),
+   * set by an owner's extension; absent: the workspace root. Kept only when it is valid.
+   */
+  viewRoot?: string;
   /** Ordered list of open file tabs. */
   openFiles?: string[];
   /** The active file tab (null = a scope view is active). */
@@ -184,6 +190,8 @@ function sanitize(entry: unknown): SessionWorkspaceState {
   if (record.selectedSideChatId === null || typeof record.selectedSideChatId === "string") {
     state.selectedSideChatId = record.selectedSideChatId;
   }
+  const viewRoot = viewRootOf(record.viewRoot);
+  if (viewRoot !== undefined) state.viewRoot = viewRoot;
   const terminalSplit = parseTerminalSplitState(record.terminalSplit);
   if (terminalSplit) state.terminalSplit = terminalSplit;
   const extensionState = sanitizeExtensionState(record.extensionState);

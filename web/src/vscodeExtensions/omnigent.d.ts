@@ -232,6 +232,35 @@ declare module "omnigent" {
     dispose: () => void;
   }
 
+  /** One pick of {@link window.showQuickPick}, as `vscode.QuickPickItem`. Plain text throughout. */
+  export interface QuickPickItem {
+    /** Required; at most 200 characters, one line. */
+    readonly label: string;
+    /** The muted line under the label; at most 300 characters. */
+    readonly description?: string;
+    /** The quiet text at the trailing edge; at most 300 characters. Searched only when `matchOnDetail`. */
+    readonly detail?: string;
+    /** A name from the allowed rail icons (such as `"git-commit"`); others draw no icon. */
+    readonly iconPath?: string;
+    /**
+     * `-1` (as `QuickPickItemKind.Separator`) makes the item a separator line instead of a pick:
+     * its label heads the items after it, and it is never returned.
+     */
+    readonly kind?: -1 | 0;
+  }
+
+  /** Options of {@link window.showQuickPick}, as `vscode.QuickPickOptions`. */
+  export interface QuickPickOptions {
+    /** The dialog's title; the extension's name when unset. At most 200 characters. */
+    readonly title?: string;
+    /** The query field's placeholder. At most 200 characters. */
+    readonly placeHolder?: string;
+    /** Whether the query also matches the items' descriptions. Off by default. */
+    readonly matchOnDescription?: boolean;
+    /** Whether the query also matches the items' details. Off by default. */
+    readonly matchOnDetail?: boolean;
+  }
+
   /** Which side of the composer's workspace bar an item sits on, as `StatusBarAlignment`. */
   export enum ComposerItemAlignment {
     /** After the host's chips on the left (the workspace, the branch, the pull request chip). */
@@ -638,8 +667,10 @@ declare module "omnigent" {
    */
   export interface ViewLocation {
     readonly path: string;
-    /** The workspace root, for Back to working folder. */
+    /** The workspace root, for Back to working folder (a view root when the view has one). */
     readonly root: string;
+    /** The highest folder Back one folder reaches when it is a view root: the bar does not roam past it. */
+    readonly floor?: string;
     /** Shown under the path, as when the folder cannot be read. */
     readonly error?: string;
   }
@@ -1038,6 +1069,23 @@ declare module "omnigent" {
       alignment?: ComposerItemAlignment,
       priority?: number,
     ): ComposerItem;
+
+    /**
+     * Shows a list for the user to pick from, as `vscode.window.showQuickPick`, in the
+     * quick pick dialog with this extension's name as its heading. Resolves with the
+     * picked item object (the one passed in), or `undefined` when the pick closes without
+     * one: Escape, a click outside, a route change, a second pick while one is open, or no
+     * user gesture (the page's transient activation, as `env.openExternal` requires; a timer
+     * or a load cannot open it). Items are plain text: a label (at most 200 characters, required),
+     * a description and a detail (at most 300 each), an icon from the allowed rail icons, and a
+     * separator (`kind: -1`, as `QuickPickItemKind.Separator`) whose label heads the items after
+     * it. At most 1000 items; `items` may be a promise of them, and the picker waits.
+     * `matchOnDescription` and `matchOnDetail` make the pick match those texts too.
+     */
+    export function showQuickPick<T extends QuickPickItem>(
+      items: readonly T[] | Promise<readonly T[]>,
+      options?: QuickPickOptions,
+    ): Promise<T | undefined>;
 
     /**
      * Give a view the extension contributes (`contributes.views`) its data. Its
@@ -1518,6 +1566,23 @@ declare module "omnigent" {
     export const activeSessionId: string | undefined;
     /** Fires with the new {@link activeSessionId} when another workspace comes on screen. */
     export const onDidChangeActiveSessionId: Event<string | undefined>;
+    /**
+     * The workspace-relative folder the Files and Changes views start at and stay
+     * inside, for the session on screen; `undefined` is the workspace root. Kept per
+     * chat session and read from its browser storage. Multi-repository paths carry
+     * their repository (`universe/apps`).
+     */
+    export const viewRoot: string | undefined;
+    /** Fires with the new {@link viewRoot} when it changes, by {@link setViewRoot} or on a session switch. */
+    export const onDidChangeViewRoot: Event<string | undefined>;
+    /**
+     * Sets the view root of the session on screen (`""` or `undefined` clears it).
+     * Only the session's owner may; resolves `false` when refused: not the owner, no
+     * session on screen, a path that is not workspace-relative (no leading `/`, no
+     * backslash, no `.` or `..` segment, no escaped separator), or longer than 1024
+     * characters. A trailing slash is dropped. Does not check that the folder exists.
+     */
+    export function setViewRoot(path: string | undefined): Promise<boolean>;
     /**
      * That session's changed files, frozen; `undefined` while they load, when
      * they cannot be loaded, or without a session.

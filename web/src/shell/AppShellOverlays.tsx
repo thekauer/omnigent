@@ -8,6 +8,7 @@ import { isElectronShell } from "@/lib/nativeBridge";
 import { updateOverlayToastOffset } from "@/lib/updateOverlayInset";
 import { useSettingsJsonEditorOpen } from "@/store/settingsJsonEditor";
 import { useThemePickerRequested } from "@/store/themePicker";
+import { useExtensionQuickPickRequested } from "@/vscodeExtensions/quickPick";
 import { CommandPalette } from "./CommandPalette";
 import type { PaletteOpenQuery } from "./quickAccess";
 import { RecentSessionsSwitcher } from "./RecentSessionsSwitcher";
@@ -30,6 +31,10 @@ const SettingsJsonDialog = lazy(() =>
 );
 const ThemePicker = lazy(() =>
   import("./ThemePicker").then((module) => ({ default: module.ThemePicker })),
+);
+// The picker an extension opens with `window.showQuickPick`: its chunk loads once one has asked.
+const ExtensionQuickPick = lazy(() =>
+  import("./ExtensionQuickPick").then((module) => ({ default: module.ExtensionQuickPick })),
 );
 
 // Dev-only preview; lazy so the sample data never ships in production bundles.
@@ -85,6 +90,7 @@ export function AppShellOverlays({
   const workbench = useWorkbenchScope();
   const settingsJsonOpen = useSettingsJsonEditorOpen(workbench.id);
   const themePickerRequested = useThemePickerRequested();
+  const extensionQuickPickRequested = useExtensionQuickPickRequested();
   return (
     <>
       {/* Keyboard-shortcuts reference. Self-contained (owns its open state +
@@ -120,6 +126,11 @@ export function AppShellOverlays({
       {(quickPick || themePickerRequested) && (
         <Suspense fallback={null}>
           <ThemePicker />
+        </Suspense>
+      )}
+      {extensionQuickPickRequested && (
+        <Suspense fallback={null}>
+          <ExtensionQuickPick />
         </Suspense>
       )}
       {/* Settings (JSON): theme options, style variants and color customizations. */}

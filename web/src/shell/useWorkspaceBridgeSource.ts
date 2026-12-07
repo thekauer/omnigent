@@ -66,6 +66,8 @@ export interface WorkspaceBridgeSourceOptions {
   openFile: (path: string, position?: WorkspaceFilePosition) => void;
   /** The top-level session of the session's tree, for the Agents view; null until known. */
   rootSessionId?: string | null;
+  /** Whether the viewer owns the session (`workspace.setViewRoot`); undefined while not known. */
+  owner?: boolean;
   /** Shows a session; `asSubagent` opens a sub-agent beside the chat when the setting asks for it. */
   openSession?: (sessionId: string, options: { asSubagent: boolean }) => void;
   sortOrder: ChangedSort;
@@ -85,6 +87,7 @@ export function useWorkspaceBridgeSource({
   showHidden,
   onShowHiddenChange,
   rootSessionId = null,
+  owner,
   openSession,
   bridge = workspaceBridge,
 }: WorkspaceBridgeSourceOptions): WorkspaceSource | null {
@@ -232,6 +235,7 @@ export function useWorkspaceBridgeSource({
       agentCostsEnabled,
       rootPath,
       filesRevision,
+      owner,
     });
     source.setActive(active);
   });

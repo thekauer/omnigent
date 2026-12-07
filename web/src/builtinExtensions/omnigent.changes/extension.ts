@@ -7,6 +7,7 @@ import type * as Omnigent from "omnigent";
 import {
   buildChangesModel,
   type ChangeNode,
+  filesUnderViewRoot,
   isHiddenPath,
   normalizeMode,
   normalizeSortOrder,
@@ -62,21 +63,25 @@ export function activate(context: Omnigent.ExtensionContext): void {
   const view = omnigent.window.createTreeView(VIEW_ID, { treeDataProvider: provider });
 
   const rebuild = () => {
-    const files = omnigent.workspace.getChangedFiles();
+    // The session's view root (`workspace.viewRoot`) scopes the list, the badge and the counts.
+    const viewRoot = omnigent.workspace.viewRoot;
+    const all = omnigent.workspace.getChangedFiles();
+    const files = all === undefined ? undefined : filesUnderViewRoot(all, viewRoot);
     const error = omnigent.workspace.changedFilesError;
     const availability = omnigent.workspace.availability;
     const showHidden = settings().get<boolean>("showHidden", true);
     const model = buildChangesModel({
-      files: files ?? [],
+      files: all ?? [],
       mode,
       sort: normalizeSortOrder(settings().get("sortOrder")),
       showHidden,
       query: view.filter,
+      viewRoot,
     });
     roots = model.roots;
     view.notice = availability === "available" ? undefined : availability;
     const { message, severity } = viewMessage(
-      { files, error, query: view.filter },
+      { files, error, query: view.filter, viewRoot },
       model,
       SHOW_HIDDEN_COMMAND,
     );
@@ -150,6 +155,7 @@ export function activate(context: Omnigent.ExtensionContext): void {
       omnigent.commands.registerCommand(command, () => settings().update("sortOrder", sort)),
     ),
     omnigent.workspace.onDidChangeChangedFiles(onWorkspace),
+    omnigent.workspace.onDidChangeViewRoot(rebuild),
     omnigent.workspace.onDidChangeConfiguration((event) => {
       if (event.affectsConfiguration(FILES_SECTION)) rebuild();
       // The toggle went away: back to the list. The settings turning on (an extension's

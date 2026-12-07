@@ -82,15 +82,38 @@ export function groupByRepository(files: readonly ChangedFile[], sort: SortOrder
     .map(([root, groupFiles]) => ({ root, files: groupFiles.sort(compareChangedFiles(sort)) }));
 }
 
-function displayPath(file: ChangedFile): string {
+/**
+ * Whether a workspace-relative path lies under the view root (strictly inside it). The host's
+ * rule is `isUnderViewRoot` in `web/src/lib/workspaceViewRoot.ts`; built-ins import nothing else.
+ */
+function isUnderViewRoot(path: string, viewRoot: string | undefined): boolean {
+  return viewRoot === undefined || path.startsWith(`${viewRoot}/`);
+}
+
+/** The files under the view root (all of them without one), as the view lists them. */
+export function filesUnderViewRoot(
+  files: readonly ChangedFile[],
+  viewRoot: string | undefined,
+): readonly ChangedFile[] {
+  return viewRoot === undefined
+    ? files
+    : files.filter((file) => isUnderViewRoot(file.path, viewRoot));
+}
+
+/**
+ * A file's path as the view shows it: relative to the view root when one is set (the root's
+ * repository is part of the path then), else to its repository root as before.
+ */
+function displayPath(file: ChangedFile, viewRoot: string | undefined): string {
+  if (viewRoot !== undefined) return file.path.slice(viewRoot.length + 1);
   const root = file.repositoryRoot;
   return root && file.path.startsWith(`${root}/`) ? file.path.slice(root.length + 1) : file.path;
 }
 
 /** The flat rows of one group: each file with its folder as the subtitle. */
-function listNodes(files: readonly ChangedFile[]): ChangeNode[] {
+function listNodes(files: readonly ChangedFile[], viewRoot: string | undefined): ChangeNode[] {
   return files.map((file) => {
-    const shown = displayPath(file);
+    const shown = displayPath(file, viewRoot);
     const slash = shown.lastIndexOf("/");
     return {
       kind: "file",
@@ -119,15 +142,19 @@ interface Folder {
   files: ChangedFile[];
 }
 
-/** A folder tree of one group's files: folders first, by path; files in `sort` order. */
+/**
+ * A folder tree of one group's files: folders first, by path; files in `sort` order. Folder
+ * paths are the full workspace paths (under the view root's name when one is set).
+ */
 export function buildFolderTree(
   files: readonly ChangedFile[],
   root: string,
   sort: SortOrder = "alpha",
+  viewRoot?: string,
 ): ChangeNode[] {
   const top: Folder = { name: "", path: "", folders: new Map(), files: [] };
   for (const file of files) {
-    const parts = displayPath(file).split("/");
+    const parts = displayPath(file, viewRoot).split("/");
     let folder = top;
     for (const part of parts.slice(0, -1)) {
       let next = folder.folders.get(part);
@@ -140,6 +167,7 @@ export function buildFolderTree(
     }
     folder.files.push(file);
   }
+  const prefix = viewRoot ?? root;
   const convert = (folder: Folder): { nodes: ChangeNode[]; statuses: Status[] } => {
     const statuses: Status[] = [];
     const folderNodes: ChangeNode[] = [...folder.folders.values()]
@@ -151,7 +179,7 @@ export function buildFolderTree(
           kind: "folder",
           id: `dir:${root}\u0000${child.path}`,
           name: child.name,
-          path: root ? `${root}/${child.path}` : child.path,
+          path: prefix ? `${prefix}/${child.path}` : child.path,
           status: rollUpStatus(converted.statuses) ?? "modified",
           children: converted.nodes,
         };
@@ -174,6 +202,8 @@ export interface ChangesInput {
   showHidden: boolean;
   /** The view's filter text; matched case-insensitively against names and paths. */
   query: string;
+  /** Only the files under this workspace-relative folder, shown relative to it. */
+  viewRoot?: string;
 }
 
 export interface ChangesModel {
@@ -192,7 +222,8 @@ export interface ChangesModel {
  * the query only filters, so typing never re-sorts.
  */
 export function buildChangesModel(input: ChangesInput): ChangesModel {
-  const { files, mode, sort, showHidden } = input;
+  const { mode, sort, showHidden, viewRoot } = input;
+  const files = filesUnderViewRoot(input.files, viewRoot);
   const visible = showHidden ? [...files] : files.filter((file) => !isHiddenPath(file.path));
   const query = input.query.trim().toLowerCase();
   const groups = groupByRepository(visible, sort)
@@ -208,7 +239,9 @@ export function buildChangesModel(input: ChangesInput): ChangesModel {
     }))
     .filter((group) => group.files.length > 0);
   const content = (group: { root: string; files: ChangedFile[] }) =>
-    mode === "tree" ? buildFolderTree(group.files, group.root, sort) : listNodes(group.files);
+    mode === "tree"
+      ? buildFolderTree(group.files, group.root, sort, viewRoot)
+      : listNodes(group.files, viewRoot);
   const grouped = files.some((file) => file.repositoryRoot);
   const roots: ChangeNode[] = grouped
     ? groups.map((group) => ({
@@ -293,9 +326,11 @@ const plural = (count: number) => (count === 1 ? "" : "s");
 /** What the view shows above or instead of its rows, as the classic Changes list did. */
 export function viewMessage(
   state: {
+    /** The files the view shows (under its view root, when one is set). */
     files: readonly ChangedFile[] | undefined;
     error: string | undefined;
     query: string;
+    viewRoot?: string;
   },
   model: ChangesModel,
   showHiddenCommand: string,
@@ -305,7 +340,11 @@ export function viewMessage(
   }
   if (state.files === undefined) return { message: "Loading…", severity: undefined };
   if (state.files.length === 0) {
-    return { message: "No workspace changes yet", severity: undefined };
+    const message =
+      state.viewRoot === undefined
+        ? "No workspace changes yet"
+        : `No changed files in ${state.viewRoot}`;
+    return { message, severity: undefined };
   }
   const show = `[Click to show](command:${showHiddenCommand})`;
   if (model.allHidden) {

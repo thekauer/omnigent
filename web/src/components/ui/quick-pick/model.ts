@@ -15,6 +15,8 @@ export interface QuickPickItem<Value = unknown> {
   context?: ReactNode;
   /** Muted second line, such as where a search matched. */
   readonly description?: string;
+  /** Whether the description is matched against the query. Defaults to true. */
+  readonly matchDescription?: boolean;
   /** Hidden terms that also match the query, such as synonyms. */
   readonly keywords?: readonly string[];
   /** Section heading label; items sharing one appear together in source order. */

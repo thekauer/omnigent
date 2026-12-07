@@ -94,7 +94,23 @@ export function activate(context: Omnigent.ExtensionContext): void {
     }
     return state;
   };
-  const location = () => locationOf(stateOf().browse, omnigent.workspace.rootPath);
+  /**
+   * The folder a session's tree starts in when nothing is browsed: its view root
+   * (`workspace.viewRoot`) under the workspace root, or null for the workspace root.
+   * Only the session on screen has a view root here.
+   */
+  const startOf = (root: string | undefined, key = sessionKey()): string | null => {
+    const viewRoot = key === sessionKey() ? omnigent.workspace.viewRoot : undefined;
+    if (viewRoot === undefined) return null;
+    return root ? `${root.replace(/\/$/, "")}/${viewRoot}` : viewRoot;
+  };
+  /** The absolute folder browsed, or the start when none is. */
+  const browsedOf = (state: SessionFiles, root: string | undefined, key = sessionKey()) =>
+    state.browse ?? startOf(root, key);
+  const location = () => {
+    const root = omnigent.workspace.rootPath;
+    return locationOf(browsedOf(stateOf(), root), root);
+  };
   const sort = () => normalizeSortOrder(settings().get("sortOrder"));
   const showHidden = () => settings().get<boolean>("showHidden", true);
   const relativeEntries = (entries: readonly Omnigent.FileEntry[], at: string): Entry[] =>
@@ -319,12 +335,15 @@ export function activate(context: Omnigent.ExtensionContext): void {
     const rootListing = state.listings.get(at);
     const unreachable =
       rootListing?.error?.code === "NoPermissions" ? rootListing.error : undefined;
-    const workingDir = workingDirOf(state.browse, root);
+    const workingDir = workingDirOf(browsedOf(state, root), root);
+    // With a view root, Back to working folder returns to it, and Back one folder stops at it.
+    const start = startOf(root);
     view.location =
       workingDir && root
         ? {
             path: workingDir,
-            root,
+            root: start ?? root,
+            ...(start === null ? {} : { floor: start }),
             ...(unreachable ? { error: unreachableText(unreachable) } : {}),
           }
         : undefined;
@@ -385,7 +404,8 @@ export function activate(context: Omnigent.ExtensionContext): void {
   const browseTo = (path: string | null, key = sessionKey()) => {
     const state = stateOf(key);
     const root = key === sessionKey() ? omnigent.workspace.rootPath : undefined;
-    const next = path === null || path === root ? null : path;
+    const start = startOf(root, key) ?? root;
+    const next = path === null || path === start ? null : path;
     if (state.browse === next) return;
     state.browse = next;
     state.search = undefined;
@@ -421,7 +441,7 @@ export function activate(context: Omnigent.ExtensionContext): void {
     // A double-clicked folder becomes the browsed one.
     omnigent.commands.registerCommand(OPEN_FOLDER_COMMAND, (relative: unknown) => {
       const root = omnigent.workspace.rootPath;
-      const workingDir = workingDirOf(stateOf().browse, root);
+      const workingDir = workingDirOf(browsedOf(stateOf(), root), root);
       if (typeof relative !== "string" || !workingDir) return;
       browseTo(`${workingDir.replace(/\/$/, "")}/${relative}`);
     }),
@@ -453,15 +473,17 @@ export function activate(context: Omnigent.ExtensionContext): void {
         const absolute =
           path.startsWith("/") || !root ? path : `${root.replace(/\/$/, "")}/${path}`;
         const state = stateOf(key);
-        const workingDir = workingDirOf(state.browse, root);
+        const workingDir = workingDirOf(browsedOf(state, root, key), root);
         const inside = workingDir && absolute.startsWith(`${workingDir.replace(/\/$/, "")}/`);
         if (!inside) {
-          const withinRoot = root && absolute.startsWith(`${root.replace(/\/$/, "")}/`);
-          browseTo(withinRoot ? null : parentPath(absolute) || "/", key);
+          // A file under the folder the tree starts in is shown from there.
+          const anchor = startOf(root, key) ?? root;
+          const withinAnchor = anchor && absolute.startsWith(`${anchor.replace(/\/$/, "")}/`);
+          browseTo(withinAnchor ? null : parentPath(absolute) || "/", key);
         }
         if (!onScreen) return;
         update();
-        const base = workingDirOf(stateOf(key).browse, root) ?? "";
+        const base = workingDirOf(browsedOf(stateOf(key), root, key), root) ?? "";
         const relative = absolute.slice(base.replace(/\/$/, "").length + 1);
         const file: TreeNode = {
           kind: "file",
@@ -474,6 +496,14 @@ export function activate(context: Omnigent.ExtensionContext): void {
       },
     ),
     view.onDidChangeLocation((path) => browseTo(path)),
+    // A new view root starts the tree there, as a session switch does.
+    omnigent.workspace.onDidChangeViewRoot(() => {
+      const state = stateOf();
+      state.browse = null;
+      state.search = undefined;
+      cache = undefined;
+      update();
+    }),
     view.onDidChangeFilter(() => onFilter(false)),
     omnigent.workspace.onDidChangeChangedFiles(() => {
       const next = omnigent.workspace.activeSessionId;

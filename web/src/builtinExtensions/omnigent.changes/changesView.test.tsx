@@ -15,6 +15,7 @@ import { ROW_STATUS_SLOT_CLASS } from "@/shell/fileStatusUtils";
 import { RailViewRegistry } from "@/shell/railViews";
 import { SCROLL_RESTORE_BUDGET_MS } from "@/shell/useScrollRestore";
 import { WorkspaceBridge } from "@/shell/workspaceBridge";
+import { saveSessionWorkspaceState } from "@/lib/sessionWorkspaceState";
 import { type BuiltInHarness, changedFile, startBuiltIns } from "@/test/builtInExtensions";
 import { configurationService } from "@/configuration/configurationService";
 import { PERSIST_VIEW_STATE_SETTING, SHOW_VIEW_MODE_SETTING, VIEW_ID } from "./extension";
@@ -64,6 +65,7 @@ afterEach(async () => {
   }
   cleanup();
   clearExpandStates();
+  localStorage.clear();
   await harness?.dispose();
 });
 
@@ -111,6 +113,19 @@ describe("Changes tab chrome", () => {
     expect(harness.registry.get(VIEW_ID)?.badge).toEqual({ value: 2, tooltip: "2 changed" });
     await harness.publish({ changedFiles: [] });
     expect(harness.registry.get(VIEW_ID)?.badge).toBeUndefined();
+  });
+
+  it("counts and lists only the session's view root, shown relative to it", async () => {
+    saveSessionWorkspaceState("conv_abc", { viewRoot: "src" });
+    await start({
+      files: [changedFile("src/app.ts"), changedFile("src/lib/util.ts"), changedFile("README.md")],
+    });
+    expect(harness.registry.get(VIEW_ID)?.badge).toEqual({ value: 2, tooltip: "2 changed" });
+    render(view());
+    expect(await screen.findByText("app.ts")).toBeInTheDocument();
+    expect(screen.getByText("util.ts")).toBeInTheDocument();
+    expect(screen.getByText("lib")).toBeInTheDocument();
+    expect(screen.queryByText("README.md")).toBeNull();
   });
 
   it("refreshes through the workspace, the button spinning and disabled while it runs", async () => {

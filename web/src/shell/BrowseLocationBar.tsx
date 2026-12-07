@@ -26,6 +26,11 @@ interface BrowseLocationBarProps {
   onNavigate: (absolutePath: string) => void;
   /** Message shown under the path when the last navigation was refused. */
   error?: string | null;
+  /**
+   * The highest folder Back one folder reaches, when it is not the workspace (a view root).
+   * Set, the bar does not roam outside it: the folder picker is off too.
+   */
+  floor?: string;
 }
 
 /**
@@ -57,12 +62,17 @@ export function BrowseLocationBar({
   reach,
   onNavigate,
   error,
+  floor,
 }: BrowseLocationBarProps) {
   const [open, setOpen] = useState(false);
-  const canRoam = canBrowseOutside && (reach?.unconfined ?? false) && hostId !== null;
+  const canRoam =
+    canBrowseOutside && (reach?.unconfined ?? false) && hostId !== null && floor === undefined;
   const parent = parentPath(current);
   const navigableParent =
-    parent !== null && (canRoam || pathIsWithin(parent, workspace)) ? parent : null;
+    parent !== null &&
+    (floor !== undefined ? pathIsWithin(parent, floor) : canRoam || pathIsWithin(parent, workspace))
+      ? parent
+      : null;
 
   if (!canRoam) {
     return (

@@ -747,6 +747,7 @@ function ViewLocationBar({
       reach={environment.data?.reachable ?? null}
       onNavigate={(path) => view.host?.navigate(conversationId, path)}
       error={location.error ?? null}
+      floor={location.floor}
     />
   );
 }

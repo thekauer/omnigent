@@ -42,6 +42,8 @@ export interface WorkspaceBridgeState {
   readonly rootPath?: string | null;
   /** Bumped whenever the session's file listings were invalidated (a turn ended, the server said so). */
   readonly filesRevision?: number;
+  /** Whether the viewer owns the session on screen (`workspace.setViewRoot` needs it); undefined: not known. */
+  readonly owner?: boolean;
 }
 
 /** The session has no filesystem environment (its listing answered 404). */
@@ -211,7 +213,8 @@ function sameState(left: WorkspaceBridgeState, right: WorkspaceBridgeState): boo
     (left.rootSessionId ?? null) === (right.rootSessionId ?? null) &&
     (left.agentCostsEnabled ?? false) === (right.agentCostsEnabled ?? false) &&
     left.rootPath === right.rootPath &&
-    (left.filesRevision ?? 0) === (right.filesRevision ?? 0)
+    (left.filesRevision ?? 0) === (right.filesRevision ?? 0) &&
+    left.owner === right.owner
   );
 }
 

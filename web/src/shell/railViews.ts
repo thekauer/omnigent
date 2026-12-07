@@ -219,6 +219,8 @@ export interface RailViewLocation {
   readonly path: string;
   readonly root: string;
   readonly error: string | undefined;
+  /** The highest folder Back one folder reaches (a view root); absent: the bar roams as before. */
+  readonly floor?: string;
 }
 
 export interface RailSearchInputValue {

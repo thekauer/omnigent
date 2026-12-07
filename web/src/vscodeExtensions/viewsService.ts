@@ -335,7 +335,12 @@ function fieldValuesOf(value: unknown, ids: readonly string[]): Readonly<Record<
 
 function locationOf(value: unknown): RailViewLocation | undefined {
   if (typeof value !== "object" || value === null) return undefined;
-  const { path, root, error } = value as { path?: unknown; root?: unknown; error?: unknown };
+  const { path, root, error, floor } = value as {
+    path?: unknown;
+    root?: unknown;
+    error?: unknown;
+    floor?: unknown;
+  };
   if (typeof path !== "string" || path === "" || typeof root !== "string" || root === "") {
     return undefined;
   }
@@ -343,6 +348,8 @@ function locationOf(value: unknown): RailViewLocation | undefined {
     path: path.slice(0, 4096),
     root: root.slice(0, 4096),
     error: textOf(error, MAX_VIEW_TEXT * 5) || undefined,
+    // Only a string floor: the bar reads it as a path to stay within.
+    ...(typeof floor === "string" && floor !== "" ? { floor: floor.slice(0, 4096) } : {}),
   });
 }
 
