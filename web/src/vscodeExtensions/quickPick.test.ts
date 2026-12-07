@@ -5,6 +5,8 @@ import {
   MAX_QUICK_PICK_ITEMS,
   MAX_QUICK_PICK_LABEL_LENGTH,
   MAX_QUICK_PICK_TEXT_LENGTH,
+  QUICK_PICK_DISMISS_COOLDOWN_MS,
+  QUICK_PICK_UNDRAWN_TIMEOUT_MS,
   quickPickOptions,
 } from "./quickPick";
 
@@ -156,5 +158,36 @@ describe("ExtensionQuickPicks", () => {
     expect(listener).toHaveBeenCalledTimes(2);
     registry.close(undefined);
     expect(listener).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("ExtensionQuickPicks guards", () => {
+  it("refuses a pick right after one was dismissed, and closes a pick nobody draws", async () => {
+    vi.useFakeTimers();
+    try {
+      let clock = 1_000;
+      const picks = new ExtensionQuickPicks(() => clock);
+      const request = { scopeId: "s", extensionName: "X", entries: Promise.resolve([]) } as never;
+      const first = picks.open(request);
+      picks.close(undefined);
+      await expect(first).resolves.toBeUndefined();
+      await expect(picks.open(request)).resolves.toBeUndefined();
+      clock += QUICK_PICK_DISMISS_COOLDOWN_MS;
+      const undrawn = picks.open(request);
+      vi.advanceTimersByTime(QUICK_PICK_UNDRAWN_TIMEOUT_MS);
+      await expect(undrawn).resolves.toBeUndefined();
+      clock += QUICK_PICK_DISMISS_COOLDOWN_MS;
+      const drawn = picks.open(request);
+      const drawnId = picks.getSnapshot()!.id;
+      picks.drawn(drawnId);
+      vi.advanceTimersByTime(QUICK_PICK_UNDRAWN_TIMEOUT_MS);
+      expect(picks.getSnapshot()).not.toBeNull();
+      picks.closeScope("s", drawnId + 1);
+      expect(picks.getSnapshot()).not.toBeNull();
+      picks.closeScope("s", drawnId);
+      await expect(drawn).resolves.toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

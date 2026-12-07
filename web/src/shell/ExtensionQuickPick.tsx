@@ -48,6 +48,24 @@ export function ExtensionQuickPick() {
   // The last pick this mount drew, kept while it closes so its focus can return.
   const lastShown = useRef<QuickPickRequest | null>(null);
   if (request && request.scopeId === scopeId) lastShown.current = request;
+  const drawnId = request && request.scopeId === scopeId ? request.id : undefined;
+  useEffect(() => {
+    if (drawnId !== undefined) extensionQuickPicks.drawn(drawnId);
+  }, [drawnId]);
+  // An unmounted picker closes its open pick, so the next call is not refused forever. The
+  // close waits a tick: React's development double effect (mount, cleanup, mount) must not
+  // close the pick that made this picker mount.
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      const drew = lastShown.current?.id;
+      setTimeout(() => {
+        if (!mounted.current && drew !== undefined) extensionQuickPicks.closeScope(scopeId, drew);
+      }, 0);
+    };
+  }, [scopeId]);
   const shown = lastShown.current;
   if (!shown || shown.scopeId !== scopeId) return null;
   const open = request !== null && request.scopeId === scopeId && request.id === shown.id;

@@ -124,9 +124,22 @@ interface PendingPick {
   readonly resolve: (value: unknown) => void;
 }
 
+/** After a pick closes without a choice, new picks are refused for this long (no re-open loop). */
+export const QUICK_PICK_DISMISS_COOLDOWN_MS = 3_000;
+/** A pick no mounted picker has drawn by then closes, so it cannot block later picks. */
+export const QUICK_PICK_UNDRAWN_TIMEOUT_MS = 10_000;
+
 /** The window's quick pick: one open at a time. */
 export class ExtensionQuickPicks {
   private pending: PendingPick | undefined;
+  private dismissedAt = -Infinity;
+  private undrawnTimer: ReturnType<typeof setTimeout> | undefined;
+
+  private readonly now: () => number;
+
+  constructor(now: () => number = Date.now) {
+    this.now = now;
+  }
   private requestedOnce = false;
   private nextId = 0;
   private readonly listeners = new Set<() => void>();
@@ -158,6 +171,10 @@ export class ExtensionQuickPicks {
       warn("showQuickPick: another pick is open; this one is not shown");
       return Promise.resolve(undefined);
     }
+    if (this.now() - this.dismissedAt < QUICK_PICK_DISMISS_COOLDOWN_MS) {
+      warn("showQuickPick: a pick was just dismissed; this one is not shown");
+      return Promise.resolve(undefined);
+    }
     this.requestedOnce = true;
     const id = ++this.nextId;
     // A failed item source closes the pick; the caller's promise resolves undefined.
@@ -167,8 +184,31 @@ export class ExtensionQuickPicks {
     });
     return new Promise<unknown>((resolve) => {
       this.pending = { request: { ...request, id }, resolve };
+      this.undrawnTimer = setTimeout(() => {
+        if (this.pending?.request.id === id) this.close(undefined);
+      }, QUICK_PICK_UNDRAWN_TIMEOUT_MS);
       this.publish();
     });
+  }
+
+  /** A mounted picker drew pick `id`: it no longer times out undrawn. */
+  drawn(id: number): void {
+    if (this.pending?.request.id === id && this.undrawnTimer !== undefined) {
+      clearTimeout(this.undrawnTimer);
+      this.undrawnTimer = undefined;
+    }
+  }
+
+  /** Closes any open pick and forgets the last dismissal (tests). */
+  reset(): void {
+    this.close(undefined);
+    this.dismissedAt = -Infinity;
+  }
+
+  /** The picker of `scopeId` that drew pick `id` unmounted: that pick closes with no choice. */
+  closeScope(scopeId: string, id: number): void {
+    const request = this.pending?.request;
+    if (request?.scopeId === scopeId && request.id === id) this.close(undefined);
   }
 
   /** Closes the open pick with `value` (undefined for none); a closed one ignores it. */
@@ -176,6 +216,9 @@ export class ExtensionQuickPicks {
     const pending = this.pending;
     if (!pending) return;
     this.pending = undefined;
+    if (this.undrawnTimer !== undefined) clearTimeout(this.undrawnTimer);
+    this.undrawnTimer = undefined;
+    if (value === undefined) this.dismissedAt = this.now();
     pending.resolve(value);
     this.publish();
   }

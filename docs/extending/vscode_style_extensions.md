@@ -1385,7 +1385,10 @@ account? })`, `.updateLabels(sessionId, url, { add, remove })`,
       the rule `env.openExternal` uses, in `envApi.ts`). A pick opens when the user has just
       clicked, picked from a menu or pressed a key, and not from a timer or a load. Chrome keeps
       that activation for a few seconds, so an extension that waits longer before calling is
-      refused and must ask again from the user's action.
+      refused and must ask again from the user's action. After a pick closes without a choice,
+      new picks are refused for 3 s (no re-open loop on dismissal); a pick no mounted picker draws
+      within 10 s closes, and an unmounted picker closes its open pick, so one stuck pick never
+      blocks later ones.
     - Matching: the query matches labels always, descriptions only with `matchOnDescription`
       (the shared quick pick item gains an optional `matchDescription`, undefined as before), and
       details only with `matchOnDetail`.

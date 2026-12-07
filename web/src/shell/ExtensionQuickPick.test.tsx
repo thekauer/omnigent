@@ -5,7 +5,7 @@ import { checkQuickPickItems, extensionQuickPicks } from "@/vscodeExtensions/qui
 import { ExtensionQuickPick } from "./ExtensionQuickPick";
 
 afterEach(() => {
-  extensionQuickPicks.close(undefined);
+  extensionQuickPicks.reset();
   cleanup();
 });
 
@@ -62,7 +62,7 @@ describe("ExtensionQuickPick", () => {
     fireEvent.change(query, { target: { value: "zebra" } });
     expect(await screen.findByText("No matching items")).toBeInTheDocument();
     cleanup();
-    extensionQuickPicks.close(undefined);
+    extensionQuickPicks.reset();
     openPick([{ label: "Alpha", description: "zebra" }], { matchOnDescription: true });
     render(<ExtensionQuickPick />);
     await screen.findByText("Alpha");
