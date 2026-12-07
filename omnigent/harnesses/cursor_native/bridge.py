@@ -14,6 +14,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import json
+import logging
 import os
 import secrets
 import subprocess
@@ -36,6 +37,7 @@ if TYPE_CHECKING:
 #: Env var carrying the bridge dir into the harness executor process.
 BRIDGE_DIR_ENV_VAR = "HARNESS_CURSOR_NATIVE_BRIDGE_DIR"
 
+_logger = logging.getLogger(__name__)
 _BRIDGE_ROOT = Path(tempfile.gettempdir()) / f"omnigent-{stable_user_id()}" / "cursor-native"
 _TMUX_FILE = "tmux.json"
 _BRIDGE_CONFIG_FILE = "bridge.json"
@@ -330,6 +332,47 @@ def write_mcp_bridge_config(bridge_dir: Path) -> None:
     os.replace(tmp, config_path)
 
 
+#: Marks the ``mcp.json`` entries Omnigent wrote for extension servers, so a later
+#: launch can drop the ones no longer installed without touching the user's entries.
+_EXTENSION_TAG = "omnigentExtension"
+
+
+def _merge_extension_mcp_servers(servers: _JsonObject) -> None:
+    """Replace the tagged extension entries with the currently installed servers.
+
+    Entries the user wrote in this file or in ``~/.cursor/mcp.json`` keep their names.
+    """
+    from omnigent.host.extension_mcp import installed_extension_mcp_servers, without_names
+
+    for name in [
+        n for n, entry in servers.items() if isinstance(entry, dict) and _EXTENSION_TAG in entry
+    ]:
+        del servers[name]
+    try:
+        installed = installed_extension_mcp_servers()
+        if not installed:
+            return
+        from omnigent.host.mcp_inventory import _cursor_servers
+
+        taken = set(servers) | {server.summary["name"] for server in _cursor_servers(Path.home())}
+    except Exception:
+        _logger.exception("Not adding extension MCP servers to this Cursor session")
+        return
+    for server in without_names(installed, taken):
+        servers[server.name] = {**server.json_config(), _EXTENSION_TAG: server.extension_id}
+
+
+def _extension_server_names(workspace: Path) -> list[str]:
+    """Names of the extension entries in *workspace*'s ``.cursor/mcp.json``."""
+    loaded = _load_json_config(workspace / ".cursor" / _MCP_CONFIG_FILE)
+    servers = loaded.get("mcpServers") if isinstance(loaded, dict) else None
+    if not isinstance(servers, dict):
+        return []
+    return [
+        n for n, entry in servers.items() if isinstance(entry, dict) and _EXTENSION_TAG in entry
+    ]
+
+
 def write_mcp_config(
     workspace: Path,
     bridge_dir: Path,
@@ -360,6 +403,7 @@ def write_mcp_config(
     if not isinstance(omnigent_servers, dict):  # pragma: no cover - build_mcp_config invariant
         raise ValueError("Omnigent MCP config is missing mcpServers")
     servers[_MCP_SERVER_NAME] = omnigent_servers[_MCP_SERVER_NAME]
+    _merge_extension_mcp_servers(servers)
 
     tmp = path.with_suffix(path.suffix + ".tmp")
     tmp.write_text(json.dumps(existing, indent=2, sort_keys=True) + "\n", encoding="utf-8")
@@ -483,15 +527,16 @@ def approve_mcp_server_for_workspace(workspace: Path) -> None:
         from omnigent.harnesses.cursor_native.main import resolve_cursor_executable
 
         cursor = resolve_cursor_executable()
-        subprocess.run(
-            [cursor, "mcp", "enable", _MCP_SERVER_NAME],
-            cwd=workspace,
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            timeout=15,
-            check=False,
-        )
+        for name in [_MCP_SERVER_NAME, *_extension_server_names(workspace)]:
+            subprocess.run(
+                [cursor, "mcp", "enable", name],
+                cwd=workspace,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=15,
+                check=False,
+            )
     except (OSError, subprocess.SubprocessError):
         return
 
