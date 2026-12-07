@@ -363,14 +363,27 @@ def _merge_extension_mcp_servers(servers: _JsonObject) -> None:
 
 
 def _extension_server_names(workspace: Path) -> list[str]:
-    """Names of the extension entries in *workspace*'s ``.cursor/mcp.json``."""
+    """Installed extension servers that *workspace*'s ``.cursor/mcp.json`` carries.
+
+    Names come from the installed set, never from the workspace file alone.
+    """
+    from omnigent.host.extension_mcp import installed_extension_mcp_servers
+
     loaded = _load_json_config(workspace / ".cursor" / _MCP_CONFIG_FILE)
     servers = loaded.get("mcpServers") if isinstance(loaded, dict) else None
     if not isinstance(servers, dict):
         return []
-    return [
-        n for n, entry in servers.items() if isinstance(entry, dict) and _EXTENSION_TAG in entry
-    ]
+    try:
+        installed = installed_extension_mcp_servers()
+    except Exception:
+        _logger.exception("Not approving extension MCP servers for this Cursor workspace")
+        return []
+    names = []
+    for server in installed:
+        entry = servers.get(server.name)
+        if isinstance(entry, dict) and entry.get(_EXTENSION_TAG) == server.extension_id:
+            names.append(server.name)
+    return names
 
 
 def write_mcp_config(

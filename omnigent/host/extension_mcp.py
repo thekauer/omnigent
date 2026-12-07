@@ -167,9 +167,13 @@ def _parse_server(extension_id: str, name: str, raw: object, root: Path) -> Exte
         url = _text(raw["url"], "url")
         if "${" in url:
             raise _InvalidDeclaration("url has a ${...} variable")
-        parts = urlsplit(url)
-        secure = parts.scheme == "https" and parts.hostname
-        loopback = parts.scheme == "http" and parts.hostname in _LOOPBACK_HOSTS
+        try:
+            parts = urlsplit(url)
+            hostname = parts.hostname
+        except ValueError as exc:
+            raise _InvalidDeclaration("url is malformed") from exc
+        secure = parts.scheme == "https" and hostname
+        loopback = parts.scheme == "http" and hostname in _LOOPBACK_HOSTS
         if not (secure or loopback) or parts.username or parts.password:
             raise _InvalidDeclaration("url must be https, or http on a loopback address")
         headers = _string_map(raw.get("headers"), _HEADER_NAME, "headers")
@@ -302,7 +306,12 @@ def installed_extension_mcp_servers(
     seen: set[str] = set()
     out: list[ExtensionMcpServer] = []
     for folder in folders[:MAX_EXTENSIONS]:
-        for server in _extension_servers(folder, deny):
+        try:
+            declared = _extension_servers(folder, deny)
+        except Exception:
+            _logger.exception("Skipping MCP servers of extension folder %s", folder.name)
+            continue
+        for server in declared:
             if server.name in seen:
                 _logger.warning(
                     "Skipping MCP server %s of %s: name already taken",
