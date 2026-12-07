@@ -276,8 +276,11 @@ def _extension_servers(found: list[ConfiguredMcpServer]) -> list[ConfiguredMcpSe
         harnesses.insert(0, "claude")
     out: list[ConfiguredMcpServer] = []
     for harness in harnesses:
+        # Claude namespaces plugin servers, so only plain names clash.
         taken = {
-            server.summary["name"] for server in found if server.summary["harness"] == harness
+            server.summary["name"]
+            for server in found
+            if server.summary["harness"] == harness and "plugin" not in server.summary
         }
         for server in servers:
             if server.name in taken:

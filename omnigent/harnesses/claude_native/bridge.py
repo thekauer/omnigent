@@ -3127,11 +3127,11 @@ def url_component(value: str) -> str:
 _OMNIGENT_DISALLOWED_TOOLS: tuple[str, ...] = ()
 
 
-def _add_extension_mcp_servers(mcp_config: _JsonObject) -> None:
+def _add_extension_mcp_servers(mcp_config: _JsonObject, workspace: Path | None) -> None:
     """Add the servers installed extensions declare, next to the relay.
 
     ``--mcp-config`` wins over the user's own config, so a name the user already
-    defines is left to the user's definition.
+    defines (user, project or local scope) is left to the user's definition.
     """
     from omnigent.host.extension_mcp import installed_extension_mcp_servers, without_names
 
@@ -3140,13 +3140,20 @@ def _add_extension_mcp_servers(mcp_config: _JsonObject) -> None:
         servers = installed_extension_mcp_servers()
         if not servers or not isinstance(table, dict):
             return
-        from omnigent.host.mcp_inventory import _claude_servers
+        from omnigent.host.mcp_inventory import _claude_servers, _read_config, _servers_in
 
         user_names = {
             server.summary["name"]
             for server in _claude_servers(Path.home(), os.environ)
             if "plugin" not in server.summary
         }
+        if workspace is not None:
+            user_names.update(_servers_in(_read_config(workspace / ".mcp.json", "claude")))
+            configured = os.environ.get("CLAUDE_CONFIG_DIR")
+            config_dir = Path(configured).expanduser() if configured else Path.home()
+            projects = (_read_config(config_dir / ".claude.json", "claude") or {}).get("projects")
+            project = projects.get(str(workspace)) if isinstance(projects, dict) else None
+            user_names.update(_servers_in(project if isinstance(project, dict) else None))
     except Exception:
         _logger.exception("Not adding extension MCP servers to this Claude session")
         return
@@ -3259,7 +3266,7 @@ def augment_claude_args(
             _logger.warning(MANAGED_MCP_RELAY_MISSING_WARNING)
     else:
         mcp_config = build_mcp_config(bridge_dir, python_executable=python_executable)
-        _add_extension_mcp_servers(mcp_config)
+        _add_extension_mcp_servers(mcp_config, workspace)
         args.extend(["--mcp-config", json.dumps(mcp_config, separators=(",", ":"))])
     args.extend(["--settings", str(settings_path)])
     args = _merge_append_system_prompt(args, append_system_prompt, bridge_dir=bridge_dir)

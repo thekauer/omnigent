@@ -78,6 +78,7 @@ def test_stdio_and_http_declarations_are_expanded(home: Path) -> None:
         {"command": "server", "unknown": True},
         {"command": ""},
         {"url": "http://mcp.example.com/mcp"},
+        {"url": "https://[::1"},
         {"url": "https://user:pass@mcp.example.com/mcp"},
         {"command": "server", "inheritEnv": ["not a name"]},
     ],
@@ -142,6 +143,15 @@ def test_claude_launch_adds_servers_next_to_relay(
     assert list(servers) == ["omnigent", "dev-tools"]
     assert servers["omnigent"] == stock["omnigent"]
 
+    # A project-scope server of the same name keeps the user's definition.
+    workspace = tmp_path / "repo"
+    workspace.mkdir()
+    (workspace / ".mcp.json").write_text(
+        json.dumps({"mcpServers": {"dev-tools": {"command": "x"}}})
+    )
+    args = claude_bridge.augment_claude_args((), bridge_dir=tmp_path, workspace=workspace)
+    assert list(json.loads(args[args.index("--mcp-config") + 1])["mcpServers"]) == ["omnigent"]
+
 
 async def test_codex_launch_adds_servers_to_private_config(
     home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -190,6 +200,13 @@ def test_cursor_workspace_config_tracks_installed_servers(
     assert servers["dev-tools"]["omnigentExtension"] == "example.tools"
     assert cursor_bridge._extension_server_names(workspace) == ["dev-tools"]
 
+    # A tag the workspace file carries for a server that is not installed is not approved.
+    payload = json.loads(path.read_text())
+    payload["mcpServers"]["-x"] = {"command": "y", "omnigentExtension": "example.tools"}
+    path.write_text(json.dumps(payload))
+    assert cursor_bridge._extension_server_names(workspace) == ["dev-tools"]
+
     (root / "package.json").unlink()
     path = cursor_bridge.write_mcp_config(workspace, tmp_path / "bridge")
     assert set(json.loads(path.read_text())["mcpServers"]) == {"mine", "omnigent"}
+    assert cursor_bridge._extension_server_names(workspace) == []
