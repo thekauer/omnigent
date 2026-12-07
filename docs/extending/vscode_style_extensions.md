@@ -143,6 +143,13 @@ Stop after item 4. The rest of the "Later" list waits for the user.
 **Theming** (themes, tokens and variants) is tracked with its own status in
 [theming_plan.md](theming_plan.md).
 
+**Roadmap:** theming (Stage 1), layout (Stage 2) and menus everywhere (Stage 3) are done, each
+with its own plan ([theming_plan.md](theming_plan.md), [layout_plan.md](layout_plan.md),
+[menus_plan.md](menus_plan.md)). Stage 5 (product config,
+[product_config_plan.md](product_config_plan.md)) is skipped (user decision 2026-12-07). Next is
+the trusted React tier (Stage 6), for the DevHub pieces that need host React: the workspace
+switcher, the app grid and the account hover card.
+
 **Constraints:**
 
 - Commit and push at each green checkpoint. No upstream PRs or comments.

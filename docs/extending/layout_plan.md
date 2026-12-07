@@ -92,9 +92,11 @@ Paths are relative to the omnigent repo root unless they start with `my-extensio
 
 ## Context
 
-- Roadmap after theming: **layout** (this plan), then menus everywhere, product config, and the
-  trusted React tier (Theia-style: products and built-ins may supply React, third-party
-  extensions stay plain data).
+- Roadmap after theming: **layout** (this plan), then menus everywhere, then the trusted React
+  tier (Stage 6; Theia-style: products and built-ins may supply React, third-party extensions
+  stay plain data), for the DevHub pieces that need host React: the workspace switcher, the app
+  grid and the account hover card. Stage 5 (product config,
+  [product_config_plan.md](product_config_plan.md)) is skipped (user decision 2026-12-07).
 - Design driver: the DevHub redesign (`my-extensions/designs/omnigent-session-redesign/`). Its
   layout items left unmatched by M11: an icon rail (activity bar), a product top bar, a narrower
   sidebar, a hidden "New session" row; also the Inbox, Automations and Canvas sidebar views, the

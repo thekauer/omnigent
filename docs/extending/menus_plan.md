@@ -140,9 +140,11 @@ Line numbers are from `fe8c061888`; "~" marks one read from a search offset.
 
 ## Context
 
-- Roadmap: theming (done), layout (done), **menus everywhere** (this plan), then product config,
-  then the trusted React tier (Theia-style: products and built-ins may supply React, third-party
-  extensions stay plain data). No App Builder work.
+- Roadmap: theming (done), layout (done), **menus everywhere** (this plan), then the trusted
+  React tier (Stage 6; Theia-style: products and built-ins may supply React, third-party
+  extensions stay plain data), for the DevHub pieces that need host React: the workspace
+  switcher, the app grid and the account hover card. Stage 5 (product config,
+  [product_config_plan.md](product_config_plan.md)) is skipped (user decision 2026-12-07). No App Builder work.
 - User preferences that shape every choice: VS Code's model and names; generic, product-level
   mechanisms; settings in the settings JSON, no new Settings UI rows; built-in UI is itself
   extensions, hideable or replaceable by products; development cost carries little weight.

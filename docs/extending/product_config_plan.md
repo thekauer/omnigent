@@ -1,5 +1,9 @@
 # Product config plan: one place for a product to shape the whole UI (Stage 5)
 
+Status: Skipped (user decision 2026-12-07). Kept for reference; not planned.
+Why: for the dev plugin it adds little, since `dev/product.json` already covers themes, settings,
+layout and menus, and the rest would serve hypothetical other products.
+
 Proposed, not yet reviewed. Nothing here is implemented. Stage 1 (theming) is
 [theming_plan.md](theming_plan.md), Stage 2 (layout) is [layout_plan.md](layout_plan.md), Stage 3
 (menus) is [menus_plan.md](menus_plan.md); the extension API is
