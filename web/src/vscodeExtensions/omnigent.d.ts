@@ -232,6 +232,84 @@ declare module "omnigent" {
     dispose: () => void;
   }
 
+  /** Which side of the composer's workspace bar an item sits on, as `StatusBarAlignment`. */
+  export enum ComposerItemAlignment {
+    /** After the host's chips on the left (the workspace, the branch, the pull request chip). */
+    Left = 1,
+    /** Before the host's task indicators and context ring on the right. */
+    Right = 2,
+  }
+
+  /** A composer item's emphasis; there is no destructive tone. */
+  export type ComposerItemTone = "default" | "warning" | "error";
+
+  /** As `vscode.AccessibilityInformation`; the host uses the label only. */
+  export interface AccessibilityInformation {
+    /** Plain text; the host truncates it to 200 characters. */
+    label: string;
+    role?: string;
+  }
+
+  /** One row of a {@link ComposerItemTooltip}. */
+  export interface ComposerItemTooltipRow {
+    /** An allowed item icon name (as a view's icon); a host chip's icon is dropped. */
+    icon?: string;
+    /** Plain text, single line, at most 120 characters. */
+    label: string;
+    /** Plain text, single line, at most 120 characters. */
+    description?: string;
+    /** Run when the row is picked: one of the extension's own commands or a built-in one. */
+    command?: string | Command;
+  }
+
+  /** A list tooltip: the host draws it as a hover list (and in the summary's list). */
+  export interface ComposerItemTooltip {
+    /** Plain text, at most 120 characters. */
+    title?: string;
+    /** At most 20 rows; the rest are dropped. */
+    rows: ComposerItemTooltipRow[];
+  }
+
+  /**
+   * A short item in the composer's workspace bar, as VS Code's status bar item: one per window,
+   * drawn in the composer of the session on screen (`workspace.activeSessionId`) to its owner,
+   * never on a landing, pending or side chat composer. When the items don't fit, the host
+   * collapses a {@link group} into one summary item (the group's icon and item count) whose
+   * list shows each item; items without a group hide, lowest priority first. On a phone the
+   * items fold into the chat header's menu, one row per group. The host shows the extension's
+   * name in every tooltip and list. An extension has at most 10 composer items.
+   */
+  export interface ComposerItem {
+    /** `<extension id>:<id>`; the id given at creation or a generated one. */
+    readonly id: string;
+    readonly alignment: ComposerItemAlignment;
+    /** Higher priority sits further left, as in the status bar. */
+    readonly priority: number | undefined;
+    /**
+     * Plain text, single line, at most 32 characters (control and bidi characters dropped).
+     * A text that reads like a host chip (a pull request number such as `#12`, `3 PRs`, a
+     * context percentage, the workspace's folder, branch or worktree) is not drawn.
+     */
+    text: string;
+    /** An allowed item icon name; the host chips' icons (`git-branch`, ...) are refused. */
+    icon: string | undefined;
+    /** Plain text (at most 200 characters) or a list drawn as a hover list. */
+    tooltip: string | ComposerItemTooltip | undefined;
+    tone: ComposerItemTone | undefined;
+    /** As {@link SessionHeaderItem.color}; over the tone's colour. */
+    color: string | ThemeColor | undefined;
+    /** Run on click: one of the extension's own commands or a built-in one. */
+    command: string | Command | undefined;
+    /** One of the extension's `contributes.composerItemGroups` ids; items of a group collapse together. */
+    group: string | undefined;
+    accessibilityInformation: AccessibilityInformation | undefined;
+    /** Show the item. New items are hidden until shown. */
+    show: () => void;
+    hide: () => void;
+    /** Remove the item for good. */
+    dispose: () => void;
+  }
+
   /**
    * A colour of the theme by id, as `vscode.ThemeColor`: a registry token id
    * (`muted-foreground`, `primary`, ...) or one of this extension's own
@@ -943,6 +1021,23 @@ declare module "omnigent" {
       region?: TitleBarRegion,
       priority?: number,
     ): TitleBarItem;
+
+    /**
+     * Create a composer item, as `createStatusBarItem`.
+     *
+     * @param id Identifier of the item, unique within the extension.
+     * @param alignment Defaults to {@link ComposerItemAlignment.Left}.
+     * @param priority Higher sits further left.
+     */
+    export function createComposerItem(
+      id: string,
+      alignment?: ComposerItemAlignment,
+      priority?: number,
+    ): ComposerItem;
+    export function createComposerItem(
+      alignment?: ComposerItemAlignment,
+      priority?: number,
+    ): ComposerItem;
 
     /**
      * Give a view the extension contributes (`contributes.views`) its data. Its

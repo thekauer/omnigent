@@ -275,6 +275,7 @@ import { useSandboxLaunchSelectionCheck } from "@/hooks/useSandboxLaunchSelectio
 import { useRememberSandboxSessionCatalog } from "@/hooks/useSandboxSessionCatalog";
 import { ComposerWorkspaceStatus } from "@/components/composer/ComposerWorkspaceStatus";
 import { ComposerPrLink } from "@/components/composer/ComposerPrLink";
+import { ComposerItemsSlot, useComposerItemsView } from "@/components/composer/ComposerItemsSlot";
 import { ComposerContextRing } from "@/components/composer/ComposerContextRing";
 import { useComposerGitStatus } from "@/hooks/useComposerGitStatus";
 import { composerContextFromLabels } from "@/lib/composerContextAdapters";
@@ -2911,6 +2912,16 @@ function ComposerImpl(
   // Keep desktop's fast-type affordance, but let mobile users explicitly tap
   // the composer when switching back from Terminal or changing sessions.
   const isMobile = useIsMobileViewport();
+  // Extension items in the workspace bar: the session on screen, its owner, desktop only.
+  const composerItemsView = useComposerItemsView({
+    sessionId: isMobile ? null : composerSessionId,
+    owner: isOwnerLevel(permissionLevel),
+    hostTexts: [
+      composerWorkspace?.split("/").filter(Boolean).pop(),
+      composerGit.branch,
+      composerGit.worktreePath?.split("/").filter(Boolean).pop(),
+    ],
+  });
   const preventsKeyboardSubmit = isMobile;
   const isMobileRef = useRef(isMobile);
   isMobileRef.current = isMobile;
@@ -4545,6 +4556,7 @@ function ComposerImpl(
               creationBranch={composerGit.creationBranch}
               showWorktree={composerGit.isWorktree === true}
             />
+            <ComposerItemsSlot view={composerItemsView} slot="before" />
             <ComposerPrLink
               state={composerGit.githubState}
               prCount={composerGit.prCount}
@@ -4555,7 +4567,9 @@ function ComposerImpl(
               onOpen={openComposerGithubTab}
               conversationId={composerSessionId ?? undefined}
             />
+            <ComposerItemsSlot view={composerItemsView} slot="after" />
             <div className="ml-auto flex min-w-0 shrink-0 items-center gap-1">
+              <ComposerItemsSlot view={composerItemsView} slot="right" />
               <div
                 data-testid="composer-task-indicators"
                 className="flex items-center gap-0 empty:hidden"

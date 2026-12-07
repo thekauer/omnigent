@@ -1,6 +1,7 @@
 // Window-wide views: registers the views extensions contribute in the rail's view
 // registry, keeps each view's title actions in step with the context keys, keeps
 // each view's filter text per chat session, and backs `window.createTreeView`.
+import { type ComposerItemRegistry, composerItems as windowComposerItems } from "./composerItems";
 import {
   type ContributedTitleBarEntry,
   contributedTitleBarEntries,
@@ -173,6 +174,8 @@ export interface ViewsWorkspace {
 
 export interface ViewsServiceOptions {
   registry: RailViewRegistry;
+  /** Where contributed composer item groups go; the window's by default. */
+  composerItems?: ComposerItemRegistry;
   /** Where contributed view containers go; the window's by default. */
   containers?: ViewContainerRegistry;
   /** Where other extensions' side bar navigation entries go; the window's by default. */
@@ -686,6 +689,14 @@ export class ViewsService {
       { builtIn },
     );
     for (const entry of contributions.viewsWelcome) this.welcome.push({ extensionId, entry });
+    const composerRegistry = this.options.composerItems ?? windowComposerItems;
+    const removeComposerGroups = composerRegistry.registerGroups(
+      extensionId,
+      contributions.composerItemGroups,
+    );
+    const removeComposerBuiltIns = builtIn
+      ? composerRegistry.registerBuiltIns(contributions.composerItems)
+      : () => {};
     const removeContainers = contributions.viewsContainers.map((container) =>
       this.containers.register({ ...container, extensionId, builtIn }),
     );
@@ -749,6 +760,8 @@ export class ViewsService {
     }
     this.refreshActions();
     return () => {
+      removeComposerGroups();
+      removeComposerBuiltIns();
       for (const remove of removeContainers) remove();
       for (let index = this.welcome.length - 1; index >= 0; index -= 1) {
         if (this.welcome[index].extensionId === extensionId) this.welcome.splice(index, 1);

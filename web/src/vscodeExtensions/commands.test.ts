@@ -78,6 +78,15 @@ describe("CommandRegistry", () => {
     expect(commandIdProblem("acme.tools", "acme.tools.listHosts")).toBeUndefined();
   });
 
+  it("names a command's owner, for the page's commands", () => {
+    const registry = new CommandRegistry();
+    registry.register("acme.tools", "acme.tools.open", () => {});
+    registry.register("omnigent.workbench", "omnigent.thing", () => {}, { builtIn: true });
+    expect(registry.ownerOf("acme.tools.open")).toBe("acme.tools");
+    expect(registry.ownerOf("omnigent.thing")).toBe("omnigent.workbench");
+    expect(registry.ownerOf("acme.tools.missing")).toBeUndefined();
+  });
+
   it("runs only built-in commands for the shell", async () => {
     const node = nodeRoute({ "pub.b.node": "pub.b" });
     const registry = new CommandRegistry(node);

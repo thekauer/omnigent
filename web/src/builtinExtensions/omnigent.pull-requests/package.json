@@ -13,6 +13,13 @@
   ],
   "browser": "./extension.ts",
   "contributes": {
+    "composerItems": [
+      {
+        "builtInItem": "pullRequests",
+        "alignment": "left",
+        "priority": 1000
+      }
+    ],
     "views": {
       "omnigent.rightPanel": [
         {

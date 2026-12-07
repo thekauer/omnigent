@@ -63,6 +63,7 @@ export const OMNIGENT_API_EXPORTS = [
   "ThemeColor",
   "ColorThemeKind",
   "env",
+  "ComposerItemAlignment",
 ] as const;
 
 /** Files an extension may import; everything else in its folder is not served. */

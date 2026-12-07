@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { isIndentedSibling } from "@/lib/sessionFamilies";
 import {
   ArrowLeftIcon,
@@ -62,6 +62,12 @@ import { MOBILE_GLASS_SURFACE } from "./mobileGlass";
 import { MenuBadge } from "./MenuBadge";
 import { PhoneMenuViewItems, usePhoneMenuViews } from "./PhoneMenuViewItems";
 import { FoldedTitleBarMenuItems, useFoldedTitleBarItems } from "./TitleBar";
+import {
+  FoldedComposerItemsMenuItems,
+  FoldedComposerItemsSheet,
+  type FoldedComposerItemRow,
+  useFoldedComposerItems,
+} from "@/components/composer/ComposerItemsSlot";
 import { TerminalSplitControls } from "./TerminalSplitControls";
 import { ViewModeMenuItems, ViewModeToggle } from "./ViewModeToggle";
 import { SidebarOpenButton } from "./SidebarOpenButton";
@@ -413,6 +419,13 @@ export function ChatHeader({
   // A phone has no title bar: its actionable items fold into this menu (layout plan L9).
   const foldedTitleBarItems = useFoldedTitleBarItems();
   const foldedTitleBar = isMobile && foldedTitleBarItems.length > 0;
+  // A phone has no workspace bar either: composer items fold in as one row per group.
+  const foldedComposerItems = useFoldedComposerItems({
+    sessionId: conversationId,
+    owner: !!actionConversation,
+    enabled: isMobile && !pending,
+  });
+  const [composerItemsRow, setComposerItemsRow] = useState<FoldedComposerItemRow | null>(null);
   // The secondary side bar's other views, each a drawer of its own on a phone.
   const phoneMenuViews = usePhoneMenuViews();
   useCanvasHeaderPaletteCommands(canvas);
@@ -586,12 +599,20 @@ export function ChatHeader({
   // The phone menu's rows after the session's own: the workspace entries, the title bar's, then
   // the third-party `chat/title` entries.
   const phoneMenuItems =
-    workspaceItems || foldedTitleBar || chatTitlePhone.length > 0 ? (
+    workspaceItems ||
+    foldedTitleBar ||
+    foldedComposerItems.length > 0 ||
+    chatTitlePhone.length > 0 ? (
       <>
         {workspaceItems}
         {foldedTitleBar && (
           <FoldedTitleBarMenuItems items={foldedTitleBarItems} separated={!!workspaceItems} />
         )}
+        <FoldedComposerItemsMenuItems
+          rows={foldedComposerItems}
+          separated={!!workspaceItems || foldedTitleBar}
+          onOpen={setComposerItemsRow}
+        />
         {conversationId && (
           <ChatTitlePhoneItems
             items={chatTitlePhone}
@@ -1005,6 +1026,10 @@ export function ChatHeader({
         {/* Mobile-only session-actions kebab, rightmost in the cluster. Same
             menu the desktop breadcrumb hangs off its title. */}
         {isMobile && conversationMenu}
+        <FoldedComposerItemsSheet
+          row={isMobile ? composerItemsRow : null}
+          onClose={() => setComposerItemsRow(null)}
+        />
         {canvas && !canvas.compact && (
           <>
             <Button

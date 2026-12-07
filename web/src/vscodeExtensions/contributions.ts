@@ -37,6 +37,14 @@ import {
   type ViewContainerLocation,
 } from "@/workbench/viewContainers";
 import { isBuiltInViewName } from "@/workbench/builtInViewNames";
+import {
+  type BuiltInComposerItem,
+  ComposerItemAlignment,
+  type ComposerItemGroup,
+  composerPlainText,
+  HOST_CHIP_ICONS,
+  MAX_COMPOSER_ITEM_GROUPS_PER_EXTENSION,
+} from "./composerItems";
 
 export { RIGHT_PANEL_CONTAINER };
 export {
@@ -164,6 +172,10 @@ export interface ExtensionContributions {
   readonly theming: ThemeContributions;
   /** `contributes.configuration` and `.configurationDefaults` (configuration/). */
   readonly configuration: ConfigurationContributions;
+  /** `contributes.composerItemGroups`: the groups composer items collapse into. */
+  readonly composerItemGroups: readonly ComposerItemGroup[];
+  /** `contributes.composerItems`, built-ins only: a built-in chip's place among the items. */
+  readonly composerItems: readonly BuiltInComposerItem[];
 }
 
 export interface ParseContributionsOptions {
@@ -191,6 +203,8 @@ export const EMPTY_CONTRIBUTIONS: ExtensionContributions = Object.freeze({
   keybindings: [],
   theming: EMPTY_THEME_CONTRIBUTIONS,
   configuration: EMPTY_CONFIGURATION_CONTRIBUTIONS,
+  composerItemGroups: [],
+  composerItems: [],
 });
 
 const MAX_HINT_LENGTH = 300;
@@ -438,6 +452,96 @@ function parseViewsContainers(
   return containers;
 }
 
+/** `contributes.composerItemGroups`: `[{ id, label, icon? }]`, ids under the extension's. */
+function parseComposerItemGroups(
+  extensionId: string,
+  raw: unknown,
+  warnings: string[],
+): ComposerItemGroup[] {
+  const groups: ComposerItemGroup[] = [];
+  if (raw === undefined) return groups;
+  if (!Array.isArray(raw)) {
+    warnings.push('"contributes.composerItemGroups" must be an array');
+    return groups;
+  }
+  if (raw.length > MAX_COMPOSER_ITEM_GROUPS_PER_EXTENSION) {
+    warnings.push(
+      `contributes.composerItemGroups: at most ${MAX_COMPOSER_ITEM_GROUPS_PER_EXTENSION} groups; ignoring the rest`,
+    );
+  }
+  raw.slice(0, MAX_COMPOSER_ITEM_GROUPS_PER_EXTENSION).forEach((entry: unknown, index) => {
+    const where = `contributes.composerItemGroups[${index}]`;
+    if (!isRecord(entry)) {
+      warnings.push(`${where} must be an object`);
+      return;
+    }
+    const { id } = entry;
+    if (!isExtensionViewId(id) || !id.startsWith(`${extensionId}.`)) {
+      warnings.push(`${where}: "id" must be "${extensionId}.<name>"`);
+      return;
+    }
+    if (groups.some((group) => group.id === id)) {
+      warnings.push(`${where}: duplicate group id ${id}`);
+      return;
+    }
+    const label = composerPlainText(entry.label, MAX_NAME_LENGTH);
+    if (label === "") {
+      warnings.push(`${where}: "label" must be a non-empty string`);
+      return;
+    }
+    let icon = iconOf(entry.icon, where, warnings);
+    if (icon !== undefined && HOST_CHIP_ICONS.has(icon)) {
+      warnings.push(`${where}: icon "${icon}" is a host chip's; using none`);
+      icon = undefined;
+    }
+    groups.push(Object.freeze({ id, extensionId, label, icon }));
+  });
+  return groups;
+}
+
+const BUILT_IN_COMPOSER_ITEMS = new Set(["pullRequests"]);
+
+/** `contributes.composerItems`, built-ins only: `[{ builtInItem, alignment?, priority? }]`. */
+function parseBuiltInComposerItems(
+  raw: unknown,
+  builtIn: boolean,
+  warnings: string[],
+): BuiltInComposerItem[] {
+  const items: BuiltInComposerItem[] = [];
+  if (raw === undefined) return items;
+  if (!builtIn) {
+    warnings.push('"contributes.composerItems" is for built-in extensions; ignoring it');
+    return items;
+  }
+  if (!Array.isArray(raw)) {
+    warnings.push('"contributes.composerItems" must be an array');
+    return items;
+  }
+  raw.slice(0, MAX_ENTRIES).forEach((entry: unknown, index) => {
+    const where = `contributes.composerItems[${index}]`;
+    if (
+      !isRecord(entry) ||
+      typeof entry.builtInItem !== "string" ||
+      !BUILT_IN_COMPOSER_ITEMS.has(entry.builtInItem)
+    ) {
+      warnings.push(`${where}: unknown built-in item`);
+      return;
+    }
+    items.push(
+      Object.freeze({
+        builtInItem: entry.builtInItem as BuiltInComposerItem["builtInItem"],
+        alignment:
+          entry.alignment === "right" ? ComposerItemAlignment.Right : ComposerItemAlignment.Left,
+        priority:
+          typeof entry.priority === "number" && Number.isFinite(entry.priority)
+            ? entry.priority
+            : 0,
+      }),
+    );
+  });
+  return items;
+}
+
 /** `contributes.viewsWelcome`: `[{ view, contents, when? }]`. */
 function parseViewsWelcome(raw: unknown, warnings: string[]): ViewWelcomeContribution[] {
   const welcome: ViewWelcomeContribution[] = [];
@@ -612,6 +716,12 @@ export function parseContributions(
 
   const viewsContainers = parseViewsContainers(extensionId, raw.viewsContainers, warnings);
   const viewsWelcome = parseViewsWelcome(raw.viewsWelcome, warnings);
+  const composerItemGroups = parseComposerItemGroups(extensionId, raw.composerItemGroups, warnings);
+  const composerItems = parseBuiltInComposerItems(
+    raw.composerItems,
+    options.builtIn === true,
+    warnings,
+  );
 
   const commands: CommandContribution[] = [];
   if (raw.commands !== undefined) {
@@ -741,6 +851,8 @@ export function parseContributions(
       titleBarMenu: Object.freeze(titleBarMenu),
       submenus,
       menus: parsed.menus,
+      composerItemGroups: Object.freeze(composerItemGroups),
+      composerItems: Object.freeze(composerItems),
     }),
     warnings,
   };

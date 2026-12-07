@@ -1297,6 +1297,49 @@ account? })`, `.updateLabels(sessionId, url, { add, remove })`,
     - No built-in moves onto it: the built-in views draw richer host content (plans,
       pull requests) through their own view kinds. It is the reverse of the pull
       request view kind, which only a built-in uses.
+40. **Composer items** (`window.createComposerItem(id?, alignment?, priority?)`,
+    `vscodeExtensions/composerItems.ts`, `components/composer/ComposerItemsSlot.tsx` and the
+    lazy `ComposerExtensionItems.tsx`), as `vscode.window.createStatusBarItem`: short items in
+    the composer's workspace bar. `ComposerItemAlignment.Left` items sit after the host's
+    chips (higher priority further left), `.Right` ones before the task indicators and the
+    context ring. An item has `text` (one line, 32 characters, control and bidi characters
+    dropped), `icon` (an allowed view icon), `tooltip` (plain text of 200 characters, or a
+    list `{ title?, rows: [{ icon?, label, description?, command? }] }` of 20 rows of 120
+    characters, drawn as a hover list), `tone` (`default`, `warning`, `error`; no destructive
+    tone), `color`, `command`, `group` and `accessibilityInformation`.
+    - Built-in commands: an item (or row) may run one, as the extension could itself.
+    - Groups: `contributes.composerItemGroups: [{ id, label, icon? }]`, ids under the
+      extension's id, at most 3 per extension. When the items don't fit (a `ResizeObserver`
+      on the slots, the items' natural widths from off-screen copies), the host collapses
+      whole groups into a summary (the group's icon and item count), lowest top priority
+      first; items without a group hide by priority; then the summaries keep their icon only.
+      Hovering or clicking a summary (or an item with a list tooltip) opens a list: each
+      item as a heading row with its rows under it; the arrow keys move between rows; Escape
+      and an outside click close it (`composerItemsLayout.ts`).
+    - Phones: the workspace bar isn't drawn there, so the items fold into the chat header's
+      phone menu, one row per group ("Artifacts (2)", the group's icon), then each item
+      without a group; a row opens the list in a dialog (a lone item with a command and no
+      list runs it), as title bar items fold (layout plan L9).
+    - Drawn only in the composer of the session on screen (`workspace.activeSessionId`), to
+      its owner; never on a landing, pending or side chat composer.
+    - Security: at most 10 items per extension; a text that reads like a host chip (`#12`,
+      `!3`, `3 PRs`, `PR unavailable`, a percentage, after NFKC, case folding and a
+      confusables fold) is refused, and one matching the workspace folder, branch or
+      worktree drawn now is left out (other scripts' digits fold to digits; the accessible label is
+      checked too); the host chips' icons (`git-branch`, `git-pull-request`, `git-compare`,
+      `folder`, `folder-tree`) are refused; groups are kept per extension, so another
+      extension can't take a group's id; every tooltip and list
+      shows the extension's name; commands (the item's and its rows') must be the
+      extension's own or built in, arguments are frozen JSON copies, and they run in the
+      mount that drew the item.
+    - Built-in entry (the workspace rule): the built-in `omnigent.pull-requests` extension
+      declares the pull request chip in `contributes.composerItems` (built-ins only,
+      `builtInItem: "pullRequests"`, priority 1000), so left items with a higher priority
+      sit before the chip and the others after it. The chip keeps its own drawing, hover
+      card and behavior, and never collapses.
+    - Stock parity: with no item, the bar has the same elements in the same order; the slots
+      (and their observers) are drawn only while an item shows, and their code is a lazy
+      chunk.
 
 ### Security and trust model
 
@@ -1660,6 +1703,7 @@ the window's (settings are per window).
 | `Event<T>`, `EventEmitter<T>`                                        | same                                                          | Errors reported against the extension               |
 | `window.createStatusBarItem(id?, alignment?, priority?)`             | `window.createSessionHeaderItem(id?, alignment?, priority?)`  | Header slot left of the agent info button           |
 | `window.createStatusBarItem` (text, tooltip, command, color)          | `window.createTitleBarItem(id?, region?, priority?)` (layout plan L7) | A text item in the title bar's `left`, `center` or `right` region (`right` by default); higher priority further left |
+| `window.createStatusBarItem`, `StatusBarAlignment`, `StatusBarItem.tooltip` (`MarkdownString`) | `window.createComposerItem(id?, alignment?, priority?)`, `ComposerItemAlignment`, a plain or list tooltip | Composer workspace bar items; groups collapse into summaries; see item 40 |
 | Title bar: `window.commandCenter`, `workbench.layoutControl.enabled` | same, plus `window.titleBar.visible` (off by default; VS Code's custom title bar is always there) and `contributes.menus["titleBar/left" \| "titleBar/center" \| "titleBar/right"]` (command buttons with `when`) | Brand, command center, layout controls and account are the built-in `omnigent.workbench` extension's entries; never on phones |
 | `StatusBarAlignment`                                                 | `SessionHeaderItemAlignment`                                  | `Right` sits next to the anchor                     |
 | `StatusBarItem.text`, `.tooltip`, `.show()`, `.hide()`, `.dispose()` | same                                                          | Plain text; no `$(icon)`, no `command`, no colors   |

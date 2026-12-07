@@ -44,6 +44,12 @@ import {
 } from "./progress";
 import { plainText } from "@/menus/plainText";
 import { SessionHeaderItemAlignment, type SessionHeaderItemRegistry } from "./sessionHeaderItems";
+import {
+  ComposerItemAlignment,
+  type ComposerItemRegistry,
+  composerItems as windowComposerItems,
+  detachedComposerItem,
+} from "./composerItems";
 import type { SessionsService } from "./sessionsService";
 import type { SessionTreeService } from "./sessionTreeService";
 import type { PullRequestsService } from "./pullRequestsService";
@@ -88,6 +94,7 @@ export const OMNIGENT_API_EXPORT_NAMES = [
   "ThemeColor",
   "ColorThemeKind",
   "env",
+  "ComposerItemAlignment",
 ] as const;
 
 /** As `vscode.TreeItemCollapsibleState`. */
@@ -97,6 +104,8 @@ export interface HostServices {
   headerItems: SessionHeaderItemRegistry;
   /** `window.createTitleBarItem`'s items; the window's when unset. */
   titleBarItems?: TitleBarItemRegistry;
+  /** `window.createComposerItem`'s items; the window's when unset. */
+  composerItems?: ComposerItemRegistry;
   sessions: SessionsService;
   commands: CommandRegistry;
   notifications: Notifications;
@@ -261,6 +270,37 @@ export function createExtensionApi(
       item.dispose();
       return item;
     }
+    const dispose = item.dispose;
+    item.dispose = () => {
+      resources.delete(item);
+      dispose();
+    };
+    return track(item);
+  }
+
+  function createComposerItem(
+    idOrAlignment?: string | omnigent.ComposerItemAlignment,
+    alignmentOrPriority?: omnigent.ComposerItemAlignment | number,
+    priority?: number,
+  ): omnigent.ComposerItem {
+    const hasId = typeof idOrAlignment === "string";
+    const id = hasId ? idOrAlignment : undefined;
+    const alignment = hasId ? alignmentOrPriority : idOrAlignment;
+    const itemPriority = hasId ? priority : alignmentOrPriority;
+    const registry = services.composerItems ?? windowComposerItems;
+    if (disposed) {
+      refuse("createComposerItem");
+      return detachedComposerItem(
+        `${extensionId}:${id ?? "item"}`,
+        alignment === ComposerItemAlignment.Right
+          ? ComposerItemAlignment.Right
+          : ComposerItemAlignment.Left,
+        typeof itemPriority === "number" ? itemPriority : undefined,
+      );
+    }
+    const item = registry.create(extensionId, id, alignment, itemPriority, (value) =>
+      colors.cssColor(extensionId, value, "ComposerItem.color"),
+    );
     const dispose = item.dispose;
     item.dispose = () => {
       resources.delete(item);
@@ -792,6 +832,8 @@ export function createExtensionApi(
       }
     },
     SessionHeaderItemAlignment,
+    ComposerItemAlignment:
+      ComposerItemAlignment as unknown as typeof omnigent.ComposerItemAlignment,
     TreeItemCollapsibleState:
       TreeItemCollapsibleState as unknown as typeof omnigent.TreeItemCollapsibleState,
     ThemeColor: ThemeColor as unknown as typeof omnigent.ThemeColor,
@@ -804,6 +846,7 @@ export function createExtensionApi(
       getThemeToken: (id: string) => colors.getToken(extensionId, id),
       createSessionHeaderItem,
       createTitleBarItem,
+      createComposerItem,
       createTreeView,
       createPlanView,
       createPullRequestView,

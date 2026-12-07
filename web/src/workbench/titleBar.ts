@@ -25,6 +25,7 @@ import type { WhenClause } from "@/vscodeExtensions/when";
 import { ProductKeyedEntries } from "@/menus/productKeyedEntries";
 import { activeProductMenus, type ProductMenusPolicy } from "@/menus/productMenus";
 import type * as omnigent from "omnigent";
+import { type ItemCommand, itemCommandOf } from "@/vscodeExtensions/itemCommand";
 
 export const TITLE_BAR_VISIBLE_SETTING = "window.titleBar.visible";
 export const COMMAND_CENTER_SETTING = "window.commandCenter";
@@ -163,10 +164,7 @@ export function useContributedTitleBarEntries(
 // --- text items (`window.createTitleBarItem`) -----------------------------------------
 
 /** What a title bar item runs when clicked: a command id, or VS Code's `Command`. */
-export interface TitleBarItemCommand {
-  readonly command: string;
-  readonly arguments: readonly unknown[];
-}
+export type TitleBarItemCommand = ItemCommand;
 
 export interface TitleBarItemSnapshot extends SessionHeaderItemSnapshot {
   readonly region: TitleBarRegion;
@@ -174,21 +172,7 @@ export interface TitleBarItemSnapshot extends SessionHeaderItemSnapshot {
 }
 
 /** A title bar item's command as given: a command id, or `{ command, arguments? }`. */
-export function titleBarItemCommandOf(value: unknown): TitleBarItemCommand | undefined {
-  if (typeof value === "string")
-    return value === "" ? undefined : { command: value, arguments: [] };
-  if (typeof value !== "object" || value === null) return undefined;
-  const { command, arguments: args } = value as { command?: unknown; arguments?: unknown };
-  if (typeof command !== "string" || command === "") return undefined;
-  // Copied as JSON, as a tree item's command is.
-  let copied: unknown[];
-  try {
-    copied = Array.isArray(args) ? (JSON.parse(JSON.stringify(args)) as unknown[]) : [];
-  } catch {
-    copied = [];
-  }
-  return Object.freeze({ command, arguments: copied });
-}
+export const titleBarItemCommandOf = itemCommandOf;
 
 /** Joins an item's extension id and its own id: no extension id holds it. */
 const ITEM_KEY_SEPARATOR = ":";

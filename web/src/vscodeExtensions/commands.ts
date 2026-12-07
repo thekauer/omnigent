@@ -166,6 +166,11 @@ export class CommandRegistry {
     });
   }
 
+  /** The extension that registered `id`, in the page or on the Node side; undefined if none. */
+  ownerOf(id: string): string | undefined {
+    return this.handlers.get(id)?.owner ?? this.node?.ownerOf(id);
+  }
+
   /** Whether a built-in owner registered `id` in the page. */
   isBuiltIn(id: string): boolean {
     return this.handlers.get(id)?.builtIn === true;

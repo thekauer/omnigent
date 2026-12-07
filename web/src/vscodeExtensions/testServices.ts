@@ -1,4 +1,5 @@
 // Host services for tests: real registries, recorded notifications.
+import { ComposerItemRegistry } from "./composerItems";
 import { TitleBarItemRegistry } from "@/workbench/titleBar";
 import { HostProgressLocations } from "@/lib/hostProgress";
 import { HostReconnectProviderRegistry } from "@/lib/hostReconnectProviders";
@@ -109,6 +110,7 @@ export function testViewsService(
   return new ViewsService({
     registry: options.registry ?? new RailViewRegistry(),
     containers: options.containers ?? new ViewContainerRegistry(),
+    composerItems: new ComposerItemRegistry(),
     contextKeys: options.contextKeys ?? new ContextKeyService(),
     executeCommand: (command, args) => commands.execute(command, args, () => {}),
     showError: options.showError ?? (() => {}),
@@ -136,5 +138,6 @@ export function hostServices(overrides: Partial<HostServices> = {}): HostService
     ...(overrides.configuration ? { configuration: overrides.configuration } : {}),
     layout: overrides.layout ?? new LayoutService(),
     titleBarItems: overrides.titleBarItems ?? new TitleBarItemRegistry(),
+    composerItems: overrides.composerItems ?? new ComposerItemRegistry(),
   };
 }
