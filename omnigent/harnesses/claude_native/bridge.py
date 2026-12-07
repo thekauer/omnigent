@@ -3127,6 +3127,33 @@ def url_component(value: str) -> str:
 _OMNIGENT_DISALLOWED_TOOLS: tuple[str, ...] = ()
 
 
+def _add_extension_mcp_servers(mcp_config: _JsonObject) -> None:
+    """Add the servers installed extensions declare, next to the relay.
+
+    ``--mcp-config`` wins over the user's own config, so a name the user already
+    defines is left to the user's definition.
+    """
+    from omnigent.host.extension_mcp import installed_extension_mcp_servers, without_names
+
+    table = mcp_config["mcpServers"]
+    try:
+        servers = installed_extension_mcp_servers()
+        if not servers or not isinstance(table, dict):
+            return
+        from omnigent.host.mcp_inventory import _claude_servers
+
+        user_names = {
+            server.summary["name"]
+            for server in _claude_servers(Path.home(), os.environ)
+            if "plugin" not in server.summary
+        }
+    except Exception:
+        _logger.exception("Not adding extension MCP servers to this Claude session")
+        return
+    for server in without_names(servers, user_names):
+        table.setdefault(server.name, server.json_config())
+
+
 def augment_claude_args(
     claude_args: tuple[str, ...],
     *,
@@ -3232,6 +3259,7 @@ def augment_claude_args(
             _logger.warning(MANAGED_MCP_RELAY_MISSING_WARNING)
     else:
         mcp_config = build_mcp_config(bridge_dir, python_executable=python_executable)
+        _add_extension_mcp_servers(mcp_config)
         args.extend(["--mcp-config", json.dumps(mcp_config, separators=(",", ":"))])
     args.extend(["--settings", str(settings_path)])
     args = _merge_append_system_prompt(args, append_system_prompt, bridge_dir=bridge_dir)

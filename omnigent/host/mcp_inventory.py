@@ -256,6 +256,37 @@ def configured_mcp_servers() -> list[ConfiguredMcpServer]:
             out.extend(read())
         except Exception:
             _logger.exception("MCP inventory failed for %s", harness)
+    try:
+        out.extend(_extension_servers(out))
+    except Exception:
+        _logger.exception("MCP inventory failed for extension servers")
+    return out
+
+
+def _extension_servers(found: list[ConfiguredMcpServer]) -> list[ConfiguredMcpServer]:
+    """Servers installed extensions add to each harness, unless the user defines the name."""
+    from omnigent.host.extension_mcp import installed_extension_mcp_servers
+
+    servers = installed_extension_mcp_servers()
+    if not servers:
+        return []
+    harnesses = ["codex", "cursor", "pi"]
+    if not managed_claude_mcp_config()[0]:
+        # Claude Code loads no other server next to an enterprise config.
+        harnesses.insert(0, "claude")
+    out: list[ConfiguredMcpServer] = []
+    for harness in harnesses:
+        taken = {
+            server.summary["name"] for server in found if server.summary["harness"] == harness
+        }
+        for server in servers:
+            if server.name in taken:
+                continue
+            config = server.codex_config() if harness == "codex" else server.json_config()
+            summary = _summary(server.name, config, harness)
+            if summary is not None:
+                summary["source_id"] = server.source_id
+                out.append(ConfiguredMcpServer(summary, config))
     return out
 
 

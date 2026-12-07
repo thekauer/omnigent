@@ -988,6 +988,19 @@ def _acknowledge_codex_model_migration(codex_home: Path, model: str, target: str
     config_path.write_text(tomlkit.dumps(document), encoding="utf-8")
 
 
+def _add_extension_mcp_servers(mcp_servers: _JsonObject) -> None:
+    """Add the servers installed extensions declare; a name the user defines keeps theirs."""
+    from omnigent.host.extension_mcp import installed_extension_mcp_servers, without_names
+
+    try:
+        servers = without_names(installed_extension_mcp_servers(), set(mcp_servers))
+    except Exception:
+        _logger.exception("Not adding extension MCP servers to this Codex session")
+        return
+    for server in servers:
+        mcp_servers[server.name] = server.codex_config()
+
+
 def _inject_mcp_server_config(
     codex_home: Path,
     bridge_dir: Path,
@@ -2734,6 +2747,8 @@ class CodexNativeAppServer:
             codex_version=codex_version,
             minimal_config=minimal_config,
         )
+        if not minimal_config:
+            _add_extension_mcp_servers(mcp_servers)
         model_migration_target: str | None = None
         catalog: object = self.model_catalog_rows
         if self.trust_project and self.pinned_model:
