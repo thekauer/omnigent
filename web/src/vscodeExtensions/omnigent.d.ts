@@ -246,7 +246,7 @@ declare module "omnigent" {
      * `-1` (as `QuickPickItemKind.Separator`) makes the item a separator line instead of a pick:
      * its label heads the items after it, and it is never returned.
      */
-    readonly kind?: -1 | 0;
+    readonly kind?: QuickPickItemKind;
   }
 
   /** Options of {@link window.showQuickPick}, as `vscode.QuickPickOptions`. */
@@ -259,6 +259,12 @@ declare module "omnigent" {
     readonly matchOnDescription?: boolean;
     /** Whether the query also matches the items' details. Off by default. */
     readonly matchOnDetail?: boolean;
+  }
+
+  /** As `vscode.QuickPickItemKind`: a separator heads the items after it. */
+  export enum QuickPickItemKind {
+    Separator = -1,
+    Default = 0,
   }
 
   /** Which side of the composer's workspace bar an item sits on, as `StatusBarAlignment`. */

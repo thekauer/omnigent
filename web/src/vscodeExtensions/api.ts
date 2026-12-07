@@ -102,7 +102,11 @@ export const OMNIGENT_API_EXPORT_NAMES = [
   "ColorThemeKind",
   "env",
   "ComposerItemAlignment",
+  "QuickPickItemKind",
 ] as const;
+
+/** As `vscode.QuickPickItemKind`. */
+export const QuickPickItemKind = Object.freeze({ Separator: -1, Default: 0 });
 
 /** As `vscode.TreeItemCollapsibleState`. */
 export const TreeItemCollapsibleState = Object.freeze({ None: 0, Collapsed: 1, Expanded: 2 });
@@ -881,6 +885,7 @@ export function createExtensionApi(
       ComposerItemAlignment as unknown as typeof omnigent.ComposerItemAlignment,
     TreeItemCollapsibleState:
       TreeItemCollapsibleState as unknown as typeof omnigent.TreeItemCollapsibleState,
+    QuickPickItemKind: QuickPickItemKind as unknown as typeof omnigent.QuickPickItemKind,
     ThemeColor: ThemeColor as unknown as typeof omnigent.ThemeColor,
     ColorThemeKind: ColorThemeKind as unknown as typeof omnigent.ColorThemeKind,
     window: Object.freeze({
