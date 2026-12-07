@@ -48,9 +48,10 @@ The durable state to resume from. Update it in the same commit that lands each m
 Stage 2 is done: L0 to L11 and the three validation rounds. The workbench has VS Code's parts (`workbench.parts.*`, `data-part` hooks, `layoutService`), view containers and the activity bar, both side bars and their locations, moving views, the title bar, product settings and layout, a workbench per mounted app with narrow and mobile layouts per mount, the extension API's read side (`window.layout`, the context keys), and the configuration registry under all of it. DevHub's layout is expressed with these mechanisms only, from `my-extensions/dev`. Since the JSON-only follow-up (2026-11-30) the user changes the layout through the settings JSON only: no gesture UI moves, hides or orders views and activity bar items.
 
 Not matched in DevHub (no generic seam yet, or another stage's):
-- The top bar's workspace switcher and app grid: trusted-tier slots (a product's, not an extension's).
+- The top bar's workspace switcher and app grid: dropped by user (2026-12-07).
+- The account hover card: dropped by user (2026-12-07).
 - The segmented Chat / Terminal toggle in the chat header: menus everywhere (`chat/title`).
-- The view title bar's meta and refresh under the tab bar: restyle only, not done.
+- The view title bar's meta and refresh under the tab bar: refresh dropped by user (2026-12-07); the meta is restyle only, not done.
 - 13.5px rows and 15px chat text: the Appearance font size owns them.
 - The avatar and the header items in the label font (the timestamps are matched, in the mono font).
 - The panel toggle's open colours.
@@ -92,7 +93,7 @@ Paths are relative to the omnigent repo root unless they start with `my-extensio
 
 ## Context
 
-- Roadmap after theming: **layout** (this plan), then menus everywhere. Stage 5 (product config, [product_config_plan.md](product_config_plan.md)) is skipped and Stage 6 (the trusted React tier, [trusted_tier_plan.md](trusted_tier_plan.md)) is parked (user decisions 2026-12-07). Next is a small menus follow-up ([menus_followup_plan.md](menus_followup_plan.md)): dynamic submenus for extensions, for DevHub's workspace switcher and app grid.
+- Roadmap after theming: **layout** (this plan), then menus everywhere. Roadmap: platform stages done through Menus (theming, layout, menus); Stage 5 (product config, [product_config_plan.md](product_config_plan.md)) skipped; Stage 6 (the trusted React tier, [trusted_tier_plan.md](trusted_tier_plan.md)) parked; the menus follow-up ([menus_followup_plan.md](menus_followup_plan.md)) dropped (user decisions 2026-12-07). Current work is dev plugin features (chunk 2, `my-extensions/designs/dev-plugin-chunk2-plan.md`).
 - Design driver: the DevHub redesign (`my-extensions/designs/omnigent-session-redesign/`). Its
   layout items left unmatched by M11: an icon rail (activity bar), a product top bar, a narrower
   sidebar, a hidden "New session" row; also the Inbox, Automations and Canvas sidebar views, the

@@ -1,7 +1,7 @@
 # Trusted tier plan: React from trusted code into named slots (Stage 6)
 
 Status: Parked (user decision 2026-12-07). Kept for reference.
-Why: it adds a lot for little gain; its only drivers are DevHub's workspace switcher, app grid and account hover card, and the first two are menus ([menus_followup_plan.md](menus_followup_plan.md)).
+Why: it adds a lot for little gain; its only drivers were DevHub's workspace switcher, app grid and account hover card, all three dropped by the user (the menus follow-up, [menus_followup_plan.md](menus_followup_plan.md), is dropped too).
 
 Proposed, not yet reviewed. Nothing here is implemented. Stage 1 (theming) is
 [theming_plan.md](theming_plan.md), Stage 2 (layout) is [layout_plan.md](layout_plan.md), Stage 3
@@ -25,12 +25,12 @@ The durable state to resume from. Update it in the same commit that lands each m
 
 | # | State | Notes |
 |---|---|---|
-| Plan | Parked | 2026-12-07 (user): not planned; the menus follow-up covers the switcher and the app grid. |
+| Plan | Parked | 2026-12-07 (user): not planned; the switcher, app grid and hover card are dropped by the user. |
 | RT0 to RT9 | Not started | |
 
 ## Context
 
-- Roadmap: theming, layout and menus are done; product config is skipped (user, 2026-12-07).
+- Roadmap: platform stages done through Menus (theming, layout, menus); Stage 5 (product config, [product_config_plan.md](product_config_plan.md)) skipped; Stage 6 (the trusted React tier, [trusted_tier_plan.md](trusted_tier_plan.md)) parked; the menus follow-up ([menus_followup_plan.md](menus_followup_plan.md)) dropped (user decisions 2026-12-07). Current work is dev plugin features (chunk 2, `my-extensions/designs/dev-plugin-chunk2-plan.md`).
   This stage is the Theia-style trusted tier: trusted code (built-ins, and products, which for
   this user means the `thekauer.dev` plugin) may supply React components into named slots;
   third-party extensions stay plain data. No App Builder work.

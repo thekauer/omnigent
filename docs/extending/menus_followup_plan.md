@@ -1,5 +1,8 @@
 # Menus follow-up plan: dynamic submenus for extensions
 
+Status: Dropped (user decision 2026-12-07). Kept for reference.
+The workspace switcher and app grid were design-bundle items the user never asked for; the account hover card was already skipped. Nothing left that the user needs.
+
 Proposed, not yet reviewed. Nothing here is implemented. It follows Stage 3
 ([menus_plan.md](menus_plan.md)) and takes over the DevHub needs of the parked Stage 6
 ([trusted_tier_plan.md](trusted_tier_plan.md)). The extension API is
@@ -20,15 +23,14 @@ The durable state to resume from. Update it in the same commit that lands each m
 
 | # | State | Notes |
 |---|---|---|
-| Plan | Proposed | 2026-12-07: waiting for the user's decisions (end of this doc). |
+| Plan | Dropped | 2026-12-07 (user): the workspace switcher and app grid were design-bundle items the user never asked for. |
 | MF1 to MF3 | Not started | |
 
 ## Context
 
-- Roadmap: theming, layout and menus are done. Stage 5 (product config) is skipped, and Stage 6
-  (the trusted React tier) is parked (user, 2026-12-07): it adds a lot for little gain. Its only
-  drivers were three DevHub pieces: the workspace switcher, the app grid and the account hover
-  card. The first two are menus, so this follow-up covers them with plain data.
+- Roadmap: platform stages done through Menus (theming, layout, menus); Stage 5 (product config, [product_config_plan.md](product_config_plan.md)) skipped; Stage 6 (the trusted React tier, [trusted_tier_plan.md](trusted_tier_plan.md)) parked; the menus follow-up ([menus_followup_plan.md](menus_followup_plan.md)) dropped (user decisions 2026-12-07). Current work is dev plugin features (chunk 2, `my-extensions/designs/dev-plugin-chunk2-plan.md`).
+  Stage 6's only drivers were three DevHub pieces: the workspace switcher, the app grid and the
+  account hover card. All three are dropped by the user.
 - Scope: menus plan decision 13's deferred option (b), a plain-data dynamic submenu provider for
   extensions; the cheapest answer for the hover card; a verdict on each remaining "not matched"
   DevHub item that needs no React.

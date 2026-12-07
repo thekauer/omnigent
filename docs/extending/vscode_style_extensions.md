@@ -145,7 +145,7 @@ Stop after item 4. The rest of the "Later" list waits for the user.
 
 **Roadmap:** theming (Stage 1), layout (Stage 2) and menus everywhere (Stage 3) are done, each
 with its own plan ([theming_plan.md](theming_plan.md), [layout_plan.md](layout_plan.md),
-[menus_plan.md](menus_plan.md)). Stage 5 (product config, [product_config_plan.md](product_config_plan.md)) is skipped and Stage 6 (the trusted React tier, [trusted_tier_plan.md](trusted_tier_plan.md)) is parked (user decisions 2026-12-07). Next is a small menus follow-up ([menus_followup_plan.md](menus_followup_plan.md)): dynamic submenus for extensions, for DevHub's workspace switcher and app grid.
+[menus_plan.md](menus_plan.md)). Stage 5 (product config, [product_config_plan.md](product_config_plan.md)) is skipped, Stage 6 (the trusted React tier, [trusted_tier_plan.md](trusted_tier_plan.md)) is parked and the menus follow-up ([menus_followup_plan.md](menus_followup_plan.md)) is dropped (user decisions 2026-12-07). Current work is dev plugin features (chunk 2, `my-extensions/designs/dev-plugin-chunk2-plan.md`).
 
 **Constraints:**
 

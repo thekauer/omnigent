@@ -30,8 +30,8 @@ The durable state to resume from. Update it in the same commit that lands each m
 
 - Roadmap: theming, layout and menus are done. This stage is **product config**: one documented,
   versioned place for a product to shape the whole UI. Stage 6 (the trusted React
-  tier) is parked too (2026-12-07); next is the menus follow-up
-  ([menus_followup_plan.md](menus_followup_plan.md)). No App Builder work.
+  tier) is parked too and the menus follow-up ([menus_followup_plan.md](menus_followup_plan.md))
+  is dropped (2026-12-07); current work is dev plugin features (chunk 2). No App Builder work.
 - User rules that shape every choice: stock stays upstream's (`--stock`); customization is JSON or
   extensions, never new stock UI; VS Code and Theia models and names; generic (no
   deployment-specific names in the fork); lighter checks (targeted tests per milestone, the full
