@@ -988,17 +988,32 @@ def _acknowledge_codex_model_migration(codex_home: Path, model: str, target: str
     config_path.write_text(tomlkit.dumps(document), encoding="utf-8")
 
 
-def _add_extension_mcp_servers(mcp_servers: _JsonObject) -> None:
-    """Add the servers installed extensions declare; a name the user defines keeps theirs."""
-    from omnigent.host.extension_mcp import installed_extension_mcp_servers, without_names
+def _add_extension_mcp_servers(mcp_servers: _JsonObject, session_id: str | None) -> None:
+    """Add the servers installed extensions declare; a name the user defines keeps theirs.
 
+    Codex passes a server only the ``env_vars`` its own process has. The session id a
+    native terminal pane carries is not in it, so a server asking for it gets the value.
+    """
+    from omnigent.host.extension_mcp import installed_extension_mcp_servers, without_names
+    from omnigent.inner.terminal_lifecycle import TERMINAL_LAUNCH_SESSION_ID_ENV
+
+    session_env = {TERMINAL_LAUNCH_SESSION_ID_ENV: session_id} if session_id else {}
     try:
         servers = without_names(installed_extension_mcp_servers(), set(mcp_servers))
     except Exception:
         _logger.exception("Not adding extension MCP servers to this Codex session")
         return
     for server in servers:
-        mcp_servers[server.name] = server.codex_config()
+        config = server.codex_config()
+        provided = {name: session_env[name] for name in server.inherit_env if name in session_env}
+        if provided:
+            config["env"] = {**provided, **server.env}
+            remaining = [name for name in server.inherit_env if name not in provided]
+            if remaining:
+                config["env_vars"] = remaining
+            else:
+                config.pop("env_vars", None)
+        mcp_servers[server.name] = config
 
 
 def _inject_mcp_server_config(
@@ -2748,7 +2763,7 @@ class CodexNativeAppServer:
             minimal_config=minimal_config,
         )
         if not minimal_config:
-            _add_extension_mcp_servers(mcp_servers)
+            _add_extension_mcp_servers(mcp_servers, self.session_id)
         model_migration_target: str | None = None
         catalog: object = self.model_catalog_rows
         if self.trust_project and self.pinned_model:
