@@ -10,7 +10,7 @@ consumer is the personal `dev` extension's agent tools (server name `omnigent-de
 | # | State | Notes |
 |---|---|---|
 | Plan | Done | Host-only model (user decision 2026-12-07: no server change) |
-| M1 | In progress | Host discovery, Claude, Codex, Cursor, Pi, host MCP inventory; branch `ext-mcp-servers` from `origin/main` |
+| M1 | Done (2026-12-07) | Host discovery, Claude, Codex, Cursor, Pi, host MCP inventory; branch `ext-mcp-servers` from `origin/main`, cherry-picked here. Local end to end passed: Claude `/mcp` lists `e2e-probe` next to `omnigent` under "Built-in MCPs (always available)" and a tool call returned the marker with the session id; Codex config and tool call; the host inventory lists the server for Claude, Codex, Cursor and Pi; with no extension the `--mcp-config` holds only `omnigent` |
 | M2 | Not started | The other native harnesses (Antigravity, Kiro, Devin, Qwen, OpenCode, Hermes, Goose, Kimi) and the SDK harnesses |
 | M3 | Not started | Upstream PR, release; the first consumer goes live with the release |
 
@@ -94,7 +94,9 @@ runtime can read.
   environment variables the server needs from the harness environment). HTTP: `url`
   (`https` or loopback `http`) and literal `headers`. `${extensionPath}` expands in
   `command`, `args` and `env`. Server names match `[A-Za-z0-9_-]{1,64}`; `omnigent` is
-  reserved.
+  reserved. Claude, Cursor and Pi servers inherit the harness environment anyway; Codex
+  filters it, so `inheritEnv` becomes `env_vars`, and the terminal session id, which the
+  Codex app-server does not carry, is written into the server's `env`.
 - **Launch.** Claude: the entries join the relay in the same inline `--mcp-config`.
   Codex: they join the private `config.toml`, with `inheritEnv` as `env_vars` (Codex
   filters a server's environment). Cursor: they join the workspace `.cursor/mcp.json`,
@@ -148,7 +150,8 @@ No change to the managed-config agent is needed, because the design avoids `conf
 | Cursor ignores or rejects the tag key in `mcp.json` | Checked with `cursor-agent mcp list` in M1; fallback is a sidecar list in the bridge folder |
 | Codex filters the environment, so a server misses its session id | `inheritEnv` becomes `env_vars` |
 | A harness not yet wired (M2) silently lacks the tools | Listed in the Status table; the server's own CLI is a fallback |
-| Name clash with a user server | The user's definition wins, logged once |
+| Name clash with a user server | The user's definition wins (Claude user, project and local scope; Codex user and profile config), logged once |
+| The session live MCP status route does not cover native Claude | Pre-existing; `/mcp` and the host inventory show the server |
 
 ## Decisions
 
