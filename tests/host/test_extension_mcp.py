@@ -172,13 +172,18 @@ async def test_codex_launch_adds_servers_to_private_config(
     private = tmp_path / "private"
 
     server = _test_app_server(tmp_path, private, tmp_path / "bridge", tmp_path)
+    server.session_id = "session-for-extension-test"
     await server.start()
     await server.close()
 
     config = tomllib.loads((private / "config.toml").read_text())["mcp_servers"]
     assert set(config) == {"shared", "dev-tools", "omnigent"}
     assert config["shared"] == {"command": "mine"}
-    assert config["dev-tools"]["env_vars"] == ["OMNIGENT_TERMINAL_LAUNCH_SESSION_ID"]
+    assert config["dev-tools"]["env"] == {
+        "OMNIGENT_TERMINAL_LAUNCH_SESSION_ID": server.session_id,
+        "LOG_LEVEL": "info",
+    }
+    assert "env_vars" not in config["dev-tools"]
 
 
 def test_cursor_workspace_config_tracks_installed_servers(
