@@ -185,7 +185,16 @@ describe("tree view host", () => {
     await screen.findByText("a.ts");
     const a = screen.getByRole("button", { name: "src/a.ts" });
     expect(a).toHaveTextContent("a.tssrc");
-    expect(screen.getAllByLabelText("3 lines added, 1 removed")).toHaveLength(2);
+    const diffstats = screen.getAllByLabelText("3 lines added, 1 removed");
+    expect(diffstats).toHaveLength(2);
+    // Sign and count are two text nodes, as the classic list's `+{count}` drew them.
+    const nodes = [...diffstats[0].querySelectorAll("span")].map((part) =>
+      [...part.childNodes].map((node) => node.textContent),
+    );
+    expect(nodes).toEqual([
+      ["+", "3"],
+      ["−", "1"],
+    ]);
     expect(screen.getAllByTitle("Added")[0]).toHaveTextContent("A");
     expect(screen.getByTitle("Deleted")).toHaveTextContent("D");
     expect(screen.getByRole("heading", { name: "Changes 2" })).toBeInTheDocument();

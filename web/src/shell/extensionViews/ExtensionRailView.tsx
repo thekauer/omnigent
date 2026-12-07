@@ -119,6 +119,23 @@ const TONE_CLASS: Record<RailTreeDecorationTone, string> = {
   muted: "text-muted-foreground",
 };
 
+/**
+ * A part's text, with a signed count (`+3`, `−1`) as two text nodes, sign and digits, as the
+ * classic lists drew it (`+{count}`): each text node's width rounds on its own, so with a font
+ * whose advances aren't whole layout units one node would sit a fraction of a pixel off.
+ */
+function partText(text: string): ReactNode {
+  const signed = /^([+−-])(\d.*)$/.exec(text);
+  return signed ? (
+    <>
+      {signed[1]}
+      {signed[2]}
+    </>
+  ) : (
+    text
+  );
+}
+
 function Decoration({
   decoration,
   className,
@@ -135,7 +152,7 @@ function Decoration({
           offset += part.text.length + 1;
           return part.tone ? (
             <span key={key} className={TONE_CLASS[part.tone]}>
-              {part.text}
+              {partText(part.text)}
             </span>
           ) : (
             <Fragment key={key}>{part.text}</Fragment>
