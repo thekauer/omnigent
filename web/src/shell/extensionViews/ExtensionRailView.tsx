@@ -67,6 +67,7 @@ import {
   writeExpandState,
 } from "./treeRows";
 import { SessionTreeRow } from "./SessionTreeRow";
+import { PullRequestTreeRow } from "./PullRequestTreeRow";
 import { ViewItemRow } from "./viewItemMenu";
 import { useMountProductMenus } from "@/menus/builtInMenuList";
 import { ViewSearchForm } from "./ViewSearchForm";
@@ -211,6 +212,16 @@ function TreeRow({
 }) {
   const { node, depth, open } = row;
   const status = changedStatusOf(node.status);
+  if (node.pullRequest !== undefined && conversationId !== undefined) {
+    return (
+      <PullRequestTreeRow
+        sessionId={conversationId}
+        label={node.label}
+        url={node.pullRequest.url}
+        depth={depth}
+      />
+    );
+  }
   if (node.sessionId !== undefined) {
     return (
       <SessionTreeRow

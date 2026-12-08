@@ -344,6 +344,23 @@ describe("sanitizeTreeItem", () => {
     expect(Object.isFrozen(node)).toBe(true);
   });
 
+  it("keeps a pull request's https URL and drops any other", () => {
+    const url = "https://github.com/acme/app/pull/12";
+    expect(
+      sanitizeTreeItem({ label: "acme/app #12", pullRequest: { url } }, "h").node.pullRequest,
+    ).toEqual({ url });
+    for (const bad of [
+      "http://github.com/a/b/pull/1",
+      "javascript:alert(1)",
+      "https://u:p@github.com/a/b/pull/1",
+      "not a url",
+    ]) {
+      expect(
+        sanitizeTreeItem({ label: "x", pullRequest: { url: bad } }, "h").node.pullRequest,
+      ).toBeUndefined();
+    }
+  });
+
   it("keeps allowlisted icons and the file and folder icons", () => {
     for (const icon of ["file", "folder", "git-branch"]) {
       expect(sanitizeTreeItem({ label: "x", iconPath: icon }, "h").node.icon).toBe(icon);

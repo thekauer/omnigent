@@ -579,6 +579,13 @@ declare module "omnigent" {
      * idle) are dimmed.
      */
     status?: AgentStatus;
+    /**
+     * A pull request's row: drawn as the Pull Requests tab draws a listed pull
+     * request (its icon by state, its identity, its title and state badge), its
+     * state read for the session on screen by this URL. A click shows it in the
+     * Pull Requests tab. `label` is the identity, such as "acme/app #12".
+     */
+    pullRequest?: { url: string };
   }
 
   /** Provides a tree view's data, as `vscode.TreeDataProvider`. */

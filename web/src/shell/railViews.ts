@@ -143,6 +143,8 @@ export interface RailTreeNode {
   readonly agentIcon: { readonly agent: string; readonly harness: string | null } | undefined;
   /** An agent's status, for a session row. */
   readonly agentStatus: RailAgentStatus | undefined;
+  /** A pull request's row: its state is read for the session by this URL. */
+  readonly pullRequest?: { readonly url: string } | undefined;
 }
 
 /** `TreeView.reveal`, for the drawn tree: expand the ancestors, then scroll to and mark the row. */

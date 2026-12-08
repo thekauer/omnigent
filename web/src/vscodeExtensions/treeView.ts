@@ -105,6 +105,20 @@ function sessionIdOf(value: unknown): string | undefined {
   return path ? path : undefined;
 }
 
+/** A pull request's https URL, capped; the rail draws it as a pull request row. */
+function pullRequestOf(value: unknown): RailTreeNode["pullRequest"] {
+  if (typeof value !== "object" || value === null) return undefined;
+  const url = (value as { url?: unknown }).url;
+  if (typeof url !== "string" || url.length > MAX_PATH) return undefined;
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== "https:" || parsed.username || parsed.password) return undefined;
+    return Object.freeze({ url: parsed.href });
+  } catch {
+    return undefined;
+  }
+}
+
 function highlightsOf(value: unknown, label: string): RailTreeNode["highlights"] {
   if (typeof value !== "object" || value === null) return undefined;
   const raw = (value as { highlights?: unknown }).highlights;
@@ -238,6 +252,7 @@ export function sanitizeTreeItem(
     sessionId: sessionIdOf(item.resourceUri),
     agentIcon: agentIconOf(item.iconPath),
     agentStatus: agentStatusOf((item as { status?: unknown }).status),
+    pullRequest: pullRequestOf((item as { pullRequest?: unknown }).pullRequest),
   });
   return { node, command };
 }
