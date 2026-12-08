@@ -24,6 +24,8 @@ Status: done. Extensions declare their own icons, as VS Code's `contributes.icon
 - Refused (with a warning, the name then falls back as an unknown one): another extension's
   id prefix, an id already contributed, a font `default`, a path outside the extension, a
   file the sanitizer rejects. Composer items still may not wear the host chips' icons.
+- Names resolve when a contribution is read: another extension's icon works once that
+  extension loaded first; an edited SVG shows when its surface next renders.
 - Code: `vscodeExtensions/iconContributions.ts` (parsing), `theme/brandAssets.ts`
   (`checkIconFile`), `shell/railViewIcons.ts` (registry and drawing), `vscodeExtensions/host.ts`
   (registered before the extension's other contributions are parsed).

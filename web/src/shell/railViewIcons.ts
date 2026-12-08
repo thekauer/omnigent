@@ -154,6 +154,8 @@ export interface ContributedIconFile {
 
 interface ContributedIconEntry {
   readonly extensionId: string;
+  /** The registration that added it: only its own `remove` deletes it. */
+  readonly owner: symbol;
   readonly path: string;
   /** The sanitized SVG's URL; undefined after an edit the dev plugin refused. */
   url: string | undefined;
@@ -171,7 +173,8 @@ function servedIconUrl(file: ContributedIconFile | undefined): string | undefine
 /**
  * A contributed icon where a lucide icon goes: an empty `<svg>` (so the host's svg sizing
  * rules apply) painted in currentColor through the icon as a mask, so only its shape shows
- * and themes still apply. Its URL is looked up when drawn, so an edited file shows.
+ * and themes still apply. Its URL is looked up when drawn, so an edited file shows the
+ * next time its surface renders.
  */
 function contributedIconComponent(id: string): LucideIcon {
   const Icon = forwardRef<SVGSVGElement, LucideProps>(function ContributedIcon(
@@ -225,6 +228,7 @@ export function registerContributedIcons(
 ): { remove: () => void; warnings: string[] } {
   const warnings: string[] = [];
   const added: string[] = [];
+  const owner = Symbol(extensionId);
   for (const icon of icons) {
     if (Object.hasOwn(RAIL_VIEW_ICONS, icon.id)) {
       warnings.push(`icon ${icon.id}: a host icon name; left out`);
@@ -241,6 +245,7 @@ export function registerContributedIcons(
     }
     contributedIcons.set(icon.id, {
       extensionId,
+      owner,
       path: icon.path,
       url,
       Icon: contributedIconComponent(icon.id),
@@ -251,7 +256,7 @@ export function registerContributedIcons(
     warnings,
     remove: () => {
       for (const id of added) {
-        if (contributedIcons.get(id)?.extensionId === extensionId) contributedIcons.delete(id);
+        if (contributedIcons.get(id)?.owner === owner) contributedIcons.delete(id);
       }
     },
   };
@@ -265,11 +270,6 @@ export function updateContributedIconFiles(
   for (const entry of contributedIcons.values()) {
     if (entry.extensionId === extensionId) entry.url = servedIconUrl(files[entry.path]);
   }
-}
-
-/** Whether `name` is an icon an extension contributed (`<extension id>.<name>`). */
-export function isContributedIconName(name: unknown): name is string {
-  return typeof name === "string" && contributedIcons.has(name);
 }
 
 export function isRailViewIconName(name: unknown): name is string {

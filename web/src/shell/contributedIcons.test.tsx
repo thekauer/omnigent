@@ -21,7 +21,6 @@ import {
 import { sanitizeTreeItem } from "@/vscodeExtensions/treeView";
 import { ViewsService } from "@/vscodeExtensions/viewsService";
 import {
-  isContributedIconName,
   isRailViewIconName,
   RAIL_VIEW_ICONS,
   railViewIcon,
@@ -151,11 +150,18 @@ describe("registerContributedIcons", () => {
     const { warnings, remove } = registerSwap();
     expect(warnings).toEqual([]);
     expect(isRailViewIconName("pub.icons.swap")).toBe(true);
-    expect(isContributedIconName("pub.icons.swap")).toBe(true);
     expect(railViewIcon("pub.icons.swap")).toBeDefined();
     remove();
     expect(isRailViewIconName("pub.icons.swap")).toBe(false);
     expect(railViewIcon("pub.icons.swap")).toBeUndefined();
+  });
+
+  it("lets only the registration that added an icon remove it", () => {
+    const first = registerSwap();
+    first.remove();
+    registerSwap();
+    first.remove();
+    expect(isRailViewIconName("pub.icons.swap")).toBe(true);
   });
 
   it("refuses host names, an id already taken, and files that were not served here", () => {

@@ -160,43 +160,49 @@ export class ExtensionHost {
     for (const warning of [...declaredIcons.warnings, ...icons.warnings]) {
       this.log.warn(`[omnigent-extensions] ${extension.id}: ${warning}`);
     }
-    const { contributions, warnings } = parseContributions(extension.id, extension.contributes, {
-      builtIn: extension.builtIn === true,
-      builtInTabs: BUILT_IN_RAIL_TABS,
-    });
-    for (const warning of warnings) {
-      this.log.warn(`[omnigent-extensions] ${extension.id}: ${warning}`);
-    }
-    // The keybindings first: the views' menu entries show them as they are published.
-    const removeKeybindings = this.services.keybindings?.add(
-      extension.id,
-      contributions.keybindings,
-    );
-    const removeViews = this.services.views.addExtension(extension.id, contributions, {
-      builtIn: extension.builtIn === true,
-      ...(extension.displayName === undefined ? {} : { displayName: extension.displayName }),
-    });
-    const removeThemes = this.services.themes?.addExtension({
-      id: extension.id,
-      version: extension.version,
-      ...(extension.displayName ? { label: extension.displayName } : {}),
-      builtIn: extension.builtIn === true,
-      contributions: contributions.theming,
-      files: extension.files ?? {},
-    });
-    const removeConfiguration = this.services.configuration?.addExtension(
-      extension.id,
-      contributions.configuration,
-      this.log,
-      { builtIn: extension.builtIn === true },
-    );
-    this.contributed.set(extension.id, () => {
+    try {
+      const { contributions, warnings } = parseContributions(extension.id, extension.contributes, {
+        builtIn: extension.builtIn === true,
+        builtInTabs: BUILT_IN_RAIL_TABS,
+      });
+      for (const warning of warnings) {
+        this.log.warn(`[omnigent-extensions] ${extension.id}: ${warning}`);
+      }
+      // The keybindings first: the views' menu entries show them as they are published.
+      const removeKeybindings = this.services.keybindings?.add(
+        extension.id,
+        contributions.keybindings,
+      );
+      const removeViews = this.services.views.addExtension(extension.id, contributions, {
+        builtIn: extension.builtIn === true,
+        ...(extension.displayName === undefined ? {} : { displayName: extension.displayName }),
+      });
+      const removeThemes = this.services.themes?.addExtension({
+        id: extension.id,
+        version: extension.version,
+        ...(extension.displayName ? { label: extension.displayName } : {}),
+        builtIn: extension.builtIn === true,
+        contributions: contributions.theming,
+        files: extension.files ?? {},
+      });
+      const removeConfiguration = this.services.configuration?.addExtension(
+        extension.id,
+        contributions.configuration,
+        this.log,
+        { builtIn: extension.builtIn === true },
+      );
+      this.contributed.set(extension.id, () => {
+        icons.remove();
+        removeConfiguration?.();
+        removeThemes?.();
+        removeKeybindings?.();
+        removeViews();
+      });
+    } catch (error) {
+      // The icons go with the failed contribution, so a later try can take their ids.
       icons.remove();
-      removeConfiguration?.();
-      removeThemes?.();
-      removeKeybindings?.();
-      removeViews();
-    });
+      throw error;
+    }
   }
 
   /**
