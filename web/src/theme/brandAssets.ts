@@ -64,6 +64,21 @@ export function checkBrandFile(path: string, bytes: Uint8Array): AssetCheck {
   return { ok: false, reason: "brand images are .svg, .png or .webp" };
 }
 
+/**
+ * A contributed icon (`contributes.icons`): an SVG within `maxBytes`, rebuilt by the same
+ * allow-list as a brand SVG. The host draws it as a CSS mask in currentColor, so its own
+ * colours never show.
+ */
+export function checkIconFile(path: string, bytes: Uint8Array, maxBytes: number): AssetCheck {
+  if (!path.toLowerCase().endsWith(".svg")) return { ok: false, reason: "icons are .svg files" };
+  if (bytes.length > maxBytes) return { ok: false, reason: `larger than ${maxBytes} bytes` };
+  const result = checkBrandFile(path, bytes);
+  if (result.ok && result.body.length > maxBytes) {
+    return { ok: false, reason: `larger than ${maxBytes} bytes once sanitized` };
+  }
+  return result;
+}
+
 const ELEMENTS = new Set([
   "svg",
   "g",

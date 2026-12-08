@@ -26,6 +26,15 @@ declare module "omnigent" {
   export const version: string;
 
   /**
+   * An icon name, wherever the API takes one: a name from the host's allowlist (lucide's
+   * kebab-case names such as `refresh-cw`, and `github`), or an icon an extension declares
+   * in `contributes.icons` (`"<extension id>.<name>": { "description": "...", "default":
+   * "./icons/name.svg" }`), named by its id. A contributed SVG is sanitized and drawn in the
+   * text colour; an unknown name falls back as before (no icon, or the default icon).
+   */
+  export type IconName = string;
+
+  /**
    * Represents a type which can release resources, such as event listening or a
    * header item. Same shape and semantics as `vscode.Disposable`.
    */
@@ -240,8 +249,8 @@ declare module "omnigent" {
     readonly description?: string;
     /** The quiet text at the trailing edge; at most 300 characters. Searched only when `matchOnDetail`. */
     readonly detail?: string;
-    /** A name from the allowed rail icons (such as `"git-commit"`); others draw no icon. */
-    readonly iconPath?: string;
+    /** An {@link IconName} (such as `"git-branch"`); others draw no icon. */
+    readonly iconPath?: IconName;
     /**
      * `-1` (as `QuickPickItemKind.Separator`) makes the item a separator line instead of a pick:
      * its label heads the items after it, and it is never returned.
@@ -287,8 +296,8 @@ declare module "omnigent" {
 
   /** One row of a {@link ComposerItemTooltip}. */
   export interface ComposerItemTooltipRow {
-    /** An allowed item icon name (as a view's icon); a host chip's icon is dropped. */
-    icon?: string;
+    /** An allowed item {@link IconName} (as a view's icon); a host chip's icon is dropped. */
+    icon?: IconName;
     /** Plain text, single line, at most 120 characters. */
     label: string;
     /** Plain text, single line, at most 120 characters. */
@@ -326,8 +335,8 @@ declare module "omnigent" {
      * context percentage, the workspace's folder, branch or worktree) is not drawn.
      */
     text: string;
-    /** An allowed item icon name; the host chips' icons (`git-branch`, ...) are refused. */
-    icon: string | undefined;
+    /** An allowed item {@link IconName}; the host chips' icons (`git-branch`, ...) are refused. */
+    icon: IconName | undefined;
     /** Plain text (at most 200 characters) or a list drawn as a hover list. */
     tooltip: string | ComposerItemTooltip | undefined;
     tone: ComposerItemTone | undefined;
@@ -538,8 +547,8 @@ declare module "omnigent" {
     tooltip?: string;
     resourceUri?: ResourceUri;
     /**
-     * "file" or "folder" for the file icon of `resourceUri`, an icon name from
-     * the allowlist, or an agent's icon (its harness logo when it has one).
+     * "file" or "folder" for the file icon of `resourceUri`, an {@link IconName}
+     * (allowlisted or contributed), or an agent's icon (its harness logo when it has one).
      */
     iconPath?: string | AgentIcon;
     decoration?: TreeItemDecoration;
@@ -645,8 +654,8 @@ declare module "omnigent" {
   export interface ViewTag {
     readonly text: string;
     readonly tooltip?: string;
-    /** An icon name from the allowlist. */
-    readonly icon?: string;
+    /** An {@link IconName}. */
+    readonly icon?: IconName;
   }
 
   /** As `vscode.TreeViewSelectionChangeEvent`. */
@@ -885,8 +894,8 @@ declare module "omnigent" {
   /** An entry of a plan's ⋯ menu. */
   export interface PlanMenuItem {
     readonly title: string;
-    /** An icon name from the allowlist. */
-    readonly icon?: string;
+    /** An {@link IconName}. */
+    readonly icon?: IconName;
     readonly command: Command;
     /** Shown instead of running it; the entry is drawn disabled. */
     readonly disabledReason?: string;
@@ -911,8 +920,8 @@ declare module "omnigent" {
         readonly sessionId?: string;
         readonly title: string;
         readonly message: string;
-        /** An icon name from the allowlist. */
-        readonly icon?: string;
+        /** An {@link IconName}. */
+        readonly icon?: IconName;
       }
     | {
         readonly kind: "plan";
@@ -1912,8 +1921,8 @@ declare module "omnigent" {
   /** A button of a {@link PullRequestView}'s bar. */
   export interface PullRequestViewAction {
     readonly title: string;
-    /** An icon name from the allowlist (`refresh-cw`, `plus`, `trash-2`). */
-    readonly icon: string;
+    /** An {@link IconName} (`refresh-cw`, `plus`, `trash-2`). */
+    readonly icon: IconName;
     readonly command: Command;
     readonly disabled?: boolean;
     /** Its icon spins (a refresh running). */

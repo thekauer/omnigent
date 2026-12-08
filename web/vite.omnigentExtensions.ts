@@ -29,7 +29,11 @@ import {
   type NodeExtensionHostOptions,
 } from "./vite.omnigentNodeExtensions";
 import { isValidEngineRange, validateManifest } from "./src/vscodeExtensions/manifest";
-import { checkBrandFile, checkFontFile } from "./src/theme/brandAssets";
+import { checkBrandFile, checkFontFile, checkIconFile } from "./src/theme/brandAssets";
+import {
+  ICON_CONTRIBUTION_LIMITS,
+  parseIconContributions,
+} from "./src/vscodeExtensions/iconContributions";
 import { parseThemeContributions } from "./src/theme/themeContributions";
 import { parseThemeFile } from "./src/theme/themeFile";
 import { getToken } from "./src/theme/tokens/registry";
@@ -239,9 +243,9 @@ function assetUrl(extensionId: string, relative: string, body: Uint8Array): stri
 }
 
 /**
- * The theme contributions' files: each theme file read and checked (its problems are
- * warnings) and inlined, and each font and brand image checked and registered for the
- * asset middleware. Nothing else in the folder becomes servable through this.
+ * The theme and icon contributions' files: each theme file read and checked (its problems
+ * are warnings) and inlined, and each font, brand image and icon checked and registered for
+ * the asset middleware. Nothing else in the folder becomes servable through this.
  */
 export function readThemeFiles(
   extensionId: string,
@@ -290,6 +294,14 @@ export function readThemeFiles(
   };
   for (const font of contributions.fonts) {
     addAsset(font.src, checkFontFile, 2 * 1024 * 1024);
+  }
+  // `contributes.icons`: each SVG sanitized and capped; the page reports the manifest's problems.
+  for (const icon of parseIconContributions(extensionId, contributes.icons).icons) {
+    addAsset(
+      icon.path,
+      (bytes) => checkIconFile(icon.path, bytes, ICON_CONTRIBUTION_LIMITS.bytes),
+      ICON_CONTRIBUTION_LIMITS.bytes,
+    );
   }
   const colorTokens = new Map(
     contributions.colors.flatMap((color) => [

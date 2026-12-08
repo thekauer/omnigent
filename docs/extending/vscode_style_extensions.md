@@ -510,8 +510,9 @@ sandboxProvider, resumable }`.
       loading settled without it. Builds never load extensions, so an `ext:`
       tab from a dev session falls back at once there.
     - Icons are lucide names from an allowlist (`file-diff`, `git-compare`,
-      `list-tree`, `list`, `refresh-cw`, `git-branch` and a few more); anything
-      else draws a generic icon.
+      `list-tree`, `list`, `refresh-cw`, `git-branch`, `github` and a few more), or
+      an extension's own SVG icons (`contributes.icons`,
+      [extension_icons.md](extension_icons.md)); anything else draws a generic icon.
 13. **Tree views** (`window.createTreeView(viewId, { treeDataProvider })`;
     `treeView.ts` turns a provider into the plain `RailTreeModel` the rail
     draws, `ExtensionRailView.tsx` and `treeRows.ts` draw it).
@@ -1455,6 +1456,11 @@ requests for files outside an extension's sources:
   reads tokens within that range widened by its width, never past 10000px; it divides
   only by a number range without zero, and `infinity` is for the pill radius only.
   Colour channels and gradient stops are capped too (at most 32 stops).
+- Contributed icons (`contributes.icons`) are served the same way: `.svg` only, at most
+  16 KiB before and after the same SVG rebuild, at most 32 per extension, ids
+  `<extension id>.<name>` (so never a host icon name). The host draws one as an empty
+  `<svg>` with the asset as a CSS mask over `currentColor`, so its own colours never show
+  and the composer's host chip icon refusal is unchanged.
 - A cross-origin logo from the server's branding (`/v1/info`) loads as an `<img>` with
   `crossorigin="anonymous"` and no referrer: its server must answer with CORS headers
   (`Access-Control-Allow-Origin`), or the default logo shows. Host paths keep loading
@@ -1843,6 +1849,7 @@ the window's (settings are per window).
 | `workspace.findTextInFiles`, `TextSearchQuery`                       | same, plus `validateTextSearchQuery`                          | One result list, not a match callback               |
 | `CancellationTokenSource`                                            | same                                                          |                                                     |
 | `contributes.keybindings`                                            | same, a subset                                                | One chord; letters, digits, F-keys                  |
+| `contributes.icons`, `$(id)` / `ThemeIcon(id)`                       | same ids, named plainly; `default` is an `.svg` file, not `{ fontPath, fontCharacter }` | Sanitized SVG drawn as a mask in currentColor; [extension_icons.md](extension_icons.md) |
 | `contributes.themes`, `contributes.colors`                           | same, plus `family` and `brand`; colours as `--x-*` variables  | Tokens, not workbench colours; VS Code ids aliased  |
 | `window.activeColorTheme`, `onDidChangeActiveColorTheme`, `ColorThemeKind` | same, plus `id`, `label`, `options` and `variants`         | Committed theme only; not fired for previews        |
 | `workbench.action.selectTheme` ("Preferences: Color Theme")          | same                                                          | Turns ⌘K into the host's theme list in place (live preview, Escape reverts and closes, Enter keeps, Backspace in the empty query goes back), or opens ⌘K on it, in the active app; no palette row or key of its own; refused under the product's `hidePicker` (context key `omnigent.themePicker.hidden`), ignored while a theme picker is open |

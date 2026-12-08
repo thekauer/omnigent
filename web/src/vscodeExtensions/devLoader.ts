@@ -9,6 +9,7 @@ import { startExtensionHost } from "./extensionHost";
 import type { ExtensionFile, ExtensionHost } from "./host";
 import { themeService } from "@/theme/themeService";
 import { createNodeCommandRoute } from "./nodeCommands";
+import { updateContributedIconFiles } from "@/shell/railViewIcons";
 
 let host: Promise<ExtensionHost | null> | undefined;
 
@@ -27,11 +28,13 @@ async function boot(): Promise<ExtensionHost | null> {
       createNodeCommandRoute(devCommandEndpoint, (input, init) => window.fetch(input, init)),
     );
   }
-  // An edited theme file, font or brand image arrives without a reload.
+  // An edited theme file, font, brand image or icon arrives without a reload.
   import.meta.hot?.on(
     "omnigent-extensions:files",
-    (payload: { id: string; files: Record<string, ExtensionFile> }) =>
-      themeService.updateFiles(payload.id, payload.files),
+    (payload: { id: string; files: Record<string, ExtensionFile> }) => {
+      themeService.updateFiles(payload.id, payload.files);
+      updateContributedIconFiles(payload.id, payload.files);
+    },
   );
   console.info(`[omnigent-extensions] loading ${devExtensions.length} dev-path extension(s)`);
   await runtime.host.start(devExtensions);

@@ -6,6 +6,8 @@ import { createExtensionApi, type ExtensionApiHandle, type HostServices } from "
 import { registerExtensionApi } from "./apiRegistry";
 import { BUILT_IN_RAIL_TABS } from "@/shell/railTabs";
 import { parseContributions } from "./contributions";
+import { parseIconContributions } from "./iconContributions";
+import { RAIL_VIEW_ICONS, registerContributedIcons } from "@/shell/railViewIcons";
 import {
   createWorkspaceState,
   type ExtensionStateStore,
@@ -100,6 +102,10 @@ function defaultWhenStartupFinished(): Promise<void> {
   });
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 export class ExtensionHost {
   private readonly services: HostServices;
   private readonly importModule: (url: string) => Promise<unknown>;
@@ -140,6 +146,20 @@ export class ExtensionHost {
   /** Registers what the manifest contributes, once per id, before the extension activates. */
   private contribute(extension: ExtensionDescription): void {
     if (this.contributed.has(extension.id) || this.disposed) return;
+    // The icons first: the views, menus and items parsed below may name them.
+    const declaredIcons = parseIconContributions(
+      extension.id,
+      isRecord(extension.contributes) ? extension.contributes.icons : undefined,
+      (name) => Object.hasOwn(RAIL_VIEW_ICONS, name),
+    );
+    const icons = registerContributedIcons(
+      extension.id,
+      declaredIcons.icons,
+      extension.files ?? {},
+    );
+    for (const warning of [...declaredIcons.warnings, ...icons.warnings]) {
+      this.log.warn(`[omnigent-extensions] ${extension.id}: ${warning}`);
+    }
     const { contributions, warnings } = parseContributions(extension.id, extension.contributes, {
       builtIn: extension.builtIn === true,
       builtInTabs: BUILT_IN_RAIL_TABS,
@@ -171,6 +191,7 @@ export class ExtensionHost {
       { builtIn: extension.builtIn === true },
     );
     this.contributed.set(extension.id, () => {
+      icons.remove();
       removeConfiguration?.();
       removeThemes?.();
       removeKeybindings?.();
