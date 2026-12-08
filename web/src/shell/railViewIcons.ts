@@ -1,6 +1,9 @@
-// The icons extension views may name, by lucide's kebab-case names. An allowlist
-// keeps the bundle to these icons and lets the host refuse anything else.
+// The icons extension views may name, by lucide's kebab-case names (and `github`, the
+// host's GitHub mark). An allowlist keeps the bundle to these icons and lets the host
+// refuse anything else.
 
+import { createElement, forwardRef } from "react";
+import { GitHubIcon } from "@/components/icons/IntegrationIcons";
 import {
   ArrowDownAZIcon,
   ArrowDownUpIcon,
@@ -34,6 +37,7 @@ import {
   ListIcon,
   ListTreeIcon,
   type LucideIcon,
+  type LucideProps,
   MaximizeIcon,
   MessageCirclePlusIcon,
   MessagesSquareIcon,
@@ -58,6 +62,24 @@ import {
   WorkflowIcon,
   XIcon,
 } from "lucide-react";
+
+/**
+ * The host's GitHub mark (IntegrationIcons' simple-icons glyph, the same mark as the Pull
+ * Requests tab's but with no `<title>`, so a row's text and name stay its own) where a
+ * lucide icon goes: in currentColor, hidden from assistive tech like lucide's; the class,
+ * style and size pass through, lucide's stroke props don't apply.
+ */
+const GithubIcon: LucideIcon = forwardRef<SVGSVGElement, LucideProps>(function GithubIcon(
+  { className, style, size },
+  // IntegrationIcons' marks are function components (React 18): no ref to forward.
+  _ref,
+) {
+  return createElement(GitHubIcon, {
+    className,
+    style,
+    ...(size === undefined ? {} : { size }),
+  });
+});
 
 export const RAIL_VIEW_ICONS: Readonly<Record<string, LucideIcon>> = Object.freeze({
   "arrow-down-a-z": ArrowDownAZIcon,
@@ -86,6 +108,7 @@ export const RAIL_VIEW_ICONS: Readonly<Record<string, LucideIcon>> = Object.free
   "git-branch": GitBranchIcon,
   "git-compare": GitCompareIcon,
   "git-pull-request": GitPullRequestIcon,
+  github: GithubIcon,
   inbox: InboxIcon,
   "layout-dashboard": LayoutDashboardIcon,
   list: ListIcon,
