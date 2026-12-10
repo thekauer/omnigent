@@ -5,6 +5,7 @@ import type { Element, ElementContent, Root } from "hast";
 import ReactMarkdown, { type Components, type Options } from "react-markdown";
 import rehypeSanitize from "rehype-sanitize";
 import remarkGfm from "remark-gfm";
+import { findMentionTokens } from "@/lib/composerMentions";
 import { openExternalLink } from "@/vscodeExtensions/envApi";
 
 /** The tags Markdown (with GFM) produces, and nothing else. */
@@ -91,6 +92,47 @@ export function rehypeImagesAsAltText() {
   };
 }
 
+/**
+ * Draws each `tokens` occurrence in text as a mention (the composer's token style), after
+ * sanitizing. Only text nodes are split, so the Markdown and its links stay as they are.
+ */
+export function rehypeMentionTokens(tokens: readonly string[]) {
+  const wanted = [...new Set(tokens)].filter((token) => token.length > 0);
+  return (tree: Root) => {
+    if (wanted.length === 0) return;
+    const visit = (node: Root | Element) => {
+      if (node.type === "element" && (node.tagName === "code" || node.tagName === "pre")) return;
+      const children: ElementContent[] = [];
+      for (const child of node.children) {
+        if (child.type === "element") {
+          visit(child);
+          children.push(child);
+          continue;
+        }
+        if (child.type !== "text") {
+          children.push(child as ElementContent);
+          continue;
+        }
+        let at = 0;
+        for (const range of findMentionTokens(child.value, wanted)) {
+          if (range.start > at)
+            children.push({ type: "text", value: child.value.slice(at, range.start) });
+          children.push({
+            type: "element",
+            tagName: "span",
+            properties: { className: ["text-brand-accent", "font-medium"] },
+            children: [{ type: "text", value: range.token }],
+          });
+          at = range.end;
+        }
+        if (at < child.value.length) children.push({ type: "text", value: child.value.slice(at) });
+      }
+      node.children = children as Element["children"] & Root["children"];
+    };
+    visit(tree);
+  };
+}
+
 export const EXTENSION_MARKDOWN_REMARK_PLUGINS: Options["remarkPlugins"] = [remarkGfm];
 export const EXTENSION_MARKDOWN_REHYPE_PLUGINS: Options["rehypePlugins"] = [
   rehypeImagesAsAltText,
@@ -150,17 +192,24 @@ export function ExtensionMarkdown({
   markdown,
   conversationId,
   className,
+  mentionTokens,
 }: {
   markdown: string;
   conversationId: string | undefined;
   className?: string;
+  /** Tokens to draw as mentions (see `MarkdownViewEntry.mentionTokens`). */
+  mentionTokens?: readonly string[];
 }) {
   return (
     <div className={className}>
       <ReactMarkdown
         skipHtml
         remarkPlugins={EXTENSION_MARKDOWN_REMARK_PLUGINS}
-        rehypePlugins={EXTENSION_MARKDOWN_REHYPE_PLUGINS}
+        rehypePlugins={
+          mentionTokens && mentionTokens.length > 0
+            ? [...EXTENSION_MARKDOWN_REHYPE_PLUGINS!, [rehypeMentionTokens, mentionTokens]]
+            : EXTENSION_MARKDOWN_REHYPE_PLUGINS
+        }
         components={components(conversationId)}
       >
         {markdown}

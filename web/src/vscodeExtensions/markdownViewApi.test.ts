@@ -264,4 +264,39 @@ describe("window.createMarkdownView", () => {
     const late = api.window.createMarkdownView("pub.md.view2");
     expect(late.content).toEqual({ kind: "loading" });
   });
+
+  it("takes the @ menu flags only as true booleans, and an entry's mention tokens capped", () => {
+    const own = markdownViewContentOf(
+      {
+        kind: "markdown",
+        markdown: "",
+        entries: [
+          {
+            id: "c1",
+            author: "You",
+            markdown: "@Fix CI",
+            mentionTokens: ["@Fix CI", 7, "", "x".repeat(400)],
+          },
+          { id: "c2", author: "You", markdown: "plain", mentionTokens: "@Fix CI" },
+        ],
+        input: {
+          submit: { command: "pub.md.comment" },
+          mentions: { sessions: true, files: "yes" },
+        },
+      },
+      "pub.md",
+    ) as Content;
+    expect(own.input?.mentions).toEqual({ sessions: true });
+    expect(own.entries?.[0]?.mentionTokens).toEqual(["@Fix CI", "x".repeat(300)]);
+    expect(own.entries?.[1]).not.toHaveProperty("mentionTokens");
+    const none = markdownViewContentOf(
+      {
+        kind: "markdown",
+        markdown: "",
+        input: { submit: { command: "pub.md.comment" }, mentions: { files: false } },
+      },
+      "pub.md",
+    ) as Content;
+    expect(none.input).not.toHaveProperty("mentions");
+  });
 });

@@ -12,6 +12,9 @@ export const MAX_ENTRY_MARKDOWN = 16 * 1024;
 /** All entries' Markdown together; later entries are cut to what is left. */
 export const MAX_ENTRIES_MARKDOWN = 2 * 1024 * 1024;
 export const MAX_ENTRIES = 500;
+/** An entry's mention tokens: how many, and how long each is. */
+export const MAX_MENTION_TOKENS = 50;
+export const MAX_MENTION_TOKEN = 300;
 export const MAX_INPUT_LENGTH = 8000;
 /** Markdown views one extension may create. */
 export const MAX_MARKDOWN_VIEWS_PER_EXTENSION = 4;
@@ -71,6 +74,18 @@ function timestampOf(value: unknown): string | number | undefined {
   return undefined;
 }
 
+/** Mention tokens to draw in an entry: at most 50 non-empty strings of at most 300 characters. */
+function mentionTokensOf(value: unknown): readonly string[] {
+  if (!Array.isArray(value)) return [];
+  const tokens: string[] = [];
+  for (const raw of value.slice(0, MAX_MENTION_TOKENS)) {
+    if (typeof raw !== "string") continue;
+    const token = raw.slice(0, MAX_MENTION_TOKEN).replaceAll("\u0000", "");
+    if (token.length > 0) tokens.push(token);
+  }
+  return Object.freeze(tokens);
+}
+
 function entriesOf(value: unknown): omnigent.MarkdownViewEntry[] {
   if (!Array.isArray(value)) return [];
   const entries: omnigent.MarkdownViewEntry[] = [];
@@ -91,6 +106,8 @@ function entriesOf(value: unknown): omnigent.MarkdownViewEntry[] {
     if (timestamp !== undefined) entry.timestamp = timestamp;
     const badge = boundedTitle(raw.badge, 24);
     if (badge) entry.badge = badge;
+    const mentionTokens = mentionTokensOf(raw.mentionTokens);
+    if (mentionTokens.length > 0) entry.mentionTokens = mentionTokens;
     entries.push(Object.freeze(entry) as unknown as omnigent.MarkdownViewEntry);
   }
   return entries;
@@ -100,6 +117,12 @@ function inputOf(value: unknown, owns: OwnsCommand): omnigent.MarkdownViewInput 
   if (!isRecord(value)) return undefined;
   const submit = ownCommandOf(value.submit, owns);
   if (!submit) return undefined;
+  // Opt-in: only the two flags, and only `true` values count.
+  const mentions: { sessions?: true; files?: true } = {};
+  if (isRecord(value.mentions)) {
+    if (value.mentions.sessions === true) mentions.sessions = true;
+    if (value.mentions.files === true) mentions.files = true;
+  }
   const maxLength =
     typeof value.maxLength === "number" && Number.isInteger(value.maxLength) && value.maxLength > 0
       ? Math.min(value.maxLength, MAX_INPUT_LENGTH)
@@ -118,6 +141,7 @@ function inputOf(value: unknown, owns: OwnsCommand): omnigent.MarkdownViewInput 
   if (submitTitle) input.submitTitle = submitTitle;
   const draftKey = boundedTitle(value.draftKey, 200);
   if (draftKey) input.draftKey = draftKey;
+  if (mentions.sessions || mentions.files) input.mentions = Object.freeze(mentions);
   return Object.freeze(input) as unknown as omnigent.MarkdownViewInput;
 }
 

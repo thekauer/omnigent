@@ -2093,6 +2093,11 @@ declare module "omnigent" {
     readonly markdown: string;
     /** A short tag such as "New", at most 24 characters. */
     readonly badge?: string;
+    /**
+     * Tokens of the entry's Markdown to draw as mentions: the text the user tagged, such as
+     * `@Fix CI`, at most 50 of at most 300 characters each. Only drawn; the Markdown is unchanged.
+     */
+    readonly mentionTokens?: readonly string[];
   }
 
   /** The input box under a {@link MarkdownView}'s entries. */
@@ -2103,7 +2108,8 @@ declare module "omnigent" {
     /** The submit button's label ("Comment"). */
     readonly submitTitle?: string;
     /**
-     * Runs with the typed text appended to its arguments. It must be one of the extension's
+     * Runs with the typed text appended to its arguments (and the tags after it, with `mentions`).
+     * It must be one of the extension's
      * own commands (its id starts with the extension id, outside another loaded extension's
      * namespace). The host keeps the text while it
      * runs and clears it when it resolves, unless it resolves `false` or fails.
@@ -2119,6 +2125,23 @@ declare module "omnigent" {
     readonly disabled?: boolean;
     /** Drawn as working: the box stays, the button waits. */
     readonly busy?: boolean;
+    /**
+     * Lets the user tag sessions (and, where the session's agent supports it, workspace files)
+     * with `@` in the box, as the composer does. Absent, the box has no `@` menu. The tags come
+     * after the typed text in the submit command's arguments: one array of
+     * `{ kind: "session", id, title, token, subagent }` or `{ kind: "file", path, isDir, token }`
+     * (`lineRange` too when a file tag has one), only for tags whose `token` is still in the text.
+     * The text keeps each tag as its `token`, plain text such as `@Fix CI`.
+     */
+    readonly mentions?: MarkdownViewMentions;
+  }
+
+  /** Which kinds of `@` tag a {@link MarkdownViewInput} offers. */
+  export interface MarkdownViewMentions {
+    /** Sessions and subagents of the workspace, and title search. */
+    readonly sessions?: boolean;
+    /** Workspace files and folders, when the session's agent supports file mentions. */
+    readonly files?: boolean;
   }
 
   /** A line above the document, with an optional button (such as "Reload"). */

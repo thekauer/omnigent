@@ -1295,6 +1295,15 @@ account? })`, `.updateLabels(sessionId, url, { add, remove })`,
       heading anchors, math, mermaid or highlighting. An http(s) link opens like a chat
       link (a new tab without opener or referrer, or the in-app browser); a mailto link
       is a plain link; any other link (relative, `#`, a stripped scheme) is plain text.
+    - `@` tags (opt-in, `MarkdownViewInput.mentions`): with `sessions` and/or `files`, the
+      input box has the composer's `@` menu (sessions and subagents, title search, and workspace
+      files where the session's agent supports them). A tag is its token in the text (`@Fix CI`,
+      shown as plain text, not a link); on submit the host appends the tags after the typed
+      text, as `{ kind, id, title, token, subagent }` or `{ kind: "file", path, isDir, token }`,
+      only for tags whose token is still in the text. An entry's `mentionTokens` draw those
+      tokens as mentions (outside code). The menu is its own component: a box without
+      `mentions` renders as before. Nothing sends a message to a tagged session; the extension
+      decides what a tag means.
     - No built-in moves onto it: the built-in views draw richer host content (plans,
       pull requests) through their own view kinds. It is the reverse of the pull
       request view kind, which only a built-in uses.

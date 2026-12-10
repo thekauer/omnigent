@@ -4,8 +4,27 @@
 import type * as omnigent from "omnigent";
 import { ArrowLeftIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { FileMentionMenu } from "@/components/FileMentionMenu";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import type { ComposerTextTarget } from "@/components/composer/engine/composerInput";
+import { useChildSessions } from "@/hooks/useChildSessions";
+import { useConversationEntryState } from "@/hooks/useConversationEntryState";
+import { useIsMobileViewport } from "@/hooks/useIsMobileViewport";
+import { useMentionBrowser } from "@/hooks/useMentionBrowser";
+import { useMentionListings } from "@/hooks/useMentionListings";
+import { useWorkspaceEnvironment } from "@/hooks/useWorkspaceChangedFiles";
+import { useFileMentionHarnesses } from "@/lib/agentLabels";
+import {
+  detectMentionAt,
+  fileMentionToken,
+  harnessSupportsFileMentions,
+  presentTaggedMentions,
+  sessionMentionToken,
+  type MentionState,
+  type SessionMention,
+  type TaggedMentions,
+} from "@/lib/composerMentions";
 import { cn } from "@/lib/utils";
 import type { RailView } from "../railViews";
 import { ExtensionMarkdown } from "./extensionMarkdown";
@@ -124,6 +143,196 @@ function MarkdownInput({
   );
 }
 
+/** One `@` tag as the submit command receives it, after the typed text. */
+export type MentionTag =
+  | { kind: "session"; id: string; title: string; token: string; subagent: boolean }
+  | {
+      kind: "file";
+      path: string;
+      isDir: boolean;
+      token: string;
+      lineRange?: { start: number; end: number };
+    };
+
+/** The tags whose token is still in the text (see `MarkdownViewInput.mentions`). */
+function tagsForSubmit(tags: TaggedMentions, text: string): MentionTag[] {
+  const present = presentTaggedMentions(tags, [text]);
+  if (!present) return [];
+  return [
+    ...present.sessions.map((session): MentionTag => ({
+      kind: "session",
+      id: session.id,
+      title: session.title,
+      token: session.token ?? sessionMentionToken(session, []),
+      subagent: session.isSubagent,
+    })),
+    ...present.files.map((file): MentionTag => ({
+      kind: "file",
+      path: file.path,
+      isDir: file.isDir,
+      token: fileMentionToken(file),
+      ...(file.lineRange ? { lineRange: file.lineRange } : {}),
+    })),
+  ];
+}
+
+/**
+ * The comment box with an `@` menu (`MarkdownViewInput.mentions`): the composer's sessions and
+ * workspace files, as tokens in the text. Its own component, so the plain box renders as before.
+ */
+function MentionMarkdownInput({
+  view,
+  input,
+  draftKey,
+  conversationId,
+}: {
+  view: RailView;
+  input: omnigent.MarkdownViewInput;
+  draftKey: string;
+  conversationId: string | undefined;
+}) {
+  const [text, setText] = useState(() => drafts.get(draftKey) ?? "");
+  const [sending, setSending] = useState(false);
+  const [typedMention, setTypedMention] = useState<MentionState | null>(null);
+  const textareaRef = useRef<ComposerTextTarget | null>(null);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const sessionsOn = input.mentions?.sessions === true;
+  const filesAsked = input.mentions?.files === true;
+  const sessionHarness = useConversationEntryState(conversationId ?? null).sessionHarness;
+  const fileMentionHarnesses = useFileMentionHarnesses(filesAsked);
+  const filesOn = filesAsked && harnessSupportsFileMentions(sessionHarness, fileMentionHarnesses);
+  const subagents = useChildSessions(conversationId ?? null).children;
+  const environment = useWorkspaceEnvironment(conversationId, { enabled: filesOn });
+  const isMobile = useIsMobileViewport();
+  // An open "@" closes once its token is edited away.
+  const mention =
+    typedMention !== null &&
+    text.slice(typedMention.start, typedMention.end) === `@${typedMention.query}`
+      ? typedMention
+      : null;
+  const { mentionDir, mentionFilter, mentionEntries, sessionEntries, mentionListingPending } =
+    useMentionListings({
+      conversationId: conversationId ?? null,
+      enabled: filesOn,
+      mention,
+      subagents,
+      environmentLoading: environment.isLoading,
+    });
+  const update = (value: string) => {
+    setText(value);
+    drafts.delete(draftKey);
+    if (value) drafts.set(draftKey, value);
+    for (const oldest of drafts.keys()) {
+      if (drafts.size <= MAX_DRAFTS) break;
+      drafts.delete(oldest);
+    }
+  };
+  const browser = useMentionBrowser({
+    mention,
+    setMention: setTypedMention,
+    mentionEntries,
+    sessionEntries: sessionsOn ? sessionEntries : undefined,
+    text,
+    setText: update,
+    textareaRef,
+    isMobile,
+  });
+  const mentionMenuOpen = browser.mentionOpen || mentionListingPending;
+  const busy = sending || input.busy === true;
+  const canSend = !busy && !input.disabled && text.trim() !== "";
+  const submit = async () => {
+    if (!canSend) return;
+    const run = view.host?.runCommandForResult;
+    if (!run) return;
+    setSending(true);
+    const submitted = text;
+    const tags = tagsForSubmit(
+      { files: browser.mentionedItems, sessions: browser.mentionedSessions },
+      submitted,
+    );
+    const result = await run(input.submit.command, [
+      ...(input.submit.arguments ?? []),
+      submitted,
+      tags,
+    ]);
+    if (!mounted.current) return;
+    setSending(false);
+    if (result.ok && result.value !== false && drafts.get(draftKey) === submitted) {
+      update("");
+      browser.resetMentions();
+    }
+  };
+  const label = input.ariaLabel ?? input.placeholder ?? "Message";
+  return (
+    <form
+      className="flex flex-col gap-2 border-t border-border px-3 py-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void submit();
+      }}
+    >
+      <div className="relative">
+        {mentionMenuOpen && (
+          <FileMentionMenu
+            currentDir={mentionDir}
+            query={mention?.query ?? ""}
+            fileQuery={mentionFilter}
+            activeIndex={browser.mentionIndex}
+            entries={mentionEntries}
+            loading={mentionListingPending}
+            onOpenDir={browser.openMentionDir}
+            onAttach={browser.attachMention}
+            sessionMenu={sessionsOn ? browser.sessionMenu : undefined}
+            onAttachSession={browser.attachSession}
+          />
+        )}
+        <textarea
+          ref={textareaRef as React.RefObject<HTMLTextAreaElement>}
+          aria-label={label}
+          placeholder={input.placeholder}
+          value={text}
+          maxLength={input.maxLength}
+          disabled={input.disabled}
+          rows={3}
+          onChange={(event) => {
+            browser.noteTextChange(event);
+            const value = event.currentTarget.value.slice(0, input.maxLength);
+            update(value);
+            setTypedMention(
+              detectMentionAt(
+                value,
+                event.currentTarget.selectionStart ?? value.length,
+                sessionEntries.map((row: SessionMention) => row.title),
+              ),
+            );
+          }}
+          onBlur={() => browser.dismiss()}
+          onKeyDown={(event) => {
+            if (browser.handleKeyDown(event) || browser.handleTokenBackspace(event)) return;
+            if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+              event.preventDefault();
+              void submit();
+            }
+          }}
+          className="min-h-16 w-full resize-y rounded-md border border-input bg-background px-2 py-1.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+        />
+      </div>
+      <div className="flex items-center justify-end gap-2">
+        {busy && <Spinner className="size-3.5" />}
+        <Button type="submit" size="sm" disabled={!canSend}>
+          {input.submitTitle ?? "Send"}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
 function MarkdownBody({
   view,
   content,
@@ -221,6 +430,7 @@ function MarkdownBody({
                     markdown={entry.markdown}
                     conversationId={conversationId}
                     className={PROSE}
+                    mentionTokens={entry.mentionTokens}
                   />
                 </li>
               ))}
@@ -228,14 +438,23 @@ function MarkdownBody({
           )}
         </section>
       </div>
-      {content.input && (
-        <MarkdownInput
-          key={inputDraftKey(view.id, conversationId, content.input)}
-          view={view}
-          input={content.input}
-          draftKey={inputDraftKey(view.id, conversationId, content.input)}
-        />
-      )}
+      {content.input &&
+        (content.input.mentions ? (
+          <MentionMarkdownInput
+            key={inputDraftKey(view.id, conversationId, content.input)}
+            view={view}
+            input={content.input}
+            draftKey={inputDraftKey(view.id, conversationId, content.input)}
+            conversationId={conversationId}
+          />
+        ) : (
+          <MarkdownInput
+            key={inputDraftKey(view.id, conversationId, content.input)}
+            view={view}
+            input={content.input}
+            draftKey={inputDraftKey(view.id, conversationId, content.input)}
+          />
+        ))}
     </>
   );
 }

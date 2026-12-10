@@ -6,6 +6,26 @@ import type { RailView } from "../railViews";
 import { ExtensionMarkdownView } from "./ExtensionMarkdownView";
 import { extensionLinkKind } from "./extensionMarkdown";
 
+// The `@` menu's data: sessions and files come from the composer's hooks, faked here. The rows
+// show only while a token is open, as the real listing does.
+vi.mock("@/hooks/useMentionListings", () => ({
+  useMentionListings: ({ mention }: { mention: { query: string } | null }) => ({
+    mentionDir: "",
+    mentionFilter: mention?.query ?? "",
+    mentionEntries: [],
+    sessionEntries: mention ? [{ id: "sess-fix", title: "Fix CI", isSubagent: false }] : [],
+    mentionListingPending: false,
+  }),
+}));
+vi.mock("@/hooks/useChildSessions", () => ({ useChildSessions: () => ({ children: [] }) }));
+vi.mock("@/hooks/useWorkspaceChangedFiles", () => ({
+  useWorkspaceEnvironment: () => ({ isLoading: false }),
+}));
+vi.mock("@/lib/agentLabels", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useFileMentionHarnesses: () => new Set<string>(),
+}));
+
 afterEach(cleanup);
 
 function viewWith(
@@ -253,5 +273,86 @@ describe("ExtensionMarkdownView", () => {
     cleanup();
     render(<ExtensionMarkdownView view={view} conversationId="c" />);
     expect(screen.queryByText(/Doc of/)).toBeNull();
+  });
+
+  it("tags a session with @ in the comment box and submits the tag after the text", async () => {
+    const run = vi.fn(async (): Promise<{ ok: boolean; value?: unknown }> => ({
+      ok: true,
+      value: undefined,
+    }));
+    const { view } = viewWith(
+      {
+        kind: "markdown",
+        markdown: "",
+        input: {
+          placeholder: "Comment",
+          submitTitle: "Comment",
+          submit: { command: "pub.md.comment", arguments: ["brief", 1] },
+          mentions: { sessions: true },
+        },
+      },
+      run,
+    );
+    render(<ExtensionMarkdownView view={view} conversationId="conv-mention" />);
+    const box = screen.getByRole("textbox", { name: "Comment" }) as HTMLTextAreaElement;
+    fireEvent.change(box, { target: { value: "@Fi" } });
+    // The typed "Fi" is tinted inside the title, so the row is found by its accessible text.
+    await act(async () => fireEvent.mouseDown(screen.getByRole("option", { name: /Fix CI/ })));
+    await act(async () => fireEvent.click(screen.getByRole("option", { name: /Fix CI/ })));
+    expect(box.value).toBe("@Fix CI ");
+    fireEvent.change(box, { target: { value: `${box.value}please look` } });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Comment" })));
+    expect(run).toHaveBeenLastCalledWith("pub.md.comment", [
+      "brief",
+      1,
+      "@Fix CI please look",
+      [{ kind: "session", id: "sess-fix", title: "Fix CI", token: "@Fix CI", subagent: false }],
+    ]);
+  });
+
+  it("keeps the plain comment box, with no @ menu and the old arguments, when mentions are not asked for", async () => {
+    const run = vi.fn(async (): Promise<{ ok: boolean; value?: unknown }> => ({
+      ok: true,
+      value: undefined,
+    }));
+    const { view } = viewWith(
+      {
+        kind: "markdown",
+        markdown: "",
+        input: {
+          placeholder: "Comment",
+          submit: { command: "pub.md.comment", arguments: ["brief"] },
+        },
+      },
+      run,
+    );
+    render(<ExtensionMarkdownView view={view} conversationId="conv-plain" />);
+    const box = screen.getByRole("textbox", { name: "Comment" }) as HTMLTextAreaElement;
+    fireEvent.change(box, { target: { value: "@Fi" } });
+    expect(screen.queryByText("Fix CI")).toBeNull();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Send" })));
+    expect(run).toHaveBeenLastCalledWith("pub.md.comment", ["brief", "@Fi"]);
+  });
+
+  it("draws an entry's mention tokens as mentions, outside code", () => {
+    const { view } = viewWith({
+      kind: "markdown",
+      markdown: "",
+      entries: [
+        {
+          id: "c1",
+          author: "You",
+          authorKind: "You",
+          markdown: "Ask @Fix CI about `@Fix CI` and @Fix CI.",
+          mentionTokens: ["@Fix CI"],
+        },
+      ],
+    });
+    const { container } = render(<ExtensionMarkdownView view={view} conversationId="conv-entry" />);
+    const marks = [...container.querySelectorAll("li span.text-brand-accent")].map(
+      (node) => node.textContent,
+    );
+    expect(marks).toEqual(["@Fix CI", "@Fix CI"]);
+    expect(container.querySelector("li code")?.textContent).toBe("@Fix CI");
   });
 });
