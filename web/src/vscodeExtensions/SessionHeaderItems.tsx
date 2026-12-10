@@ -41,7 +41,13 @@ class HeaderNumberBoundary extends Component<
 }
 
 /** An item's number, animated unless the system asks for reduced motion; `text` is its label. */
-function HeaderItemNumber({ text, number }: { text: string; number: SessionHeaderNumberSnapshot }) {
+export function HeaderItemNumber({
+  text,
+  number,
+}: {
+  text: string;
+  number: SessionHeaderNumberSnapshot;
+}) {
   const prefersReducedMotion = usePrefersReducedMotion();
   const fallback = <span aria-hidden>{text}</span>;
   return (

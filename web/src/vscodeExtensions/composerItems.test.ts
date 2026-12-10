@@ -15,13 +15,34 @@ import {
 import { parseContributions } from "./contributions";
 import { hostServices } from "./testServices";
 
-const { Left, Right } = ComposerItemAlignment;
+const { Left, Right, BeforeModelPicker } = ComposerItemAlignment;
 
 function shown(registry: ComposerItemRegistry): string[] {
   return registry.getSnapshot().items.map((item) => item.key);
 }
 
 describe("ComposerItemRegistry", () => {
+  it("keeps a number as a checked copy, republished only when its value changes", () => {
+    const registry = new ComposerItemRegistry();
+    const item = registry.create("acme.tools", "cost", BeforeModelPicker, 1);
+    expect(item.alignment).toBe(BeforeModelPicker);
+    item.text = "$1.23";
+    item.show();
+    item.number = { value: 1.234, format: { style: "currency", currency: "USD" } };
+    expect(registry.getSnapshot().items[0]).toMatchObject({
+      alignment: BeforeModelPicker,
+      number: { value: 1.234, format: { style: "currency", currency: "USD" } },
+    });
+    const before = registry.getSnapshot();
+    item.number = { value: 1.234, format: { style: "currency", currency: "USD" } };
+    expect(registry.getSnapshot()).toBe(before);
+    // A value that is not finite is refused: the item shows its text.
+    item.number = { value: Number.NaN };
+    expect(registry.getSnapshot().items[0].number).toBeUndefined();
+    item.number = undefined;
+    expect(registry.getSnapshot().items[0].number).toBeUndefined();
+  });
+
   it("shows an item after show() once it has text or an icon, and publishes updates", () => {
     const registry = new ComposerItemRegistry();
     const listener = vi.fn();

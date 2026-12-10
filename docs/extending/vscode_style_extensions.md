@@ -1303,11 +1303,19 @@ account? })`, `.updateLabels(sessionId, url, { add, remove })`,
     lazy `ComposerExtensionItems.tsx`), as `vscode.window.createStatusBarItem`: short items in
     the composer's workspace bar. `ComposerItemAlignment.Left` items sit after the host's
     chips (higher priority further left), `.Right` ones before the task indicators and the
-    context ring. An item has `text` (one line, 32 characters, control and bidi characters
-    dropped), `icon` (an allowed view icon), `tooltip` (plain text of 200 characters, or a
-    list `{ title?, rows: [{ icon?, label, description?, command? }] }` of 20 rows of 120
-    characters, drawn as a hover list), `tone` (`default`, `warning`, `error`; no destructive
-    tone), `color`, `command`, `group` and `accessibilityInformation`.
+    context ring. `.BeforeModelPicker` items sit in the composer's action row, just before the
+    harness, model and effort picker (desktop only: a phone keeps the picker in its header).
+    They are not planned against the bar's room, so they clip in a narrow row rather than
+    collapse into a group. An item has `text` (one line, 32 characters, control and bidi
+    characters dropped), `icon` (an allowed view icon), `tooltip` (plain text of 200
+    characters, or a list `{ title?, rows: [{ icon?, label, description?, command? }] }` of 20
+    rows of 120 characters, drawn as a hover list), `tone` (`default`, `warning`, `error`; no
+    destructive tone), `color`, `number`, `command`, `group` and `accessibilityInformation`.
+    - Number: `number` is a header item's `SessionHeaderNumber` (`value`, `format`, `prefix`,
+      `suffix`, the same checks and fallbacks, the same animated digits and reduced-motion
+      behaviour). The item draws the number with `text` as its accessible label and as what
+      shows while the number's renderer loads, or where the number is refused. The bar's
+      room planning measures the text, not the digits as they animate.
     - Built-in commands: an item (or row) may run one, as the extension could itself.
     - Groups: `contributes.composerItemGroups: [{ id, label, icon? }]`, ids under the
       extension's id, at most 3 per extension. When the items don't fit (a `ResizeObserver`

@@ -276,12 +276,21 @@ declare module "omnigent" {
     Default = 0,
   }
 
-  /** Which side of the composer's workspace bar an item sits on, as `StatusBarAlignment`. */
+  /**
+   * Where a composer item sits, as `StatusBarAlignment`: in the composer's workspace bar, or
+   * in its action row.
+   */
   export enum ComposerItemAlignment {
     /** After the host's chips on the left (the workspace, the branch, the pull request chip). */
     Left = 1,
     /** Before the host's task indicators and context ring on the right. */
     Right = 2,
+    /**
+     * In the composer's action row, just before the harness, model and effort picker (on the
+     * right, beside the picker's own controls). Not in the workspace bar: it is not planned
+     * against the bar's room, so it shrinks and clips to the row instead.
+     */
+    BeforeModelPicker = 3,
   }
 
   /** A composer item's emphasis; there is no destructive tone. */
@@ -331,6 +340,8 @@ declare module "omnigent" {
     readonly priority: number | undefined;
     /**
      * Plain text, single line, at most 32 characters (control and bidi characters dropped).
+     * It is the item's label, and what shows while the host loads the renderer of a
+     * {@link number}, and what hosts without that property show.
      * A text that reads like a host chip (a pull request number such as `#12`, `3 PRs`, a
      * context percentage, the workspace's folder, branch or worktree) is not drawn.
      */
@@ -340,6 +351,12 @@ declare module "omnigent" {
     /** Plain text (at most 200 characters) or a list drawn as a hover list. */
     tooltip: string | ComposerItemTooltip | undefined;
     tone: ComposerItemTone | undefined;
+    /**
+     * Draw the item as a number whose digits animate when it changes, as a
+     * {@link SessionHeaderItem.number} (the same format, prefix and suffix rules, and the same
+     * reduced-motion behaviour). `text` stays the label and the fallback.
+     */
+    number: SessionHeaderNumber | undefined;
     /** As {@link SessionHeaderItem.color}; over the tone's colour. */
     color: string | ThemeColor | undefined;
     /** Run on click: one of the extension's own commands or a built-in one. */

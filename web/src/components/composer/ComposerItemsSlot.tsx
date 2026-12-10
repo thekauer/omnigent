@@ -12,6 +12,7 @@ import { useWorkbenchScope } from "@/workbench/workbenchScope";
 import {
   type ComposerItemGroup,
   type ComposerItemSnapshot,
+  ComposerItemAlignment,
   declaredGroupOf,
   matchesHostText,
   useComposerItems,
@@ -19,7 +20,11 @@ import {
 
 const ComposerExtensionItems = lazy(() => import("./ComposerExtensionItems"));
 
-export type ComposerItemsSlotName = "before" | "after" | "right";
+/**
+ * `before`, `after` and `right` are the workspace bar's slots; `modelPicker` is the composer's
+ * action row, just before the harness, model and effort picker.
+ */
+export type ComposerItemsSlotName = "before" | "after" | "right" | "modelPicker";
 
 /** The slots' shared layout: the `after` slot measures and plans, the others draw its plan. */
 export class ComposerItemsLayoutStore {
@@ -54,7 +59,10 @@ export class ComposerItemsLayoutStore {
 
 export interface ComposerItemsView {
   readonly sessionId: string;
+  /** The items the workspace bar plans and draws. */
   readonly items: readonly ComposerItemSnapshot[];
+  /** The items drawn before the model picker (`ComposerItemAlignment.BeforeModelPicker`). */
+  readonly pickerItems: readonly ComposerItemSnapshot[];
   readonly groups: ReadonlyMap<string, ComposerItemGroup>;
   readonly store: ComposerItemsLayoutStore;
 }
@@ -94,10 +102,16 @@ export function useComposerItemsView({
   }, [items, hostKey]);
   const drawn = sessionId !== null && owner && sessionId === activeSessionId && shown.length > 0;
   // One object while nothing changed: the slots measure again only when it does.
-  return useMemo(
-    () => (drawn && sessionId !== null ? { sessionId, items: shown, groups, store } : null),
-    [drawn, sessionId, shown, groups, store],
-  );
+  return useMemo(() => {
+    if (!drawn || sessionId === null) return null;
+    const barItems = shown.filter(
+      (item) => item.alignment !== ComposerItemAlignment.BeforeModelPicker,
+    );
+    const pickerItems = shown.filter(
+      (item) => item.alignment === ComposerItemAlignment.BeforeModelPicker,
+    );
+    return { sessionId, items: barItems, pickerItems, groups, store };
+  }, [drawn, sessionId, shown, groups, store]);
 }
 
 /** One slot; draws nothing (no element) without a view. */
@@ -108,7 +122,10 @@ export function ComposerItemsSlot({
   view: ComposerItemsView | null;
   slot: ComposerItemsSlotName;
 }) {
+  // Nothing mounts for a slot with no items of its own: stock DOM, and no empty slot elements.
   if (!view) return null;
+  const own = slot === "modelPicker" ? view.pickerItems : view.items;
+  if (own.length === 0) return null;
   return (
     <Suspense fallback={null}>
       <ComposerExtensionItems view={view} slot={slot} />
@@ -142,9 +159,13 @@ export function useFoldedComposerItems({
   owner: boolean;
   enabled: boolean;
 }): readonly FoldedComposerItemRow[] {
-  const { items, groups } = useComposerItems();
+  const { items: allItems, groups } = useComposerItems();
   const activeSessionId = useActiveWorkspaceSessionId();
   return useMemo(() => {
+    // The action row's items have no phone place: the picker itself sits in the header there.
+    const items = allItems.filter(
+      (item) => item.alignment !== ComposerItemAlignment.BeforeModelPicker,
+    );
     if (!enabled || !owner || !sessionId || sessionId !== activeSessionId || items.length === 0) {
       return [];
     }
@@ -180,7 +201,7 @@ export function useFoldedComposerItems({
     return rows.map((row) =>
       row.key.startsWith("group ") ? { ...row, label: `${row.label} (${row.items.length})` } : row,
     );
-  }, [enabled, owner, sessionId, activeSessionId, items, groups]);
+  }, [enabled, owner, sessionId, activeSessionId, allItems, groups]);
 }
 
 const ComposerItemsSheet = lazy(() =>

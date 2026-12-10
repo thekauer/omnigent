@@ -4903,6 +4903,8 @@ function ComposerImpl(
           ),
           trailing: (
             <>
+              {/* Extension items drawn just before the harness, model and effort picker. */}
+              <ComposerItemsSlot view={composerItemsView} slot="modelPicker" />
               <MobileHeaderControlPortal sessionId={composerSessionId}>
                 <div className="flex min-w-0 items-center rounded-lg">
                   <SessionHarnessPicker

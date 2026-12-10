@@ -342,7 +342,9 @@ export function createExtensionApi(
         `${extensionId}:${id ?? "item"}`,
         alignment === ComposerItemAlignment.Right
           ? ComposerItemAlignment.Right
-          : ComposerItemAlignment.Left,
+          : alignment === ComposerItemAlignment.BeforeModelPicker
+            ? ComposerItemAlignment.BeforeModelPicker
+            : ComposerItemAlignment.Left,
         typeof itemPriority === "number" ? itemPriority : undefined,
       );
     }

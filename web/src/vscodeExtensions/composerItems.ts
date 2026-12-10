@@ -9,8 +9,21 @@ import { useSyncExternalStore } from "react";
 import type * as omnigent from "omnigent";
 import { isRailViewIconName } from "@/shell/railViewIcons";
 import { type ItemCommand, itemCommandOf } from "./itemCommand";
+import {
+  checkHeaderNumber,
+  type SessionHeaderNumberSnapshot,
+  sameHeaderNumber,
+} from "./sessionHeaderItems";
 
-export const ComposerItemAlignment = Object.freeze({ Left: 1, Right: 2 } as const);
+/**
+ * Where an item sits: `Left` and `Right` in the workspace bar; `BeforeModelPicker` in the
+ * composer's action row, just before the harness, model and effort picker.
+ */
+export const ComposerItemAlignment = Object.freeze({
+  Left: 1,
+  Right: 2,
+  BeforeModelPicker: 3,
+} as const);
 export type ComposerItemAlignmentValue =
   (typeof ComposerItemAlignment)[keyof typeof ComposerItemAlignment];
 
@@ -65,6 +78,8 @@ export interface ComposerItemSnapshot {
   /** A list tooltip (a hover list), or undefined. */
   readonly tooltipList: ComposerItemTooltipList | undefined;
   readonly tone: ComposerItemTone;
+  /** A checked number drawn as an animated number, with `text` as its label, or undefined. */
+  readonly number: SessionHeaderNumberSnapshot | undefined;
   /** Checked CSS (`var(--token)` for a theme colour); undefined: the tone's colour. */
   readonly color: string | undefined;
   readonly command: ItemCommand | undefined;
@@ -263,6 +278,7 @@ export function detachedComposerItem(
     icon: undefined,
     tooltip: undefined,
     tone: undefined,
+    number: undefined,
     color: undefined,
     command: undefined,
     group: undefined,
@@ -341,7 +357,9 @@ export class ComposerItemRegistry {
     const where: ComposerItemAlignmentValue =
       alignment === ComposerItemAlignment.Right
         ? ComposerItemAlignment.Right
-        : ComposerItemAlignment.Left;
+        : alignment === ComposerItemAlignment.BeforeModelPicker
+          ? ComposerItemAlignment.BeforeModelPicker
+          : ComposerItemAlignment.Left;
     const rank = typeof priority === "number" && Number.isFinite(priority) ? priority : undefined;
     const prefix = `${extensionId}${ITEM_KEY_SEPARATOR}`;
     const owned = [...this.items.keys()].filter((key) => key.startsWith(prefix)).length;
@@ -369,6 +387,7 @@ export class ComposerItemRegistry {
         tooltip: undefined,
         tooltipList: undefined,
         tone: "default",
+        number: undefined,
         color: undefined,
         command: undefined,
         group: undefined,
@@ -392,6 +411,7 @@ export class ComposerItemRegistry {
       icon: string | undefined;
       tooltip: string | omnigent.ComposerItemTooltip | undefined;
       tone: omnigent.ComposerItemTone | undefined;
+      number: omnigent.SessionHeaderNumber | undefined;
       color: string | omnigent.ThemeColor | undefined;
       command: string | omnigent.Command | undefined;
       group: string | undefined;
@@ -401,6 +421,7 @@ export class ComposerItemRegistry {
       icon: undefined,
       tooltip: undefined,
       tone: undefined,
+      number: undefined,
       color: undefined,
       command: undefined,
       group: undefined,
@@ -462,6 +483,17 @@ export class ComposerItemRegistry {
       set tone(value: omnigent.ComposerItemTone | undefined) {
         given.tone = value ?? undefined;
         update({ tone: toneOf(value) });
+      },
+      get number() {
+        return given.number;
+      },
+      set number(value: omnigent.SessionHeaderNumber | undefined) {
+        given.number = value ?? undefined;
+        // As a header item's number: a checked copy, or the text alone when it can't be drawn.
+        const number = checkHeaderNumber(value);
+        update({
+          number: sameHeaderNumber(number, state.snapshot.number) ? state.snapshot.number : number,
+        });
       },
       get color() {
         return given.color;

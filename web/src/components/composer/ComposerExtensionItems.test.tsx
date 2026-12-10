@@ -53,6 +53,17 @@ function resize(next: number) {
   });
 }
 
+/** The action row's slot before the model picker, as ChatPage draws it. */
+function Picker({ sessionId = "s1" }: { sessionId?: string | null }) {
+  const view = useComposerItemsView({ sessionId, owner: true, hostTexts: [] });
+  return (
+    <div data-testid="picker-row">
+      <ComposerItemsSlot view={view} slot="modelPicker" />
+      <span>picker</span>
+    </div>
+  );
+}
+
 /** The drawn items' texts (not the off-screen measuring copies). */
 function drawn(): string[] {
   return [...document.querySelectorAll("[data-composer-item]")].map(
@@ -143,6 +154,42 @@ describe("composer items", () => {
     expect(container.querySelector("[data-composer-items-slot]")).toBeNull();
     rerender(<Bar />);
     expect(await drawnNow()).toEqual(["ABC-1"]);
+  });
+
+  it("draws a before-the-picker item in its own slot, out of the bar's room", async () => {
+    item("cost", { text: "$1.23", alignment: ComposerItemAlignment.BeforeModelPicker });
+    item("jira", { text: "ABC-1" });
+    const { getByTestId } = render(
+      <>
+        <Bar />
+        <Picker />
+      </>,
+    );
+    await waitFor(() => expect(drawn()).toContain("$1.23"));
+    const slot = document.querySelector('[data-composer-items-slot="modelPicker"]');
+    expect(slot?.textContent).toBe("$1.23");
+    // The item is before the picker, and not planned in the bar.
+    expect(getByTestId("picker-row").firstElementChild).toBe(slot);
+    expect(getByTestId("bar").querySelector('[data-composer-item="acme.tools:cost"]')).toBeNull();
+    expect(
+      getByTestId("bar").querySelector('[data-composer-item="acme.tools:jira"]'),
+    ).not.toBeNull();
+  });
+
+  it("draws a number in the item with its text as the accessible label", async () => {
+    const handle = item("cost", {
+      text: "$1.23",
+      alignment: ComposerItemAlignment.BeforeModelPicker,
+    });
+    handle.number = { value: 1.234, format: { style: "currency", currency: "USD" } };
+    render(<Picker />);
+    const chip = await waitFor(() => {
+      const found = document.querySelector<HTMLElement>('[data-composer-item="acme.tools:cost"]');
+      expect(found).not.toBeNull();
+      return found!;
+    });
+    expect(chip.getAttribute("aria-label")).toBe("$1.23");
+    expect(chip.querySelector(".sr-only")?.textContent).toBe("$1.23");
   });
 
   it("leaves out an item that reads like the host's branch or folder", async () => {

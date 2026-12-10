@@ -27,6 +27,7 @@ import {
   groupKey,
   useComposerItems,
 } from "@/vscodeExtensions/composerItems";
+import { HeaderItemNumber } from "@/vscodeExtensions/SessionHeaderItems";
 import {
   composerItemProvenance,
   runComposerItemCommand,
@@ -65,6 +66,7 @@ function ItemIcon({ name }: { name: string | undefined }) {
 
 /** Which slot an item draws in: right items on the right, left ones around the PR chip. */
 function slotOf(item: ComposerItemSnapshot, pullRequestsPriority: number): ComposerItemsSlotName {
+  if (item.alignment === ComposerItemAlignment.BeforeModelPicker) return "modelPicker";
   if (item.alignment === ComposerItemAlignment.Right) return "right";
   return item.priority > pullRequestsPriority ? "before" : "after";
 }
@@ -126,6 +128,20 @@ export default function ComposerExtensionItems({
     (element: HTMLDivElement | null) => view.store.setElement(slot, element),
     [view.store, slot],
   );
+  if (slot === "modelPicker") {
+    // Not planned against the bar's room: each item draws in order, and the row clips them.
+    return (
+      <div
+        ref={ref}
+        data-composer-items-slot="modelPicker"
+        className="flex min-w-0 shrink-0 items-center gap-1 overflow-hidden empty:hidden"
+      >
+        {view.pickerItems.map((item) => (
+          <ItemChip key={item.key} item={item} />
+        ))}
+      </div>
+    );
+  }
   const drawn = units.map((unit) =>
     unit.kind === "item" ? (
       <ItemChip key={unitKey(unit)} item={resolved.byKey.get(unit.key)!} />
@@ -447,7 +463,13 @@ function ItemChip({ item }: { item: ComposerItemSnapshot }) {
   const body = (
     <>
       <ItemIcon name={item.icon} />
-      {item.text !== "" && <span className="truncate">{item.text}</span>}
+      {item.number ? (
+        <span className="truncate tabular-nums">
+          <HeaderItemNumber text={item.text} number={item.number} />
+        </span>
+      ) : (
+        item.text !== "" && <span className="truncate">{item.text}</span>
+      )}
     </>
   );
   const commonProps = {
