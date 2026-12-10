@@ -1871,6 +1871,7 @@ the window's (settings are per window).
 | (none)                                                               | `sessions.activeSessionTasks`, `watchActiveSessionTasks`      | The tasks of the workspace on screen                |
 | `workspace.fs.readDirectory`, `FileSystemError.code`                 | same, plain entries and a named error                         | Paths, not `Uri`s; cached by the host               |
 | `workspace.findFiles`                                                | same, with a name pattern, globs and a folder                 | One result list, at most 500                        |
+| (none)                                                               | `workspace.fs.readFile(sessionId, path)`                      | Read only, any session the user can open, text up to 1 MiB; `RunnerOffline` or `Unavailable` when the host cannot serve it (the Files tab's route) |
 | `workspace.rootPath`, `FileSystemWatcher`                            | `rootPath`, `workspace.onDidChangeFiles`                      | One event for "listings may be stale"               |
 | `TreeView.reveal`, `selection`, `onDidChangeSelection`               | same                                                          | Needs `getParent` and item ids                      |
 | (none)                                                               | `TreeView.location`, `onDidChangeLocation`                    | The host's location bar                             |

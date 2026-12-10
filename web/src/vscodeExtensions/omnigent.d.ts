@@ -1451,6 +1451,15 @@ declare module "omnigent" {
      * host and reloaded once stale.
      */
     readDirectory: (path: string) => Promise<readonly FileEntry[]>;
+    /**
+     * The text of a file in a session's workspace, by its workspace-relative path (`src/main.py`) or
+     * an absolute path on the session's host, read through the host (the Files tab's route) for any
+     * session the user can open, not only
+     * the one on screen. Read only; text up to 1 MiB. Rejects with a FileSystemError: "RunnerOffline"
+     * when the session's runner is offline, "Unavailable" when the file is missing or not a text file,
+     * "NoPermissions" when the session's host refuses, "Unknown" otherwise.
+     */
+    readFile: (sessionId: string, path: string) => Promise<string>;
   }
 
   /** A search for files by name ({@link workspace.findFiles}). */

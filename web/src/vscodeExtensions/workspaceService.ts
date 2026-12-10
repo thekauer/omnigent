@@ -28,6 +28,7 @@ import {
   configurationService as windowConfiguration,
 } from "@/configuration/configurationService";
 import { readSessionWorkspaceState, saveSessionWorkspaceState } from "@/lib/sessionWorkspaceState";
+import { workspaceSidebarSource } from "@/lib/workspaceSidebarSource";
 import { checkViewRoot, decodedPathSegment } from "@/lib/workspaceViewRoot";
 import { EventEmitter } from "./base";
 
@@ -129,6 +130,14 @@ function toChangedFile(file: WorkspaceChangedFile): omnigent.ChangedFile {
 
 const MAX_LOCATION_LENGTH = 4096;
 const MAX_PATTERN_LENGTH = 1000;
+/** The text read of a session's file: the Files tab's `readFile`'s payload, text or base64. */
+type SessionFileReader = (
+  sessionId: string,
+  path: string,
+) => Promise<{ encoding: string; content: string; bytes: number; truncated?: boolean }>;
+/** `workspace.fs.readFile` reads at most this many bytes of text. */
+export const MAX_READ_FILE_BYTES = 1024 * 1024;
+const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
 
 /**
  * A folder path as the API takes it: "" (the root), workspace-relative, or
@@ -248,6 +257,7 @@ export class WorkspaceService {
   private readonly unsubscribeConfiguration: () => void;
   private readonly bridge: WorkspaceBridge;
   private readonly configuration: ConfigurationService;
+  private readonly readSessionFile: SessionFileReader;
   private source: WorkspaceBridgeState;
   private snapshot: readonly omnigent.ChangedFile[] | undefined;
   private flushScheduled = false;
@@ -264,9 +274,15 @@ export class WorkspaceService {
   /** Fires with the new {@link viewRoot} when it changes, set or on a session switch. */
   readonly onDidChangeViewRoot = this.viewRootEmitter.event;
 
-  constructor(bridge: WorkspaceBridge, configuration: ConfigurationService = windowConfiguration) {
+  constructor(
+    bridge: WorkspaceBridge,
+    configuration: ConfigurationService = windowConfiguration,
+    // The text read of another session's file, as the Files tab reads it (tests inject one).
+    readSessionFile: SessionFileReader = (sessionId, path) => workspaceSidebarSource().readFile(sessionId, path),
+  ) {
     this.bridge = bridge;
     this.configuration = configuration;
+    this.readSessionFile = readSessionFile;
     this.source = bridge.getState();
     this.snapshot = this.copy(this.source);
     this.viewRootOnScreen = this.readViewRoot();
@@ -370,6 +386,35 @@ export class WorkspaceService {
     } catch (error) {
       throw fileSystemError(error);
     }
+  }
+
+  /**
+   * `workspace.fs.readFile`: the text of a file in another session's workspace (any session the
+   * user can open, not only the one on screen), by a workspace-relative or absolute path, read
+   * through the Files tab's route. Read only.
+   * Text up to MAX_READ_FILE_BYTES; anything else rejects with a FileSystemError.
+   */
+  async readFile(sessionId: unknown, path: unknown): Promise<string> {
+    if (typeof sessionId !== "string" || !SESSION_ID.test(sessionId)) {
+      throw new TypeError("readFile needs a session id");
+    }
+    if (typeof path !== "string" || path.length === 0 || path.length > MAX_LOCATION_LENGTH) {
+      throw new TypeError("readFile needs a workspace-relative path");
+    }
+    if (path.includes("\\") || path.includes("\0") || path.split("/").includes("..")) {
+      throw new TypeError("readFile needs a path without '..' segments, backslashes or NUL");
+    }
+    let file: { encoding: string; content: string; bytes: number; truncated?: boolean };
+    try {
+      file = await this.readSessionFile(sessionId, path);
+    } catch (error) {
+      throw fileSystemError(error);
+    }
+    if (file.encoding !== "utf-8" || file.truncated === true || file.bytes > MAX_READ_FILE_BYTES) {
+      // "Unavailable", as a missing file: the file cannot be read here.
+      throw fileSystemError(new WorkspaceUnavailableError());
+    }
+    return file.content;
   }
 
   /** `workspace.findFiles`: files of the workspace on screen by name, cancellable. */

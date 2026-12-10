@@ -1001,6 +1001,13 @@ export function createExtensionApi(
           }
           return services.workspace.readDirectory(path);
         },
+        readFile: (sessionId: string, path: string) => {
+          if (disposed) {
+            refuse("readFile");
+            return Promise.reject(new Error("the extension was deactivated"));
+          }
+          return services.workspace.readFile(sessionId, path);
+        },
       }),
       findFiles: (query: omnigent.FileSearchQuery, token?: omnigent.CancellationToken) => {
         if (disposed) {
