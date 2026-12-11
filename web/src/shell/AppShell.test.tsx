@@ -368,9 +368,26 @@ import {
 const useEnvironmentMock = vi.mocked(useWorkspaceEnvironment);
 const useChangedFilesMock = vi.mocked(useWorkspaceChangedFiles);
 
-import { useChildSessions } from "@/hooks/useChildSessions";
+import { childSessionsQueryKey, useChildSessions } from "@/hooks/useChildSessions";
+import type { ChildSessionInfo } from "@/hooks/useChildSessions";
 
 const useChildSessionsMock = vi.mocked(useChildSessions);
+// The Agents tab reads child sessions from the query cache (the session tree
+// service), not from the hook, so each mocked list is also written there for
+// the conversation on screen.
+let childSessionsFixture: ChildSessionInfo[] = [];
+function mockChildSessions(result: {
+  children: ChildSessionInfo[];
+  isLoading: boolean;
+  error: null;
+}): void {
+  useChildSessionsMock.mockReturnValue(result as unknown as ReturnType<typeof useChildSessions>);
+  childSessionsFixture = result.children;
+}
+function seedChildSessions(client: QueryClient, path: string): void {
+  const conversationId = /^\/c\/([^/?#]+)/.exec(path)?.[1];
+  if (conversationId) client.setQueryData(childSessionsQueryKey(conversationId), childSessionsFixture);
+}
 
 import { useSession } from "@/hooks/useSession";
 import { useHosts, type Host } from "@/hooks/useHosts";
@@ -655,6 +672,7 @@ function sessionShellTree(
     </>
   ),
 ) {
+  seedChildSessions(client, path);
   return shellTree(client, path, <Route path="c/:conversationId" element={content} />);
 }
 
@@ -672,6 +690,7 @@ function renderShell(
     defaultOptions: { queries: { retry: false } },
   });
   options.seedQueryClient?.(qc);
+  seedChildSessions(qc, path);
   const tree = shellTree(
     qc,
     path,
@@ -830,7 +849,8 @@ beforeEach(() => {
     isError: false,
   } as unknown as ReturnType<typeof useDeleteTerminal>);
   useChildSessionsMock.mockReset();
-  useChildSessionsMock.mockReturnValue({
+  childSessionsFixture = [];
+  mockChildSessions({
     children: [],
     isLoading: false,
     error: null,
@@ -886,6 +906,7 @@ afterEach(() => {
 });
 
 const FILES_VIEW = "extension-view-omnigent.files.view";
+const AGENTS_VIEW = "extension-view-omnigent.agents.view";
 const CHANGES_VIEW = "extension-view-omnigent.changes.view";
 /** Opens a file the way a Files row does: its `omnigent.openFile` command. */
 async function openFromFilesTab(path: string) {
@@ -3259,7 +3280,7 @@ describe("Subagents tab", () => {
       isLoading: false,
     } as unknown as ReturnType<typeof useWorkspaceEnvironment>);
     mockConversations([{ id: "conv_abc", permission_level: null }]);
-    useChildSessionsMock.mockReturnValue(oneChild);
+    mockChildSessions(oneChild);
 
     renderShell("/c/conv_abc");
 
@@ -3267,10 +3288,7 @@ describe("Subagents tab", () => {
     const subagentsTab = screen.getByRole("tab", { name: /Agents/i });
     expect(subagentsTab).toBeInTheDocument();
     fireEvent.mouseDown(subagentsTab);
-    expect(screen.getByTestId("subagents-panel")).toHaveAttribute(
-      "data-conversation-id",
-      "conv_abc",
-    );
+    expect(screen.getByTestId(AGENTS_VIEW)).toBeInTheDocument();
   });
 
   it("renders the Subagents tab in terminal-first sessions too", () => {
@@ -3288,7 +3306,7 @@ describe("Subagents tab", () => {
         labels: { "omnigent.ui": "terminal" },
       },
     ]);
-    useChildSessionsMock.mockReturnValue(oneChild);
+    mockChildSessions(oneChild);
 
     renderShell("/c/conv_native");
 
@@ -3298,10 +3316,7 @@ describe("Subagents tab", () => {
     const subagentsTab = screen.getByRole("tab", { name: /Agents/i });
     expect(subagentsTab).toBeInTheDocument();
     fireEvent.mouseDown(subagentsTab);
-    expect(screen.getByTestId("subagents-panel")).toHaveAttribute(
-      "data-conversation-id",
-      "conv_native",
-    );
+    expect(screen.getByTestId(AGENTS_VIEW)).toBeInTheDocument();
   });
 
   it("shows a count badge on the Subagents tab when children exist", () => {
@@ -3310,7 +3325,7 @@ describe("Subagents tab", () => {
       isLoading: false,
     } as unknown as ReturnType<typeof useWorkspaceEnvironment>);
     mockConversations([{ id: "conv_abc", permission_level: null }]);
-    useChildSessionsMock.mockReturnValue({
+    mockChildSessions({
       children: [
         {
           id: "conv_child_a",
@@ -3356,7 +3371,7 @@ describe("Subagents tab", () => {
       isLoading: false,
     } as unknown as ReturnType<typeof useWorkspaceEnvironment>);
     mockConversations([{ id: "conv_abc", permission_level: null }]);
-    useChildSessionsMock.mockReturnValue({
+    mockChildSessions({
       children: [
         {
           id: "conv_child_a",
@@ -3396,7 +3411,7 @@ describe("Subagents tab", () => {
     expect(badge.className).not.toContain("text-success");
   });
 
-  it("keeps the idle Agents count badge neutral when a sub-agent spawns off-tab", () => {
+  it("keeps the idle Agents count badge neutral when a sub-agent spawns off-tab", async () => {
     // Idle Agents badge counts are quantity indicators, not warning badges.
     // A new child should update the count without switching to destructive red.
     useEnvironmentMock.mockReturnValue({
@@ -3405,7 +3420,7 @@ describe("Subagents tab", () => {
     } as unknown as ReturnType<typeof useWorkspaceEnvironment>);
     mockConversations([{ id: "conv_abc", permission_level: null }]);
     // Baseline: one pre-existing (settled, idle) child at mount.
-    useChildSessionsMock.mockReturnValue({
+    mockChildSessions({
       children: [
         {
           id: "conv_child_a",
@@ -3433,7 +3448,7 @@ describe("Subagents tab", () => {
     expect(badge.className).not.toContain("bg-destructive");
 
     // A second sub-agent spawns while the user is on another tab.
-    useChildSessionsMock.mockReturnValue({
+    mockChildSessions({
       children: [
         {
           id: "conv_child_a",
@@ -3463,19 +3478,23 @@ describe("Subagents tab", () => {
     });
     rerender(makeTree());
 
-    badge = within(screen.getByRole("tab", { name: /Agents/i })).getByText("3");
+    badge = await waitFor(() =>
+      within(screen.getByRole("tab", { name: /Agents/i })).getByText("3"),
+    );
     expect(badge.className).toContain("text-muted-foreground");
     expect(badge.className).not.toContain("bg-destructive");
     expect(badge.className).not.toContain("text-white");
 
     // Opening the Agents tab keeps the idle count in the same neutral style.
     fireEvent.mouseDown(screen.getByRole("tab", { name: /Agents/i }));
-    badge = within(screen.getByRole("tab", { name: /Agents/i })).getByText("3");
+    badge = await waitFor(() =>
+      within(screen.getByRole("tab", { name: /Agents/i })).getByText("3"),
+    );
     expect(badge.className).toContain("text-muted-foreground");
     expect(badge.className).not.toContain("bg-destructive");
   });
 
-  it("keeps the Agents count badge neutral when children stream in on connect", () => {
+  it("keeps the Agents count badge neutral when children stream in on connect", async () => {
     // Mirror of the terminal connect case: child sessions arrive over SSE
     // (snapshot + live deltas). The count should update without looking like
     // an error on refresh.
@@ -3484,13 +3503,13 @@ describe("Subagents tab", () => {
       isLoading: false,
     } as unknown as ReturnType<typeof useWorkspaceEnvironment>);
     mockConversations([{ id: "conv_abc", permission_level: null }]);
-    useChildSessionsMock.mockReturnValue({ children: [], isLoading: false, error: null });
+    mockChildSessions({ children: [], isLoading: false, error: null });
 
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const makeTree = () => sessionShellTree(qc, "/c/conv_abc");
     const { rerender } = render(makeTree());
 
-    useChildSessionsMock.mockReturnValue({
+    mockChildSessions({
       children: [
         {
           id: "conv_child_a",
@@ -3521,7 +3540,9 @@ describe("Subagents tab", () => {
     rerender(makeTree());
 
     // 3 = two streamed-in children + the main agent.
-    const badge = within(screen.getByRole("tab", { name: /Agents/i })).getByText("3");
+    const badge = await waitFor(() =>
+      within(screen.getByRole("tab", { name: /Agents/i })).getByText("3"),
+    );
     expect(badge.className).toContain("text-muted-foreground");
     expect(badge.className).not.toContain("bg-destructive");
     expect(badge.className).not.toContain("text-white");
@@ -3538,7 +3559,7 @@ describe("Subagents tab", () => {
       isLoading: false,
     } as unknown as ReturnType<typeof useWorkspaceEnvironment>);
     mockConversations([{ id: "conv_child", permission_level: null }]);
-    useChildSessionsMock.mockReturnValue({
+    mockChildSessions({
       children: [
         {
           id: "conv_child",
@@ -5439,7 +5460,7 @@ describe("AppShell URL sync — file param", () => {
 
     // Desktop inline viewer shows the file; the Agents panel is not rendered.
     expect(screen.getByTestId("file-viewer-inline")).toHaveAttribute("data-path", "README.md");
-    expect(screen.queryByTestId("subagents-panel")).toBeNull();
+    expect(screen.queryByTestId(AGENTS_VIEW)).toBeNull();
   });
 
   it("does not open the file viewer for an empty ?file= URL param", () => {
@@ -5993,7 +6014,7 @@ describe("Right-rail tab switching — file viewer close", () => {
     fireEvent.mouseDown(screen.getByRole("tab", { name: /Agents/i }));
     // Failure: the tab-change handler did not close the viewer when leaving Files.
     expect(screen.queryByTestId("file-viewer-inline")).toBeNull();
-    expect(screen.getByTestId("subagents-panel")).toBeInTheDocument();
+    expect(screen.getByTestId(AGENTS_VIEW)).toBeInTheDocument();
 
     // Go back to Files — the panel shows, NOT the previously open file.
     fireEvent.mouseDown(screen.getByRole("tab", { name: /^Files$/i }));
@@ -6058,7 +6079,7 @@ describe("Mobile session menu", () => {
       isLoading: false,
       error: null,
     });
-    useChildSessionsMock.mockReturnValue({
+    mockChildSessions({
       children: [
         {
           id: "conv_child_a",
@@ -6161,7 +6182,7 @@ describe("Mobile session menu", () => {
       isLoading: false,
     } as unknown as ReturnType<typeof useWorkspaceEnvironment>);
     mockConversations([{ id: "conv_abc", permission_level: null }]);
-    useChildSessionsMock.mockReturnValue({
+    mockChildSessions({
       children: [
         {
           id: "conv_child_a",
@@ -6186,7 +6207,7 @@ describe("Mobile session menu", () => {
     // doesn't apply the rail's md:hidden.
     const drawer = screen.getByTestId("subagents-panel-drawer");
     expect(drawer).toHaveAttribute("data-state", "closed");
-    expect(within(drawer).queryByTestId("subagents-panel")).toBeNull();
+    expect(within(drawer).queryByTestId(AGENTS_VIEW)).toBeNull();
 
     openSessionMenu();
     fireEvent.click(screen.getByRole("menuitem", { name: /Agents/i }));
@@ -6196,10 +6217,7 @@ describe("Mobile session menu", () => {
     // drawer didn't mount its children while open.
     const openDrawer = screen.getByTestId("subagents-panel-drawer");
     expect(openDrawer).toHaveAttribute("data-state", "open");
-    expect(within(openDrawer).getByTestId("subagents-panel")).toHaveAttribute(
-      "data-conversation-id",
-      "conv_abc",
-    );
+    expect(within(openDrawer).getByTestId(AGENTS_VIEW)).toBeInTheDocument();
     expect(openDrawer).toHaveClass("mobile-panel-drawer");
   });
 
@@ -6259,7 +6277,8 @@ describe("Mobile session menu", () => {
       button: 0,
       ctrlKey: false,
     });
-    expect(screen.getByRole("menuitem", { name: /Agents\s*1/i })).toBeInTheDocument();
+    // The fork names the entry "Agents, 1 total" (the view badge's spoken form).
+    expect(screen.getByRole("menuitem", { name: /Agents,?\s*1/i })).toBeInTheDocument();
     expect(screen.queryByRole("menuitem", { name: /Files/i })).toBeNull();
     expect(screen.queryByRole("menuitem", { name: /Changes/i })).toBeNull();
     expect(screen.queryByRole("menuitem", { name: /Shells/i })).toBeNull();
