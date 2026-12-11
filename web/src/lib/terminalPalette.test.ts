@@ -11,7 +11,6 @@ import {
   subscribeTerminalSurfaceColors,
   terminalSurfaceColors,
   terminalSurfaceProps,
-  terminalSurfaceStyle,
 } from "./terminalPalette";
 import { setEmbedRoot, setEmbedScopeRoot } from "./host";
 import { applyThemePalette, PALETTES } from "./themePalette";
@@ -219,32 +218,6 @@ describe("an embedded app's theme roots", () => {
     );
   });
 });
-
-describe("terminalSurfaceStyle", () => {
-  it("repaints a block in the fixed colors, with selected text in the terminal's text color", () => {
-    const style = terminalSurfaceStyle(fixedTerminalSurfaceColors(true), true) as Record<
-      string,
-      string
-    >;
-    expect(style).toEqual({
-      colorScheme: "dark",
-      "--background": "#0a0a0a",
-      "--foreground": "#e4e4e7",
-      "--muted": "#27272a",
-      "--muted-foreground": "#a1a1aa",
-      "--border": "#27272a",
-      "--destructive": "#e65b77",
-      "--selection-background": "#22d3ee33",
-      "--selection-foreground": "#e4e4e7",
-    });
-  });
-
-  it("repaints a block in the terminal's colors and appearance", () => {
-    applyThemePalette("nord");
-    const style = terminalSurfaceStyle(terminalSurfaceColors(true), true) as Record<string, string>;
-    expect(style.colorScheme).toBe("dark");
-    expect(style["--background"]).toBe(NORD.tokens.dark.background);
-    expect(style["--selection-background"]).toBe(NORD.tokens.dark.selectionBackground);
 
 describe("terminalSurfaceProps", () => {
   it("reads the terminal tokens, whose defaults are the former frame colours", () => {

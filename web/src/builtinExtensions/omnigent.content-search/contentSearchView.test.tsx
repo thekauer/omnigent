@@ -19,6 +19,7 @@ import {
   startBuiltIns,
 } from "@/test/builtInExtensions";
 import { VIEW_ID } from "./extension";
+import { OPEN_SEARCH_COMMAND } from "./searchModel";
 
 vi.mock("@/lib/identity", () => ({ authenticatedFetch: vi.fn() }));
 
@@ -273,6 +274,31 @@ it.each([
   fireEvent.change(searchbox(), { target: { value: "needle" } });
   submit();
   expect(await screen.findByRole("alert")).toHaveTextContent("Content search is unavailable.");
+});
+
+it("fills the form from Go to File's open command and runs the search", async () => {
+  vi.mocked(authenticatedFetch).mockImplementation(async () => emptyResult());
+  await start();
+  render(view("session-one", 1));
+  await screen.findByText("Enter text and press Enter to search.");
+  await act(async () => {
+    await harness.runtime.commands.execute(
+      OPEN_SEARCH_COMMAND,
+      [
+        {
+          query: "needle",
+          options: { caseSensitive: true, regex: false, wholeWord: false },
+          fields: { include: "src/**", exclude: "" },
+        },
+      ],
+      () => {},
+    );
+  });
+  expect(await screen.findByText(/No matches for/)).toBeInTheDocument();
+  expect(searchbox()).toHaveValue("needle");
+  expect(authenticatedFetch).toHaveBeenCalledTimes(1);
+  const url = new URL(String(vi.mocked(authenticatedFetch).mock.calls[0][0]), "http://test");
+  expect(url.searchParams.get("include")).toBe("src/**");
 });
 
 it("searches whole words through the existing regex route and keeps the option", async () => {

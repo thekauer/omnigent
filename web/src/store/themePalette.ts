@@ -5,7 +5,12 @@ import {
   readCustomTheme,
   STORAGE_KEY as CUSTOM_THEME_STORAGE_KEY,
 } from "@/lib/customTheme";
-import { DEFAULT_PALETTE, isThemeSelection, type ThemeSelection } from "@/lib/themePalette";
+import {
+  DEFAULT_PALETTE,
+  isThemeSelection,
+  STORAGE_KEY as THEME_PALETTE_STORAGE_KEY,
+  type ThemeSelection,
+} from "@/lib/themePalette";
 import { SETTINGS_STORAGE_KEY, themeService, type ThemeListEntry } from "@/theme/themeService";
 
 // The committed theme, shared by Settings and the theme picker so a choice made in one
@@ -65,7 +70,9 @@ export function reloadThemePalette(): void {
 /** Follows a palette chosen in another window of this origin, such as the floating panel. */
 export function followThemePaletteChanges(): () => void {
   const onStorage = (event: StorageEvent) => {
-    if (event.key === SETTINGS_STORAGE_KEY) reloadThemePalette();
+    if (event.key === THEME_PALETTE_STORAGE_KEY || event.key === SETTINGS_STORAGE_KEY) {
+      reloadThemePalette();
+    }
     if (event.key === CUSTOM_THEME_STORAGE_KEY) applyCustomTheme(readCustomTheme());
   };
   window.addEventListener("storage", onStorage);

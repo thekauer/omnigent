@@ -4,8 +4,11 @@
 // workspace sidebar's), plus the chords the app shows but matches elsewhere, the
 // browser's own page chords, and the text-editing chords every page keeps.
 import type { Chord } from "@/lib/shortcuts/chord";
-import { SHORTCUT_BINDINGS, type ShortcutEnvironment } from "@/lib/shortcuts/registry";
-import { WORKSPACE_SIDEBAR_BINDINGS } from "@/shell/workspaceTabs/workspaceSidebarShortcuts";
+import {
+  SHORTCUT_BINDINGS,
+  type ShortcutEnvironment,
+  WORKSPACE_SIDEBAR_BINDINGS,
+} from "@/lib/shortcuts/registry";
 
 /** Modifiers in the order contributed chords compare in. */
 const MODIFIER_ORDER = ["ctrl", "shift", "alt", "cmd"] as const;
@@ -146,14 +149,24 @@ function ownedChords(mac: boolean): Map<string, readonly OwnedChord[]> {
   const owned = new Map<string, OwnedChord[]>();
   for (const native of [false, true]) {
     for (const desktopMenu of [false, true]) {
-      const environment: ShortcutEnvironment = { mac, native, desktopMenu };
-      for (const binding of OWNED) {
-        for (const chord of binding.chords(environment)) {
-          const keyChord = toKeyChord(chord, mac);
-          if (keyChord === undefined) continue;
-          const owners = owned.get(keyChord);
-          if (!owners) owned.set(keyChord, [binding]);
-          else if (!owners.includes(binding)) owners.push(binding);
+      for (const goMenu of [false, true]) {
+        for (const submitWithModEnter of [false, true]) {
+          const environment: ShortcutEnvironment = {
+            mac,
+            native,
+            desktopMenu,
+            goMenu,
+            submitWithModEnter,
+          };
+          for (const binding of OWNED) {
+            for (const chord of binding.chords(environment)) {
+              const keyChord = toKeyChord(chord, mac);
+              if (keyChord === undefined) continue;
+              const owners = owned.get(keyChord);
+              if (!owners) owned.set(keyChord, [binding]);
+              else if (!owners.includes(binding)) owners.push(binding);
+            }
+          }
         }
       }
     }
@@ -183,5 +196,7 @@ export function appShortcutsOwning(chord: string, mac: boolean): readonly AppSho
 export const BUILT_IN_CHORD_OVERRIDES: Readonly<Record<string, readonly string[]>> = Object.freeze({
   "omnigent.content-search omnigent.content-search.view.focus": Object.freeze([
     "workspace.toggleFullScreen",
+    // The Search tab's own chord, which the view now handles.
+    "workspace.searchContents",
   ]),
 });

@@ -83,6 +83,7 @@ async function renderOverlays(
   const serverInfo =
     features === "loading" ? ("loading" as const) : ({ features } as unknown as ServerInfo);
   const props: AppShellOverlaysProps = {
+    isEmbedded: false,
     serverInfo,
     sessionSearch,
     commandPaletteOpen: true,

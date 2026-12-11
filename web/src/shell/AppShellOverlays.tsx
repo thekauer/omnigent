@@ -87,6 +87,7 @@ const ImportContextPreview = import.meta.env.DEV
   : null;
 
 export interface AppShellOverlaysProps {
+  isEmbedded: boolean;
   serverInfo: ServerInfo | "loading";
   sessionSearch: boolean;
   commandPaletteOpen: boolean;
@@ -110,6 +111,7 @@ export interface AppShellOverlaysProps {
  * switcher and the toast stack.
  */
 export const AppShellOverlays = memo(function AppShellOverlays({
+  isEmbedded,
   serverInfo,
   sessionSearch,
   commandPaletteOpen,
@@ -143,7 +145,7 @@ export const AppShellOverlays = memo(function AppShellOverlays({
           ⌘/Ctrl+/ opener); ungated so it works on every route. */}
       <KeyboardShortcutsDialog />
       {/* Opens the import modal once per newly connected host. */}
-      <ImportReviewGate />
+      {!isEmbedded && <ImportReviewGate />}
       {/* Dev-only `?import-preview` for the post-setup import modal. */}
       {ImportContextPreview && (
         <Suspense fallback={null}>

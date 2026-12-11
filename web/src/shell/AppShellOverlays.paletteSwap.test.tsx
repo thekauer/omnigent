@@ -11,11 +11,13 @@ const navigate = vi.fn();
 vi.mock("@/lib/routing", () => ({
   useNavigate: () => navigate,
   useLocation: () => ({ pathname: "/", search: "", hash: "", state: null, key: "default" }),
+  useRebasePath: () => (path: string) => path,
 }));
 
 let serverInfo: ServerInfo | "loading" = "loading";
 vi.mock("@/lib/CapabilitiesContext", () => ({ useServerInfo: () => serverInfo }));
-vi.mock("@/hooks/useConversations", () => ({
+vi.mock("@/hooks/useConversations", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   useConversations: () => ({ data: { pages: [{ data: [] }] }, isFetching: false }),
   useSessionSearch: () => ({ isFetching: false }),
   useProjects: () => ({ data: [] }),
@@ -54,9 +56,9 @@ function overlaysProps(overrides: Partial<AppShellOverlaysProps>): AppShellOverl
     setCommandPaletteOpen: vi.fn(),
     toggleLeftSidebar: vi.fn(),
     toggleRightPanel: vi.fn(),
+    dismissTransientSidebar: vi.fn(),
     goToSession: vi.fn(),
     gridRoute: false,
-    allConversations: undefined,
     serverConversationId: undefined,
     updateOverlayHeight: 0,
     ...overrides,

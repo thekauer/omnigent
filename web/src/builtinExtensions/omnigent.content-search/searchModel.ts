@@ -4,6 +4,8 @@
 import type * as Omnigent from "omnigent";
 
 export const OPEN_FILE_COMMAND = "omnigent.openFile";
+/** Sets the form to a search and runs it: Go to File's "Open in Search" asks for it. */
+export const OPEN_SEARCH_COMMAND = "omnigent.content-search.open";
 
 /** The form's option and field ids, as the manifest names them. */
 export interface SearchForm {

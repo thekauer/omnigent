@@ -133,6 +133,30 @@ vi.mock("./placeViews/WorkspacePlaceView", () => ({
     return <div data-testid="place-view-stub" />;
   },
 }));
+// Off as these tests' server reports it, with no route to the new page; a test turns them on.
+const pullRequestPage = vi.hoisted(() => ({
+  v2: false,
+  route: null as null | "loading" | PullRequestPageRoute,
+}));
+vi.mock("@/lib/workspaceSurfaces", () => ({ usePullRequestsV2: () => pullRequestPage.v2 }));
+vi.mock("@/pullRequestPage/pullRequestPageRoute", async (importOriginal) => ({
+  ...(await importOriginal<typeof PullRequestPageRouteModule>()),
+  // As the real hook, a view with no session asks for no route.
+  usePullRequestPageRoute: (sessionId: string) => (sessionId ? pullRequestPage.route : null),
+}));
+// Pull request facts a test knows already, as if the session had read them; null reads the cache.
+const knownPullRequests = vi.hoisted(() => ({
+  facts: null as null | RecentPullRequestFacts,
+}));
+vi.mock("./useRecentPullRequestFacts", async (importOriginal) => {
+  const original = await importOriginal<typeof UseRecentPullRequestFacts>();
+  return {
+    useRecentPullRequestFacts: (conversationId: string, urls: readonly string[]) => {
+      const real = original.useRecentPullRequestFacts(conversationId, urls);
+      return knownPullRequests.facts ?? real;
+    },
+  };
+});
 vi.mock("@/components/BrowserPane/BrowserPane", () => ({
   BrowserPane: ({ active }: { active?: boolean }) => (
     <div data-testid="browser-pane-stub" data-active={String(active ?? true)} />

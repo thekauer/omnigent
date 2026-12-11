@@ -799,6 +799,9 @@ describe("embed aliases of mode-dependent tokens", () => {
       }
     });
     expect(wrong).toEqual([]);
+  });
+});
+
 describe("scopeCss highlight selectors", () => {
   function scopedSelectors(selector: string): string[] {
     return (parse(scopeCss(`${selector} { color: red; }`)).nodes[0] as Rule).selectors;

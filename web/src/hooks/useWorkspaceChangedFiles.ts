@@ -544,6 +544,7 @@ export async function readListingPages(
 ): Promise<FilesystemListResponse | null> {
   const first = await fetchPage(null);
   if (first === null) return null;
+  if (!isFilesystemListResponse(first)) throw new UnexpectedListingError();
   const data = [...first.data];
   // A server whose cursor entry was deleted starts its listing over, resending what it gave.
   const held = new Set(first.data.map((entry) => entry.id));
@@ -652,7 +653,10 @@ async function readAllFilesPage(res: Response): Promise<FilesystemListResponse |
     throw new RunnerOfflineError();
   }
   if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
-  return (await res.json()) as FilesystemListResponse;
+  const json: unknown = await res.json();
+  // A 404 is a folder that isn't there; a null body from a listed page is a malformed answer.
+  if (json === null) throw new UnexpectedListingError();
+  return json as FilesystemListResponse;
 }
 
 /**

@@ -8,6 +8,7 @@ import {
   childrenOf,
   formOf,
   groupMatches,
+  OPEN_SEARCH_COMMAND,
   problemMessage,
   queryOf,
   type SearchNode,
@@ -103,6 +104,11 @@ export function activate(context: Omnigent.ExtensionContext): void {
     changed,
     input.onDidChangeValue(validate),
     input.onDidAccept(run),
+    // Go to File's "Open in Search": the form takes the query and the search runs.
+    omnigent.commands.registerCommand(OPEN_SEARCH_COMMAND, (value: Omnigent.SearchInputValue) => {
+      input.setValue(value);
+      run(value);
+    }),
     // Another workspace on screen: its own results. Not on changed-files updates,
     // which would rebuild (and jump) the results while the agent edits files.
     omnigent.workspace.onDidChangeActiveSessionId(rebuild),

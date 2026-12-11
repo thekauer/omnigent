@@ -59,8 +59,7 @@ const devTlsKey = process.env.OMNIGENT_DEV_TLS_KEY;
 // The Databricks CLI profile to mint tokens with. Needed when several
 // ~/.databrickscfg profiles match the same host, where `--host` alone is
 // ambiguous and the CLI refuses to pick one.
-const DATABRICKS_PROFILE =
-  process.env.OMNIGENT_DATABRICKS_PROFILE || process.env.DATABRICKS_CONFIG_PROFILE || undefined;
+const DATABRICKS_PROFILE = process.env.OMNIGENT_DATABRICKS_PROFILE || undefined;
 
 let proxyToken: DevProxyToken | undefined;
 // Set once this process served with a token; Vite re-evaluates this config on a restart.
@@ -260,7 +259,7 @@ function devProxyAuth(): Plugin {
       }
       const loginHint =
         `  Set OMNIGENT_AUTH_TOKEN or run:  databricks auth login ${databricksAuthArgs(parsed.origin).join(" ")}\n` +
-        `  (select a CLI profile with OMNIGENT_DATABRICKS_PROFILE or DATABRICKS_CONFIG_PROFILE)\n`;
+        `  (select a CLI profile with OMNIGENT_DATABRICKS_PROFILE)\n`;
       if (outcome === "keep-running") {
         console.error(
           `\n[dev-proxy] WARNING: no auth token for ${parsed.origin} after a restart; ` +

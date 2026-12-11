@@ -300,6 +300,7 @@ function DropdownMenuAtPoint({
   /** The menu's `DropdownMenuContent`. */
   children: React.ReactNode;
 }) {
+  const overlayRoot = useOverlayRoot();
   return createPortal(
     <DropdownMenu open modal={false} onOpenChange={(open) => !open && onClose()}>
       <DropdownMenuTrigger asChild>
@@ -307,7 +308,7 @@ function DropdownMenuAtPoint({
       </DropdownMenuTrigger>
       {children}
     </DropdownMenu>,
-    getEmbedRoot() ?? document.body,
+    overlayRoot ?? document.body,
   );
 }
 

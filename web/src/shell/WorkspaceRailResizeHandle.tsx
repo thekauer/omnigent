@@ -28,24 +28,29 @@ export function workspaceRailHandleProps(
 }
 
 /**
- * The rail's separator, on its left border. It is the one the keyboard and assistive tech use,
- * in every mode; beside floating panes (48rem and wider) it draws no bar, as the gutter band
- * carries the cursor.
+ * The rail's separator, on the edge facing the chat: its left border for a rail on the right
+ * (the default), its right border for a rail on the left. It is the one the keyboard and assistive
+ * tech use, in every mode; beside floating panes (48rem and wider) it draws no bar, as the gutter
+ * band carries the cursor.
  */
 export function WorkspaceRailEdgeHandle({
   handleProps,
   pending,
   bare = false,
+  side = "right",
 }: {
   handleProps: ResizeHandleProps;
   pending: boolean;
   bare?: boolean;
+  /** The window side the rail sits on. */
+  side?: "left" | "right";
 }) {
   return (
     <div
       {...workspaceRailHandleProps(handleProps, pending)}
       className={cn(
-        "absolute inset-y-0 left-0 z-10 w-1 cursor-col-resize hover:bg-primary/30 active:bg-primary/50 transition-colors",
+        "absolute inset-y-0 z-10 w-1 cursor-col-resize hover:bg-primary/30 active:bg-primary/50 transition-colors",
+        side === "left" ? "right-0" : "left-0",
         bare && "min-[48rem]:hover:bg-transparent min-[48rem]:active:bg-transparent",
         pending && "cursor-default hover:bg-transparent active:bg-transparent",
       )}

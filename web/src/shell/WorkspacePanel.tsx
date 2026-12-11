@@ -97,7 +97,6 @@ import { useFloatingPanesShown } from "./useFloatingPanes";
 import {
   WorkspaceRailEdgeHandle,
   WorkspaceRailGutterHandle,
-  workspaceRailHandleProps,
 } from "./WorkspaceRailResizeHandle";
 import { SUBAGENT_TAB_FALLBACK_LABEL, SubagentTabPane, useSubagentTabLabels } from "./SubagentTab";
 import { SideChatPane } from "@/components/chat/SideChatPane";
@@ -2341,20 +2340,14 @@ function WorkspacePanelImpl({
         style={{ width: maximized ? "100%" : width }}
       >
         {/* Left-edge horizontal resize handle — suppressed while maximized. */}
-        {!maximized &&
-          (side === "left" ? (
-            // The inner edge, towards the chat. The shared edge handle draws the right edge only.
-            <div
-              {...workspaceRailHandleProps(handleProps, pending)}
-              className={cn(
-                "absolute inset-y-0 right-0 z-10 w-1 cursor-col-resize hover:bg-primary/30 active:bg-primary/50 transition-colors",
-                gutterHandle && "min-[48rem]:hover:bg-transparent min-[48rem]:active:bg-transparent",
-                pending && "cursor-default hover:bg-transparent active:bg-transparent",
-              )}
-            />
-          ) : (
-            <WorkspaceRailEdgeHandle handleProps={handleProps} pending={pending} bare={gutterHandle} />
-          ))}
+        {!maximized && (
+          <WorkspaceRailEdgeHandle
+            handleProps={handleProps}
+            pending={pending}
+            bare={gutterHandle}
+            side={side}
+          />
+        )}
         {/* The default nav tab comes first; the remaining tabs keep their relative order. */}
         {/* Narrow rails use the picker for fixed panels, leaving room for open tabs. */}
         <div

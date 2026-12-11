@@ -386,7 +386,6 @@ function writeStore(store: Store, keepId?: string): boolean {
       for (const { state } of store) delete state.browserPages;
     }
   }
-  }
 }
 
 /** Read one session's persisted workspace state (absent/invalid fields omitted). */

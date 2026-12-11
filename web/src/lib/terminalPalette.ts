@@ -192,29 +192,6 @@ export function subscribeTerminalSurfaceColors(listener: () => void): () => void
 }
 
 /**
- * Style that repaints a DOM block in the terminal's colors by overriding the
- * theme variables its utilities read, for when the terminal theme setting
- * differs from the app's.
- */
-export function terminalSurfaceStyle(
-  colors: TerminalSurfaceColors,
-  isDark: boolean,
-): CSSProperties {
-  return {
-    colorScheme: isDark ? "dark" : "light",
-    "--background": colors.background,
-    "--foreground": colors.foreground,
-    "--muted": colors.muted,
-    "--muted-foreground": colors.mutedForeground,
-    "--border": colors.border,
-    "--destructive": colors.destructive,
-    // The selection follows the terminal's appearance, which may not be the app's.
-    "--selection-background": colors.selection,
-    "--selection-foreground": colors.selectionForeground ?? colors.foreground,
-  } as CSSProperties;
-}
-
-/**
  * Props that repaint a DOM block in the terminal's scheme (the xterm's frame, the
  * chat's terminal-styled shell blocks), by pointing the surface tokens its utilities
  * read at the `terminal-*` tokens. In a mode the app isn't in, the block reads those

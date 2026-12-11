@@ -4,7 +4,7 @@
 // classic Content search form. The value is kept by the host per chat session.
 
 import { FilterIcon, SearchIcon } from "lucide-react";
-import { type RefObject, useId, useState } from "react";
+import { type RefObject, useEffect, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -28,6 +28,8 @@ export function ViewSearchForm({
   );
   const [showFields, setShowFields] = useState(false);
   const fieldsId = useId();
+  // The extension may set the value (Go to File's Open in Search), as an edit would.
+  useEffect(() => host?.subscribeSearchInput(conversationId, setValue), [host, conversationId]);
   if (!form) return null;
   const update = (next: RailSearchInputValue) => {
     setValue(next);

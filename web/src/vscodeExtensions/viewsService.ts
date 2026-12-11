@@ -494,6 +494,29 @@ export class ViewsService {
     return this.options.workspace?.activeSessionId;
   }
 
+  /** Stores a view's search input for a session, and tells its tree when that session is on screen. */
+  private writeSearchInput(
+    view: ViewEntry,
+    sessionId: string | undefined,
+    value: RailSearchInputValue,
+  ): void {
+    if (!view.searchInput) return;
+    const key = sessionKey(sessionId);
+    const input = inputValueOf(value, view.searchInput);
+    view.inputs.delete(key);
+    view.inputs.set(key, input);
+    trimSessions(view.inputs);
+    const tree = view.tree;
+    if (
+      tree &&
+      key === sessionKey(this.currentSession()) &&
+      (!tree.lastInput || !sameInput(tree.lastInput, input))
+    ) {
+      tree.lastInput = input;
+      tree.inputChanged.fire(input);
+    }
+  }
+
   /** Another workspace came on screen: filters follow it, and drawn trees re-check their data. */
   private workspaceChanged(): void {
     const session = this.currentSession();
@@ -631,21 +654,19 @@ export class ViewsService {
       },
       setSearchInput: (sessionId: string | undefined, value: RailSearchInputValue) => {
         const view = entry();
-        if (!view?.searchInput) return;
+        if (view) this.writeSearchInput(view, sessionId, value);
+      },
+      subscribeSearchInput: (
+        sessionId: string | undefined,
+        listener: (value: RailSearchInputValue) => void,
+      ) => {
+        const tree = entry()?.tree;
+        if (!tree) return () => {};
         const key = sessionKey(sessionId);
-        const input = inputValueOf(value, view.searchInput);
-        view.inputs.delete(key);
-        view.inputs.set(key, input);
-        trimSessions(view.inputs);
-        const tree = view.tree;
-        if (
-          tree &&
-          key === sessionKey(this.currentSession()) &&
-          (!tree.lastInput || !sameInput(tree.lastInput, input))
-        ) {
-          tree.lastInput = input;
-          tree.inputChanged.fire(input);
-        }
+        const subscription = tree.inputChanged.event((value) => {
+          if (key === sessionKey(this.currentSession())) listener(value);
+        });
+        return () => subscription.dispose();
       },
       acceptSearchInput: (sessionId: string | undefined) => {
         const view = entry();
@@ -1243,6 +1264,9 @@ export class ViewsService {
       ? {
           get value() {
             return disposed ? inputValueOf(undefined, entry.searchInput) : currentInput();
+          },
+          setValue: (value: omnigent.SearchInputValue) => {
+            if (!disposed) this.writeSearchInput(entry, currentSession(), value);
           },
           onDidChangeValue: treeEntry.inputChanged.event,
           onDidAccept: treeEntry.inputAccepted.event,

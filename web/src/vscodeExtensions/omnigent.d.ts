@@ -677,6 +677,8 @@ declare module "omnigent" {
   export interface ViewSearchInput {
     /** The value for the workspace on screen. */
     readonly value: SearchInputValue;
+    /** Sets the value for the workspace on screen, as an edit does. Submitting is the extension's call. */
+    setValue: (value: SearchInputValue) => void;
     /** Fires on every edit, and when another workspace comes on screen. */
     readonly onDidChangeValue: Event<SearchInputValue>;
     /** Fires when the user submits (Enter, or the submit button) while it is enabled. */

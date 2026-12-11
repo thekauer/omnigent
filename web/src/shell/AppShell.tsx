@@ -1,5 +1,6 @@
 import { withBasePath } from "@/lib/basePath";
 import { handOffClaudeDraft } from "@/lib/claudeTerminalDraft";
+import { useIsEmbedded } from "@/lib/embedded";
 import { sessionIdAtPath } from "@/lib/sessionRoutes";
 import { useWarmSwitchConversationId } from "@/lib/warmSessionSwitch";
 import {
@@ -2732,6 +2733,7 @@ function AppShellImpl() {
     setPaletteOpenWith(null);
     setSessionSearch(true);
   }, []);
+  const isEmbedded = useIsEmbedded();
   useCommandPaletteHotkey(
     () => {
       setSessionSearch(false);
@@ -4707,6 +4709,7 @@ function AppShellImpl() {
             </Dialog>
           )}
           <AppShellOverlays
+            isEmbedded={isEmbedded}
             serverInfo={serverInfo}
             sessionSearch={sessionSearch}
             commandPaletteOpen={commandPaletteOpen}

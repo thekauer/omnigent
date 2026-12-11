@@ -33,6 +33,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { LOOP_TIMER_ORIGIN } from "@/lib/sessionTimersApi";
+import { askUserQuestionPayloadOf } from "@/lib/askUserQuestion";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { userColor, userColorTint, userInitials } from "@/lib/userBadge";
@@ -601,6 +602,18 @@ export function collectPendingElicitations(bubbles: Bubble[]): ElicitationItem[]
     }
   }
   return pending;
+}
+
+// Keyboard input drives the newest pending AskUserQuestion. A newer one still
+// awaiting delivery holds the keys, so older questions stay inert.
+export function keyboardActiveQuestionId(pending: ElicitationItem[]): string | null {
+  for (let index = pending.length - 1; index >= 0; index -= 1) {
+    const item = pending[index]!;
+    if (askUserQuestionPayloadOf(item) === null) continue;
+    const awaitingDelivery = item.nativeDelivery && item.nativeDelivery.state !== "ready";
+    return awaitingDelivery ? null : item.elicitationId;
+  }
+  return null;
 }
 
 // Drop the pending elicitation cards from the transcript bubbles so they
@@ -1538,6 +1551,7 @@ function UserBubble({
               {(text || fileChips.length > 0) && (
                 <MessageContent
                   data-testid="user-message-content"
+                  data-slot="user-bubble"
                   className={flashing ? "animate-message-highlight" : undefined}
                   // Another contributor's bubble takes their avatar color at low
                   // alpha instead of the default bg-muted.

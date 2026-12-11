@@ -204,6 +204,11 @@ export interface RailViewHost {
   /** The search input's value kept for `sessionId`. */
   getSearchInput: (sessionId: string | undefined) => RailSearchInputValue;
   setSearchInput: (sessionId: string | undefined, value: RailSearchInputValue) => void;
+  /** Calls `listener` when the extension changes the input's value for `sessionId`. */
+  subscribeSearchInput: (
+    sessionId: string | undefined,
+    listener: (value: RailSearchInputValue) => void,
+  ) => () => void;
   /** The user submitted the search input. */
   acceptSearchInput: (sessionId: string | undefined) => void;
   /** The filter's extra field values kept for `sessionId`. */

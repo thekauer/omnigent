@@ -465,10 +465,6 @@ export function QuickPickCommandPalette({
     if (search.pullRequestLookup) return PULL_REQUEST_NOT_FOUND;
     return search.searchFetching ? "Searching…" : nothingFound;
   };
-    if (loadStatus) return null;
-    if (search.pullRequestLookup) return PULL_REQUEST_NOT_FOUND;
-    return search.searchFetching ? "Searching…" : nothingFound;
-  };
   // The cap stays visible with a load message, so hidden matches are never a surprise.
   const capStatus = sessionsOnly && search.sessions.length > search.visibleSessions.length && (
     <p role="status" className="px-3 py-2 text-xs text-muted-foreground">

@@ -878,7 +878,6 @@ export function ChatHeader({
           ) : (
             <ViewModeToggle />
           ))}
-        )}
         {!pending &&
           !actionConversation &&
           canFork &&

@@ -3,7 +3,6 @@
 // the open session's request.
 
 import { useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 
 import {
   type FileFinderRequest,
@@ -13,7 +12,10 @@ import {
   useFileFinderHost,
 } from "@/store/fileFinder";
 
-import { handSearchToSearchPage } from "../contentSearchCache";
+import type { ContentSearchInput } from "@/lib/contentSearch";
+import type { SearchInputValue } from "omnigent";
+import { currentExtensionHost } from "@/vscodeExtensions/extensionHost";
+import { OPEN_SEARCH_COMMAND } from "@/builtinExtensions/omnigent.content-search/searchModel";
 import type { OpenFileOptions } from "../FileViewerContext";
 import { finderModes, GoToFileDialog, type GoToFileMode } from "./GoToFileDialog";
 import { useGoToFileCommands } from "./goToFileCommands";
@@ -61,7 +63,6 @@ export function GoToFileHost({
   showTextSearch,
   textSearch,
 }: GoToFileHostProps) {
-  const queryClient = useQueryClient();
   const [opened, setOpened] = useState<OpenRequest | null>(null);
   useFileFinderHost(
     sessionId,
@@ -100,12 +101,29 @@ export function GoToFileHost({
       textSearch={textSearch}
       initialQuery={opened.query}
       openFile={openFile}
-      openInSearch={(input, result) => {
-        // The page shows at once; the search lands once any search it still runs is cancelled.
-        void handSearchToSearchPage(queryClient, sessionId, input, result);
+      openInSearch={(input) => {
+        // The Content search view takes the query and runs it in the session's form.
         requestTextSearchFocus(sessionId);
         showTextSearch();
+        void currentExtensionHost()?.commands.execute(
+          OPEN_SEARCH_COMMAND,
+          [searchValueOf(input)],
+          () => {},
+        );
       }}
     />
   );
+}
+
+/** A text search as the Content search view's form value: its options and fields by id. */
+function searchValueOf(input: ContentSearchInput): SearchInputValue {
+  return {
+    query: input.query,
+    options: {
+      caseSensitive: input.caseSensitive,
+      regex: input.regex,
+      wholeWord: input.wholeWord === true,
+    },
+    fields: { include: input.include, exclude: input.exclude },
+  };
 }

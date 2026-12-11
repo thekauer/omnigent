@@ -3169,10 +3169,11 @@ function ComposerImpl(
   const composerItemsView = useComposerItemsView({
     sessionId: isMobile ? null : composerSessionId,
     owner: isOwnerLevel(permissionLevel),
+    // The live branch and worktree come from the workspace bar's render-time git status, which
+    // isn't known here; the session's branch stands in for the branch text.
     hostTexts: [
       composerWorkspace?.split("/").filter(Boolean).pop(),
-      composerGit.branch,
-      composerGit.worktreePath?.split("/").filter(Boolean).pop(),
+      composerGitArgs.creationBranch,
     ],
   });
   const preventsKeyboardSubmit = isMobile;

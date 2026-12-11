@@ -206,7 +206,15 @@ vi.mock("@/hooks/useWorkspaceChangedFiles", async (importOriginal) => ({
 // stubbed to yield the files configured on `state` (name + optional rename
 // metadata), matching the whole-PR patch.
 vi.mock("@pierre/diffs", () => ({
-  parsePatchFiles: vi.fn(() => [{ files: state.parsedFiles }]),
+  // Each file's rendered lines come from its hunks, as the parser gives them.
+  parsePatchFiles: vi.fn(() => [
+    {
+      files: state.parsedFiles.map((parsed) => ({
+        hunks: [{ hunkContent: [], unifiedLineCount: parsed.unifiedLineCount ?? 0 }],
+        ...parsed,
+      })),
+    },
+  ]),
 }));
 vi.mock("@pierre/diffs/react", () => ({
   FileDiff: ({

@@ -370,7 +370,7 @@ export function useResizableInlinePanel(
       document.body.style.cursor = "col-resize";
       document.body.style.userSelect = "none";
     },
-    [addDragOverlay, persistEnabled, sessionId],
+    [addDragOverlay, persistEnabled, sessionId, store],
   );
 
   const onKeyDown = useCallback(

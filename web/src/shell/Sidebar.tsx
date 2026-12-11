@@ -307,13 +307,13 @@ import { showToast } from "@/components/ui/toast";
 import { getShareableAppLink, getShareableSessionLink } from "@/lib/shareLink";
 import { showArchiveUndoToast } from "./archiveUndoToast";
 import { copyLinkWithToast } from "./copyLinkWithToast";
-import {
-  type ProjectExpansionCommand,
-  type ProjectExpansionId,
-  type ProjectMoveDestination,
-  type ProjectOrderingFacts,
-  type ProjectSortChoice,
-  type ProjectSortOrder,
+import type {
+  ProjectExpansionCommand,
+  ProjectExpansionId,
+  ProjectMoveDestination,
+  ProjectOrderingFacts,
+  ProjectSortChoice,
+  ProjectSortOrder,
 } from "./projectCommands/ordering";
 import { usePublishProjectOrdering } from "./projectCommands/projectOrderingStore";
 import { usePinOrderPaletteCommands } from "./PinOrder";
@@ -1278,7 +1278,6 @@ function SidebarImpl({
     isCanvasPage,
     isTasksPage,
     isWorkflowsPage,
-    isSpacePage,
     isUsagePage,
     activeExtensionPageId,
     newSessionProjectName,
@@ -1588,6 +1587,7 @@ function SidebarImpl({
         inboxCountIncomplete,
         inboxCountCapped,
         canvasEnabled,
+        canvasTo: canvasPath,
         isCanvasPage,
         activeExtensionPageId,
         usagePageEnabled,
@@ -1637,6 +1637,7 @@ function SidebarImpl({
       automationsEnabled,
       availableTab,
       canvasEnabled,
+      canvasPath,
       changeArchived,
       changeOwnerFilter,
       deselectAll,
@@ -1991,7 +1992,7 @@ interface SidebarNavigationViewProps {
   inboxCountIncomplete: boolean;
   inboxCountCapped: boolean;
   canvasEnabled: boolean;
-  canvasDestination: { pathname: string; search: string };
+  canvasTo: string;
   isCanvasPage: boolean;
   activeExtensionPageId: string | null;
   usagePageEnabled: boolean;
@@ -2038,7 +2039,7 @@ function SidebarNavigationView({ view }: BuiltInViewProps) {
     inboxCountIncomplete,
     inboxCountCapped,
     canvasEnabled,
-    canvasDestination,
+    canvasTo,
     isCanvasPage,
     activeExtensionPageId,
     usagePageEnabled,
@@ -2192,7 +2193,7 @@ function SidebarNavigationView({ view }: BuiltInViewProps) {
     ),
     [NavigationEntries.canvas]: (
       <PrimaryNavLink
-        to={canvasDestination.pathname + canvasDestination.search}
+        to={canvasTo}
         label="Canvas"
         icon={LayoutDashboardIcon}
         active={isCanvasPage}
@@ -9322,13 +9323,11 @@ export function useProjectFolderMenu(
 function ProjectFolderMenu({
   projectId,
   projectName,
-  projectId,
   onNavigate,
   actions,
 }: {
   projectId: string | null;
   projectName: string;
-  projectId: string | null;
   onNavigate: (e: MouseEvent<HTMLAnchorElement>) => void;
   actions: ProjectFolderMenuActions;
 }) {
@@ -9357,7 +9356,6 @@ function ProjectFolderMenu({
           hideNewSessionOnDesktop
           projectId={projectId}
           projectName={projectName}
-          projectId={projectId}
           onNavigate={onNavigate}
           actions={actions}
         />

@@ -24,7 +24,7 @@ import {
 
 const WEB_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const APP_CSS = readFileSync(resolve(WEB_ROOT, "src/index.css"), "utf8");
-const PALETTE_CSS = readFileSync(resolve(WEB_ROOT, "src/themePalettes.generated.css"), "utf8");
+const PALETTE_CSS = readFileSync(resolve(WEB_ROOT, "src/themeTokens.generated.css"), "utf8");
 
 type Mode = "light" | "dark";
 
@@ -56,12 +56,16 @@ function paletteSelector(palette: ThemePalette, mode: Mode): string {
 }
 
 /**
- * The app's variables for one palette and scheme, in cascade order: index.css `:root`, index.css
- * `.dark` (dark only), then the palette rules that override them.
+ * The app's variables for one palette and scheme, in cascade order: the default `:root` and
+ * `.dark` (dark only) rules of index.css and the generated palette file, then the palette rules
+ * that override them.
  */
 function appVariables(palette: ThemePalette, mode: Mode): Map<string, string> {
-  const layers: [string, string][] = [[APP_CSS, ":root"]];
-  if (mode === "dark") layers.push([APP_CSS, ".dark"]);
+  const layers: [string, string][] = [
+    [APP_CSS, ":root"],
+    [PALETTE_CSS, ":root"],
+  ];
+  if (mode === "dark") layers.push([APP_CSS, ".dark"], [PALETTE_CSS, ".dark"]);
   layers.push([PALETTE_CSS, paletteSelector(palette, mode)]);
   const variables = new Map<string, string>();
   for (const [css, selector] of layers) {

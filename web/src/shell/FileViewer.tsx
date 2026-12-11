@@ -32,7 +32,6 @@ import {
   useRevealTarget,
   useSessionHostId,
 } from "./RevealInFileManager";
-import { copyLinkWithToast } from "./copyLinkWithToast";
 import { useOpenInActions } from "./OpenInMenu";
 import {
   dismissFilePosition,
@@ -149,6 +148,7 @@ import {
   WORKSPACE_TOOLBAR_CLASS,
 } from "./workspaceTabs/WorkspaceSidebarLayout";
 import { copyText } from "@/lib/clipboard";
+import { copyLinkWithToast } from "./copyLinkWithToast";
 import { absoluteWorkspacePath } from "@/lib/composerContext";
 import { isFileComment } from "@/lib/localReviewComments";
 import { useIsMobileViewport } from "@/hooks/useIsMobileViewport";
@@ -1788,17 +1788,6 @@ function FileViewerBody({
     menu: settingsMenu,
     // A push, commit or checkout since the last read changes where Open in GitHub goes.
     onMenuOpen: repositoryContext.refresh,
-  });
-  toolbarActions.push({
-    key: "copy-link",
-    label: "Copy link to file",
-    tooltip: linkCopied ? "Copied!" : "Copy link",
-    icon: linkCopied ? (
-      <CheckIcon className="size-4 text-(--ui-success-tone)" />
-    ) : (
-      <Link2Icon className="size-4" />
-    ),
-    onSelect: copyFileLink,
   });
   if (onShare) {
     toolbarActions.push({

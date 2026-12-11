@@ -12,6 +12,20 @@ import { recordRecentWorkspaceFile } from "@/lib/recentWorkspaceFiles";
 import { registeredPaletteCommands } from "@/test/paletteCommands";
 import { requestFileFinder, requestTextSearch, useFileFinderStore } from "@/store/fileFinder";
 
+// The Content search view's open command, as the extension host runs it.
+const contentSearchCommands = vi.hoisted(() => ({
+  calls: [] as { command: string; args: readonly unknown[] }[],
+}));
+vi.mock("@/vscodeExtensions/extensionHost", () => ({
+  currentExtensionHost: () => ({
+    commands: {
+      execute: async (command: string, args: readonly unknown[]) => {
+        contentSearchCommands.calls.push({ command, args });
+      },
+    },
+  }),
+}));
+
 // The workspace answers each query from the files below.
 const workspace = vi.hoisted(() => ({
   paths: [] as string[],
@@ -115,8 +129,6 @@ vi.mock("@/lib/contentSearch", async (importOriginal) => ({
 }));
 
 const { GoToFileHost } = await import("./GoToFileHost");
-const { contentSearchHandOffKey, contentSearchInputKey, contentSearchResultKey } =
-  await import("../contentSearchCache");
 
 const SESSION = "conv_files";
 
@@ -329,8 +341,9 @@ describe("GoToFileHost", () => {
     );
   });
 
-  it("hands the search and its lines to the Search page from Open in Search", async () => {
-    const { showTextSearch, queryClient } = renderHost();
+  it("hands the search to the Content search view from Open in Search", async () => {
+    contentSearchCommands.calls = [];
+    const { showTextSearch } = renderHost();
     act(() => void requestTextSearch(SESSION));
     const field = await screen.findByRole("combobox", { name: "Search text in files" });
     await userEvent.type(field, "needle");
@@ -338,18 +351,23 @@ describe("GoToFileHost", () => {
     await userEvent.click(screen.getByRole("button", { name: /Open in Search/ }));
     await waitFor(() => expect(showTextSearch).toHaveBeenCalledTimes(1));
     expect(input()).toBeNull();
-    expect(queryClient.getQueryData(contentSearchInputKey(SESSION))).toMatchObject({
-      query: "needle",
-    });
-    expect(queryClient.getQueryData(contentSearchResultKey(SESSION))).toMatchObject({
-      query: "needle",
-      matches: [expect.objectContaining({ line: 4 }), expect.objectContaining({ line: 9 })],
-    });
+    expect(contentSearchCommands.calls).toEqual([
+      {
+        command: "omnigent.content-search.open",
+        args: [
+          expect.objectContaining({
+            options: expect.objectContaining({ caseSensitive: false, wholeWord: false }),
+            fields: expect.objectContaining({ include: "", exclude: "" }),
+          }),
+        ],
+      },
+    ]);
+    expect(contentSearchCommands.calls[0]!.args[0]).toMatchObject({ query: "needle" });
     // The page it shows takes the keyboard.
     expect(useFileFinderStore.getState().textSearchFocus).toMatchObject({ sessionId: SESSION });
   });
 
-  it("keeps the newer search's lines when an older one answers after it, and hands those over", async () => {
+  it("hands the newer search, not the older one, from Open in Search", async () => {
     let answerOlder = () => {};
     let answerNewer = () => {};
     textSearches.heldByQuery = {
@@ -360,7 +378,8 @@ describe("GoToFileHost", () => {
         answerNewer = resolve;
       }),
     };
-    const { showTextSearch, queryClient } = renderHost();
+    contentSearchCommands.calls = [];
+    const { showTextSearch } = renderHost();
     act(() => void requestTextSearch(SESSION));
     const field = await screen.findByRole("combobox", { name: "Search text in files" });
     const asked = (query: string) =>
@@ -381,28 +400,20 @@ describe("GoToFileHost", () => {
 
     await userEvent.click(screen.getByRole("button", { name: /Open in Search/ }));
     await waitFor(() => expect(showTextSearch).toHaveBeenCalledTimes(1));
-    expect(queryClient.getQueryData(contentSearchResultKey(SESSION))).toMatchObject({
-      query: "gizmo",
-      matches: [expect.objectContaining({ path: "src/gizmo.ts", line: 12 })],
-    });
+    expect(contentSearchCommands.calls.at(-1)?.args[0]).toMatchObject({ query: "gizmo" });
   });
 
-  it("hands a search that hasn't answered yet to the Search page to run there", async () => {
+  it("hands a search that hasn't answered yet to the Content search view", async () => {
     textSearches.held = new Promise(() => {});
-    const { showTextSearch, queryClient } = renderHost();
+    contentSearchCommands.calls = [];
+    const { showTextSearch } = renderHost();
     act(() => void requestTextSearch(SESSION));
     const field = await screen.findByRole("combobox", { name: "Search text in files" });
     await userEvent.type(field, "needle");
     await waitFor(() => expect(textSearches.calls).not.toHaveLength(0));
     await userEvent.click(screen.getByRole("button", { name: /Open in Search/ }));
     await waitFor(() => expect(showTextSearch).toHaveBeenCalledTimes(1));
-    await waitFor(() =>
-      expect(queryClient.getQueryData(contentSearchHandOffKey(SESSION))).toMatchObject({
-        input: { query: "needle" },
-        run: true,
-      }),
-    );
-    expect(queryClient.getQueryData(contentSearchResultKey(SESSION))).toBeUndefined();
+    expect(contentSearchCommands.calls.at(-1)?.args[0]).toMatchObject({ query: "needle" });
   });
 
   it("offers no Search Text where the session's files can't be searched for text", () => {

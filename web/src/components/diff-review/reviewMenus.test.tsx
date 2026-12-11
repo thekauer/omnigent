@@ -99,15 +99,20 @@ describe("review actions and commands", () => {
       newTabOpenable: true,
       rootable: true,
       linkable: true,
+      shareOffered: false,
+      share: { available: false },
       revealable: true,
       fileManager: "Finder",
       editors: ["vscode", "cursor"],
       codeHostLink: { label: "Open on GitHub", url: "https://example.invalid/a" },
       previousPath: "src/old.ts",
-    } as FileCommandFacts;
+    };
     const ids = fileCommands(facts).map((command) => command.id);
-    // `open` and `open-as-root` are not review actions (the review opens files itself).
-    const reviewable = ids.filter((id) => id !== "open" && id !== "open-as-root");
+    // `open`, `open-as-root` and `share` are not review actions (the review opens files itself,
+    // lists no roots, and offers no share link).
+    const reviewable = ids.filter(
+      (id) => id !== "open" && id !== "open-as-root" && id !== "share",
+    );
     for (const id of reviewable) {
       expect(reviewCommandNameOf(action(id)), id).toBeDefined();
     }
