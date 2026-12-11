@@ -132,14 +132,18 @@ interface PaletteCommandsState {
 /** Separates a mount's id from a source's key; no source id holds it. */
 const MOUNT_SEPARATOR = "\u0001";
 
-/** The key a source registers under in `mount`: each app on a page lists its own rows. */
+/** The window's own mount: its sources register under their plain names, as a page with one app. */
+const WINDOW_MOUNT = "window";
+
+/** The key a source registers under in `mount`: each embedded app on a page lists its own rows. */
 export function mountedSourceKey(mount: string, source: string): string {
-  return `${mount}${MOUNT_SEPARATOR}${source}`;
+  return mount === WINDOW_MOUNT ? source : `${mount}${MOUNT_SEPARATOR}${source}`;
 }
 
 /** The source a mounted key registers, without its mount. */
 export function sourceOfMountedKey(key: string): string {
-  return key.slice(key.indexOf(MOUNT_SEPARATOR) + MOUNT_SEPARATOR.length);
+  const at = key.indexOf(MOUNT_SEPARATOR);
+  return at < 0 ? key : key.slice(at + MOUNT_SEPARATOR.length);
 }
 
 /** The groups one mount offers (its palette lists and runs only these). */
@@ -147,6 +151,9 @@ export function groupsOfMount(
   groups: Readonly<Record<string, PaletteCommandGroup>>,
   mount: string,
 ): Record<string, PaletteCommandGroup> {
+  if (mount === WINDOW_MOUNT) {
+    return Object.fromEntries(Object.entries(groups).filter(([key]) => !key.includes(MOUNT_SEPARATOR)));
+  }
   const prefix = `${mount}${MOUNT_SEPARATOR}`;
   return Object.fromEntries(Object.entries(groups).filter(([key]) => key.startsWith(prefix)));
 }

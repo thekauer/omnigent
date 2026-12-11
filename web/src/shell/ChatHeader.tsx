@@ -360,7 +360,7 @@ function PendingHeaderActions({ isMobile }: { isMobile: boolean }) {
         data-slot="share-button"
         title={PENDING_ACTION_TITLE}
         disabled
-        className="share-button-glassy hidden h-(--ui-control-h-xs) gap-1 rounded-md px-2 text-ui font-normal text-white md:inline-flex"
+        className="share-button-glassy hidden h-6 gap-1 rounded-md px-2 text-ui font-normal text-white md:inline-flex"
       >
         <span className="flex size-4 shrink-0 items-center justify-center">
           <UserPlusIcon />
@@ -1019,7 +1019,7 @@ export function ChatHeader({
                   title={shareDisabledReason}
                   // share-button-glassy (index.css) paints the pink gradient,
                   // shadow, and white text in both light and dark mode.
-                  className="share-button-glassy h-(--ui-control-h-xs) gap-1 rounded-md px-2 text-ui font-normal text-white"
+                  className="share-button-glassy h-6 gap-1 rounded-md px-2 text-ui font-normal text-white"
                 >
                   <span className="flex size-4 shrink-0 items-center justify-center">
                     <UserPlusIcon />
@@ -1039,7 +1039,7 @@ export function ChatHeader({
             componentId="chat.header.share"
             // share-button-glassy (index.css) paints the pink gradient,
             // shadow, and white text in both light and dark mode.
-            className="share-button-glassy hidden h-(--ui-control-h-xs) gap-1 rounded-md px-2 text-ui font-normal text-white md:inline-flex"
+            className="share-button-glassy hidden h-6 gap-1 rounded-md px-2 text-ui font-normal text-white md:inline-flex"
           >
             <span className="flex size-4 shrink-0 items-center justify-center">
               <UserPlusIcon />

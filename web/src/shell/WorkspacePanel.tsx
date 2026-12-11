@@ -1997,7 +1997,7 @@ function WorkspacePanelImpl({
           data-workspace-tab={tab}
           data-slot="rail-tab"
           disabled={pending}
-          className="size-(--ui-control-h-xs) shrink-0 p-0 hover:border-1 hover:border-muted rounded-md!"
+          className="size-6 shrink-0 p-0 hover:border-1 hover:border-muted rounded-md!"
         >
           <Icon />
           <span className="sr-only">{label}</span>

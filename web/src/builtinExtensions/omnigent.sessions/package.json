@@ -125,6 +125,10 @@
           "group": "b-items@0"
         },
         {
+          "command": "omnigent.session.openInNewWindow",
+          "group": "b-items@0"
+        },
+        {
           "command": "omnigent.session.pin",
           "when": "omnigent.session.canPin",
           "group": "b-items@2"
@@ -132,6 +136,10 @@
         {
           "command": "omnigent.session.share",
           "when": "omnigent.session.canShare",
+          "group": "b-items@3"
+        },
+        {
+          "command": "omnigent.session.copyLink",
           "group": "b-items@3"
         },
         {
