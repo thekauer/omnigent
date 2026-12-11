@@ -4027,7 +4027,6 @@ function AppShellImpl() {
                         onReveal={revealRightPanel}
                         // The drawer's own Close puts it away.
                         onHide={!tabsInDrawer && rightPanelOpen ? toggleRightPanel : undefined}
-                        changedCount={changedCount}
                         changedFiles={changedFiles}
                         subagentsWorking={subagentsWorking}
                         agentCount={agentCount}
@@ -4090,7 +4089,6 @@ function AppShellImpl() {
                     chromeBrowserPending={serverInfo === "loading"}
                     onReveal={revealRightPanel}
                     onHide={rightPanelOpen ? toggleRightPanel : undefined}
-                    changedCount={changedCount}
                     subagentsWorking={subagentsWorking}
                     agentCount={agentCount}
                     rootSessionId={rootSessionId}
