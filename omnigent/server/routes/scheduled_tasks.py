@@ -135,6 +135,7 @@ from omnigent.server.scheduled.workflow_automations import (
     workflow_session_reuse_error,
     workflow_skill_prefix,
 )
+from omnigent.server.schemas import McpServiceName
 from omnigent.server.session_mcp_selection import (
     MAX_SESSION_MCP_SERVICES,
     SessionMcpSelection,
@@ -275,7 +276,9 @@ class CreateScheduledTaskRequest(BaseModel):
     permission_mode: str | None = None
     # MCP services every session the task creates starts with, as the
     # deployment's service names; validated against the owner's connections.
-    mcp_services: list[str] = Field(default_factory=list, max_length=MAX_SESSION_MCP_SERVICES)
+    mcp_services: list[McpServiceName] = Field(
+        default_factory=list, max_length=MAX_SESSION_MCP_SERVICES
+    )
     max_cost_usd: float | None = Field(default=None, gt=0)
     # False mutes, for the owner, the sessions its runs start and any sessions those launch.
     notifications: bool = True
@@ -367,7 +370,9 @@ class UpdateScheduledTaskRequest(BaseModel):
     reasoning_effort: str | None = None
     permission_mode: str | None = None
     # Replaces the task's MCP services; [] clears them.
-    mcp_services: list[str] | None = Field(default=None, max_length=MAX_SESSION_MCP_SERVICES)
+    mcp_services: list[McpServiceName] | None = Field(
+        default=None, max_length=MAX_SESSION_MCP_SERVICES
+    )
     max_cost_usd: float | None = Field(default=None, gt=0)  # null clears the cap
     # Applies to sessions started afterward; existing sessions keep their mute.
     notifications: bool | None = None
