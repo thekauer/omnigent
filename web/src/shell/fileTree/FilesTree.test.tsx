@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
-import type { ChangedSort } from "../FlatFileList";
+import type { ChangedSort } from "@/lib/changedSort";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
