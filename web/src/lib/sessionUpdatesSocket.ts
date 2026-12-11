@@ -17,7 +17,12 @@
 // access-checks every watched id against the connection's user.
 
 import { getCachedServerInfo, isFeatureEnabled, resolveServerInfo } from "@/lib/capabilities";
-import { getOmnigentServerIdentity, isHostRoutingEnabled, resolveWebSocketUrl } from "@/lib/host";
+import {
+  getOmnigentServerIdentity,
+  isHostRoutingEnabled,
+  resolveWebSocketUrl,
+  runHostBackgroundTask,
+} from "@/lib/host";
 import { getCurrentUserId } from "@/lib/identity";
 import { randomUUID } from "@/lib/randomUUID";
 import { isPageHidden, nextReconnectDelay } from "@/lib/reconnectBackoff";
