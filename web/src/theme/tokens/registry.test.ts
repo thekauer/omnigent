@@ -84,7 +84,7 @@ const RESTATED = {
 // Dark defaults stock's index.css gained in the v0.25.0 merge, after the fixture was taken.
 // The registry keeps them (stock's dark border-weak is what its panels paint); the fixture
 // stays as it was.
-const FROM_UPSTREAM = {
+const FROM_UPSTREAM: Record<string, string[]> = {
   ":root": [],
   ".dark": ["border-weak"],
 };
