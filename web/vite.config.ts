@@ -1,5 +1,5 @@
-import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
+
 import { validateHeaderName, validateHeaderValue } from "node:http";
 import path from "node:path";
 import tailwindcss from "@tailwindcss/vite";
@@ -7,6 +7,7 @@ import react from "@vitejs/plugin-react";
 import type { Plugin, ProxyOptions } from "vite";
 import { defineConfig } from "vitest/config";
 import { databricksProfileForWorkspace } from "./vite.databricksProfile";
+import { DevProxyToken } from "./vite.devProxyToken";
 import { omnigentExtensionsDev } from "./vite.omnigentExtensions";
 import { shikiManualChunk } from "./vite.shiki";
 import { streamdownManualChunk } from "./vite.streamdown";
@@ -57,78 +58,41 @@ const DATABRICKS_PROFILE = process.env.OMNIGENT_DATABRICKS_PROFILE || undefined;
 const devTlsCert = process.env.OMNIGENT_DEV_TLS_CERT;
 const devTlsKey = process.env.OMNIGENT_DEV_TLS_KEY;
 
-let cliToken: { value: string | null; expiresAt: number } = { value: null, expiresAt: 0 };
-let refreshAt = 0;
-let refreshing: Promise<void> | undefined;
-let refreshTimer: ReturnType<typeof setTimeout> | undefined;
-let refreshFailing = false;
-
 // The CLI profile tokens are minted from; undefined means the CLI matches by host.
 function cliProfile(host: string): string | undefined {
   return DATABRICKS_PROFILE ?? (ORG_ID ? databricksProfileForWorkspace(host, ORG_ID) : undefined);
 }
 
-function reportRefreshFailure(message: string) {
-  if (!refreshFailing) console.warn(`[dev-proxy] could not get a Databricks token: ${message}`);
-  refreshFailing = true;
+function databricksAuthArgs(host: string): string[] {
+  const profile = cliProfile(host);
+  return profile ? ["--host", host, "--profile", profile] : ["--host", host];
 }
 
-// Mints a CLI token in the background and again shortly before it expires, even
-// while idle; requests keep the current token meanwhile. Failures retry after 10s.
-function refreshToken(host: string): Promise<void> {
-  const target = new URL(host);
-  // A Databricks token never travels in cleartext, except to this machine.
-  if (
-    target.protocol === "http:" &&
-    !["localhost", "127.0.0.1", "[::1]"].includes(target.hostname)
-  ) {
-    reportRefreshFailure(`refusing to send it over plain http to ${host}; use https`);
-    return Promise.resolve();
-  }
-  refreshing ??= new Promise((resolve) => {
-    const profile = cliProfile(host);
-    const selector = profile ? ["--profile", profile] : ["--host", host];
-    const args = ["auth", "token", ...selector, "--output", "json"];
-    // The CLI's own timeout allows for a browser login; the dev server shouldn't wait that long.
-    const child = execFile(
-      "databricks",
-      args,
-      { encoding: "utf8", timeout: 30_000 },
-      (error, stdout) => {
-        const now = Date.now();
-        refreshAt = now + 10_000;
-        try {
-          if (error) throw error;
-          const tokenResponse = JSON.parse(stdout) as { access_token?: string; expiry?: string };
-          if (!tokenResponse.access_token)
-            throw new Error("databricks auth token returned no token");
-          // CLI OAuth tokens last about an hour; one without a parseable expiry is re-read in minutes.
-          const expiresAt = Date.parse(tokenResponse.expiry ?? "") || now + 5 * 60_000;
-          cliToken = { value: tokenResponse.access_token, expiresAt };
-          refreshAt = Math.max(refreshAt, expiresAt - 60_000);
-          refreshFailing = false;
-        } catch (failure) {
-          // Keep the current token, e.g. until the user logs in again.
-          reportRefreshFailure((failure as Error).message.trim());
-        }
-        clearTimeout(refreshTimer);
-        // setTimeout fires at once for delays past ~24.8 days; requests still refresh when due.
-        refreshTimer = setTimeout(() => resolveToken(host), Math.min(refreshAt - now, 2 ** 31 - 1));
-        refreshTimer.unref();
-        refreshing = undefined;
-        resolve();
-      },
-    );
-    child.stdin?.end();
-  });
-  return refreshing;
+let proxyToken: DevProxyToken | undefined;
+
+function tokenFor(host: string): DevProxyToken {
+  proxyToken ??= new DevProxyToken({ authArgs: databricksAuthArgs(host) });
+  return proxyToken;
 }
 
+/** The token to send now; never waits for the CLI (see `ensureToken`). */
 function resolveToken(host: string): string | null {
   if (process.env.OMNIGENT_AUTH_TOKEN) return process.env.OMNIGENT_AUTH_TOKEN;
-  const now = Date.now();
-  if (now >= refreshAt) void refreshToken(host);
-  return now < cliToken.expiresAt ? cliToken.value : null;
+  return tokenFor(host).current();
+}
+
+/** Waits for the CLI only when no usable token is cached. */
+async function ensureToken(host: string): Promise<string | null> {
+  if (process.env.OMNIGENT_AUTH_TOKEN) return process.env.OMNIGENT_AUTH_TOKEN;
+  return tokenFor(host).ensure();
+}
+
+// A 401 means the cached token was revoked or expired early: mint a fresh one
+// for the next request. Rate-limited so a request the server rejects for other
+// reasons doesn't force a CLI refresh per call.
+function invalidateTokenAfter401(): void {
+  if (process.env.OMNIGENT_AUTH_TOKEN) return;
+  proxyToken?.invalidateAfter401();
 }
 
 function configureProxy(target: string, useAuth: boolean): NonNullable<ProxyOptions["configure"]> {
@@ -173,6 +137,15 @@ function configureProxy(target: string, useAuth: boolean): NonNullable<ProxyOpti
 function createProxyConfig(target: string, useAuth: boolean): Record<string, ProxyOptions> {
   const origin = new URL(target).origin;
   const configure = configureProxy(target, useAuth);
+  // Vite awaits `bypass` before proxying, so a request with no cached token
+  // waits for the CLI here instead of being sent unauthenticated; one with a
+  // cached token goes straight through while a refresh runs in the background.
+  const bypass: ProxyOptions["bypass"] = useAuth
+    ? async () => {
+        await ensureToken(origin);
+        return undefined;
+      }
+    : undefined;
   const byOrigin = JSON.parse(process.env.OMNIGENT_PROXY_HEADERS || "{}");
   if (!byOrigin || typeof byOrigin !== "object" || Array.isArray(byOrigin)) {
     throw new Error("OMNIGENT_PROXY_HEADERS must be a JSON object keyed by server origin");
@@ -197,24 +170,28 @@ function createProxyConfig(target: string, useAuth: boolean): Record<string, Pro
       changeOrigin: true,
       ws: true,
       configure,
+      bypass,
     },
     "/api": {
       target: origin,
       headers,
       changeOrigin: true,
       configure,
+      bypass,
     },
     "/auth": {
       target: origin,
       headers,
       changeOrigin: true,
       configure,
+      bypass,
     },
     "/health": {
       target: origin,
       headers,
       changeOrigin: true,
       configure,
+      bypass,
     },
     // The server's version manifest (/.well-known/omnigent.json), which the
     // desktop shell reads to learn what it's talking to. Without this the dev
@@ -226,6 +203,7 @@ function createProxyConfig(target: string, useAuth: boolean): Record<string, Pro
       headers,
       changeOrigin: true,
       configure,
+      bypass,
     },
   };
 }
@@ -255,9 +233,7 @@ function devProxyAuth(): Plugin {
         console.log(`[dev-proxy] target=${OMNIGENT_URL}`);
         return;
       }
-      // Serve only once a token is ready, so the first requests are authenticated.
-      if (!process.env.OMNIGENT_AUTH_TOKEN) await refreshToken(parsed.origin);
-      const token = resolveToken(parsed.origin);
+      const token = await ensureToken(parsed.origin);
       if (token) {
         console.log(
           `[dev-proxy] target=${OMNIGENT_URL} (authenticated${isDatabricksWorkspaceEnv ? ", databricks-workspace" : ""})`,
