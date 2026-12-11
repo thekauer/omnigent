@@ -83,7 +83,6 @@ import {
   consumePendingInitialPrompt,
   handleSessionEvent,
   hydrateLocalConversation,
-  initChatStore,
   joinChatStore,
   isTempConvId,
   onPendingInitialPrompt,

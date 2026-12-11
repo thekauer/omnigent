@@ -102,7 +102,7 @@ import {
   basenamedRouting,
   reactRouterRouting,
 } from "./lib/routing";
-import { initChatStore, joinChatStore } from "./store/chatStore";
+import { joinChatStore } from "./store/chatStore";
 import { conversationRegistry } from "./store/conversationRegistry";
 import { cn } from "./lib/utils";
 import "katex/dist/katex.min.css";

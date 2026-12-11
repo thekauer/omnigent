@@ -5,7 +5,6 @@ import { describe, expect, it, vi } from "vitest";
 import { childSessionsQueryKey } from "@/hooks/useChildSessions";
 import {
   handleSessionEvent,
-  initChatStore,
   joinChatStore,
   resetChatStoreForTest,
   useChatStore,

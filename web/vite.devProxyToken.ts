@@ -115,7 +115,10 @@ export class DevProxyToken {
   private failing = false;
   private renewalTimer: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(private readonly options: DevProxyTokenOptions) {
+  private readonly options: DevProxyTokenOptions;
+
+  constructor(options: DevProxyTokenOptions) {
+    this.options = options;
     this.authArgs = options.authArgs;
     this.runCli = options.runCli ?? runDatabricksCli;
     this.now = options.now ?? Date.now;
