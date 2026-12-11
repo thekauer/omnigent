@@ -3,7 +3,6 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setEmbedRoot } from "@/lib/host";
-import { embedMount } from "@/test/workbenchScopeWrapper";
 import type { FileCommandTarget } from "./target";
 import { FileCommandMenuAt, type FileRowOpens } from "./useFileCommandMenu";
 
@@ -27,11 +26,8 @@ const nextFrame = () =>
     requestAnimationFrame(() => resolve());
   });
 
-/**
- * A row with focus that opened its menu, and a field elsewhere a command may focus. `embed` is
- * the embedded app's root the row renders in: its overlays, the menu included, portal into it.
- */
-function openMenu(opens: FileRowOpens = {}, embed?: HTMLElement) {
+/** A row with focus that opened its menu, and a field elsewhere a command may focus. */
+function openMenu(opens: FileRowOpens = {}) {
   const onRestoreFocus = vi.fn(() => screen.getByRole("button", { name: "src/a.ts" }).focus());
   let openIt = () => {};
   function Harness() {
@@ -54,7 +50,7 @@ function openMenu(opens: FileRowOpens = {}, embed?: HTMLElement) {
     );
   }
   const queryClient = new QueryClient();
-  render(<Harness />, { wrapper: embed ? embedMount(embed) : undefined });
+  render(<Harness />);
   const row = screen.getByRole("button", { name: "src/a.ts" });
   // As from Shift+F10: the row has focus, then its menu opens.
   act(() => row.focus());
@@ -107,7 +103,7 @@ describe("FileCommandMenuAt placement", () => {
     const root = document.createElement("div");
     document.body.append(root);
     setEmbedRoot(root);
-    const { row } = openMenu({ onOpenInNewTab: () => {} }, root);
+    const { row } = openMenu({ onOpenInNewTab: () => {} });
     const menu = await screen.findByRole("menu");
     const anchors = [...document.querySelectorAll<HTMLElement>("span.fixed")].filter(
       (span) => span.style.left === "10px" && span.style.top === "20px",
