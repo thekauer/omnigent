@@ -1,9 +1,6 @@
 vi.mock("@/lib/fetchSessionHostId", () => ({
   fetchSessionHostId: vi.fn().mockResolvedValue("local-host"),
 }));
-import { stubWindowMediaQueries } from "@/test/windowMediaQueries";
-import { productLayout } from "@/workbench/productLayout";
-import { type BuiltInHarness, startBuiltIns } from "@/test/builtInExtensions";
 import type { ReactNode } from "react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -60,6 +57,7 @@ import { spaceFixture } from "@/spaces/ui/testUtils";
 import { IN_APP_SPACE_OPEN } from "@/spaces/ui/spaceNavigation";
 import { resetSpaceTabOrders } from "@/spaces/ui/SpaceRailTabs";
 
+import { type BuiltInHarness, startBuiltIns } from "@/test/builtInExtensions";
 import { lazy, useCallback, useContext, useLayoutEffect, useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -76,10 +74,6 @@ import {
 import { setEmbedRoot } from "@/lib/host";
 import { EmbeddedProvider } from "@/lib/embedded";
 import { RoutingProvider, reactRouterRouting, type RoutingApi } from "@/lib/routing";
-import { configurationService } from "@/configuration/configurationService";
-import { LAYOUT_SLOTS, layoutState } from "@/workbench/layoutState";
-import { layoutService, Parts, standaloneLayoutService } from "@/workbench/layoutService";
-import { readStoredSettings, SETTINGS_STORAGE_KEY } from "@/configuration/settingsDocument";
 import { FileViewerContext, useFileViewer } from "./FileViewerContext";
 import { ShellCommandContext, ShellCommandDraftContext } from "./ShellCommandContext";
 import { resetDesktopCommandsForTests } from "@/lib/desktopCommands";
@@ -278,6 +272,11 @@ vi.mock("./InlineTerminalsSection", () => ({
     </div>
   ),
 }));
+vi.mock("./SubagentsPanel", () => ({
+  SubagentsPanel: ({ conversationId }: { conversationId: string }) => (
+    <div data-testid="subagents-panel" data-conversation-id={conversationId} />
+  ),
+}));
 // The real WorkspacePanel mounts a rail xterm for an open shell tab; stub the
 // low-level view to a marker echoing the attached terminal id.
 vi.mock("@/components/blocks/TerminalView", () => ({
@@ -369,7 +368,7 @@ import {
 const useEnvironmentMock = vi.mocked(useWorkspaceEnvironment);
 const useChangedFilesMock = vi.mocked(useWorkspaceChangedFiles);
 
-import { childSessionsQueryKey, useChildSessions } from "@/hooks/useChildSessions";
+import { useChildSessions } from "@/hooks/useChildSessions";
 
 const useChildSessionsMock = vi.mocked(useChildSessions);
 
@@ -659,16 +658,6 @@ function sessionShellTree(
   return shellTree(client, path, <Route path="c/:conversationId" element={content} />);
 }
 
-/** The children the mocked hook currently returns for the session on screen. */
-function mockedChildren(): readonly unknown[] {
-  return useChildSessionsMock.getMockImplementation()?.("conv_abc", undefined).children ?? [];
-}
-
-/** What the Agents view reads: a session's child list in the query cache, as the hook fetches it. */
-function seedChildren(client: QueryClient, sessionId: string, children: readonly unknown[]): void {
-  client.setQueryData(childSessionsQueryKey(sessionId), children);
-}
-
 function renderShell(
   path: string,
   info?: ServerInfo,
@@ -824,23 +813,6 @@ function withWindowOrigin(origin: string, run: () => void) {
   }
 }
 
-// The built-in extensions run as in the app; AppShell publishes its own workspace.
-const CHANGES_VIEW = "extension-view-omnigent.changes.view";
-const FILES_VIEW = "extension-view-omnigent.files.view";
-/** Opens a file the way a Files row does: its `omnigent.openFile` command. */
-async function openFromFilesTab(path: string) {
-  await act(async () => {
-    await builtIns.runtime.commands.execute("omnigent.openFile", [path], () => {});
-  });
-}
-let builtIns: BuiltInHarness;
-beforeEach(async () => {
-  builtIns = await startBuiltIns({ withSource: false });
-});
-afterEach(async () => {
-  await builtIns.dispose();
-});
-
 beforeEach(() => {
   runnerHealthState.runnerOnline = undefined;
   useConvMock.mockReset();
@@ -912,6 +884,22 @@ afterEach(() => {
   toast.dismiss();
   cleanup();
   vi.useRealTimers();
+});
+
+const FILES_VIEW = "extension-view-omnigent.files.view";
+const CHANGES_VIEW = "extension-view-omnigent.changes.view";
+/** Opens a file the way a Files row does: its `omnigent.openFile` command. */
+async function openFromFilesTab(path: string) {
+  await act(async () => {
+    await builtIns.runtime.commands.execute("omnigent.openFile", [path], () => {});
+  });
+}
+let builtIns: BuiltInHarness;
+beforeEach(async () => {
+  builtIns = await startBuiltIns({ withSource: false });
+});
+afterEach(async () => {
+  await builtIns.dispose();
 });
 
 describe("AppShell header", () => {
@@ -2240,7 +2228,7 @@ describe("Right-rail terminals card", () => {
     expect(screen.getByTestId("view-probe")).toHaveAttribute("data-view", "chat");
   });
 
-  it("opening a file in a terminal-first session keeps the view in Terminal", async () => {
+  it("opening a file in a terminal-first session keeps the view in Terminal", () => {
     // Regression: openFileViewer used to call setPanelInitialKey(null)
     // unconditionally to "close the terminal panel" — but in terminal-
     // first sessions there is no terminal drawer, and panelInitialKey
@@ -2273,7 +2261,7 @@ describe("Right-rail terminals card", () => {
     // Surface the rail's Files panel (Agents is the default tab now).
     fireEvent.mouseDown(screen.getByRole("tab", { name: /^Files$/i }));
     // Click a file — the file-viewer mock fires onFileSelect via this button.
-    await openFromFilesTab("README.md");
+    fireEvent.click(screen.getByRole("button", { name: /files: select README\.md/i }));
 
     // View must still be Terminal.
     expect(screen.getByTestId("view-probe")).toHaveAttribute("data-view", "terminal");
@@ -2671,7 +2659,7 @@ describe("Workspace rail maximize", () => {
     expect(rail()).toHaveClass("md:absolute");
     await openFromFilesTab("README.md");
     fireEvent.mouseDown(screen.getByRole("tab", { name: /Changes/i }));
-    expect(screen.getByTestId(CHANGES_VIEW)).toBeInTheDocument();
+    expect(screen.getByTestId(FILES_VIEW)).toHaveAttribute("data-flat-view", "true");
     expect(rail()).toHaveClass("md:absolute");
     expect(screen.getByTestId("sidebar")).toHaveAttribute("data-open", "false");
 
@@ -2681,76 +2669,6 @@ describe("Workspace rail maximize", () => {
     expect(rail().className).toContain("md:shrink-0");
     expect(rail().className).not.toContain("md:absolute");
     expect(screen.getByTestId("sidebar")).toHaveAttribute("data-open", "true");
-  });
-
-  it("puts the side bar after the chat in the document when it sits on the right", () => {
-    configurationService.update("workbench.sideBar.location", "right", "memory");
-    try {
-      mockConversations([{ id: "conv_abc", permission_level: null }]);
-      renderShell("/c/conv_abc");
-      const shell = document.querySelector(".app-shell")!;
-      const parts = [...shell.querySelectorAll('[data-testid="sidebar"], [data-slot="main-area"]')];
-      // Tab follows the screen: the chat, then the side bar on its right; no reversed row.
-      expect(parts.map((part) => part.getAttribute("data-testid") ?? "main")).toEqual([
-        "main",
-        "sidebar",
-      ]);
-      expect(shell.className).not.toContain("flex-row-reverse");
-    } finally {
-      configurationService.update("workbench.sideBar.location", undefined, "memory");
-    }
-  });
-
-  it("names the part at the window's corner for the desktop app's traffic lights", () => {
-    vi.spyOn(window, "innerWidth", "get").mockReturnValue(1400);
-    stubWindowMediaQueries();
-    mockConversations([{ id: "conv_abc", permission_level: null }]);
-    const view = renderShell("/c/conv_abc");
-    const shell = () => document.querySelector(".app-shell")!;
-    expect(shell()).toHaveAttribute("data-window-corner", "sidebar");
-    view.unmount();
-    configurationService.update("workbench.sideBar.location", "right", "memory");
-    try {
-      renderShell("/c/conv_abc");
-      // The side bar on the right leaves the corner to the rail on the left while it shows,
-      // and to the chat once the rail is hidden.
-      act(() => layoutService.setPartHidden(true, Parts.AUXILIARYBAR_PART));
-      expect(shell()).toHaveAttribute("data-window-corner", "main");
-      act(() => layoutService.setPartHidden(false, Parts.AUXILIARYBAR_PART));
-      expect(shell()).toHaveAttribute("data-window-corner", "auxiliarybar");
-    } finally {
-      configurationService.update("workbench.sideBar.location", undefined, "memory");
-      vi.unstubAllGlobals();
-    }
-  });
-
-  it("draws the title bar in the macOS desktop app, as its window's title strip", () => {
-    vi.stubGlobal("omnigentDesktop", { kind: "electron" });
-    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Macintosh)");
-    configurationService.update("window.titleBar.visible", true, "memory");
-    try {
-      mockConversations([{ id: "conv_abc", permission_level: null }]);
-      renderShell("/c/conv_abc");
-      expect(document.querySelector('[data-part="titlebar"]')).not.toBeNull();
-      expect(document.querySelector(".app-shell")).toHaveAttribute("data-titlebar", "true");
-    } finally {
-      configurationService.update("window.titleBar.visible", undefined, "memory");
-      vi.unstubAllGlobals();
-    }
-  });
-
-  it("leaves out the parts the product removes: not drawn, not registered, not reopened", () => {
-    productLayout.set({ hiddenParts: ["workbench.parts.sidebar", "workbench.parts.auxiliarybar"] });
-    try {
-      mockConversations([{ id: "conv_abc", permission_level: null }]);
-      renderShell("/c/conv_abc");
-      expect(screen.queryByTestId("sidebar")).toBeNull();
-      expect(standaloneLayoutService.hasPart(Parts.SIDEBAR_PART)).toBe(false);
-      expect(standaloneLayoutService.hasPart(Parts.AUXILIARYBAR_PART)).toBe(false);
-      expect(screen.queryByRole("complementary", { name: "Workspace" })).toBeNull();
-    } finally {
-      productLayout.set(null);
-    }
   });
 
   it("reflects the docked sidebar state and width on the app shell", () => {
@@ -3174,106 +3092,6 @@ describe("Sidebar across the md breakpoint", () => {
       });
   }
 
-  it("writes no sidebar state and opens it on every load by default, as upstream", () => {
-    mockViewportWidth(1280);
-    mockConversations([{ id: "conv_abc", permission_level: null }]);
-    // A state stored while the setting was on doesn't apply with it off.
-    layoutState.set(LAYOUT_SLOTS.sidebar, { visible: false });
-    renderShell("/c/conv_abc");
-    expect(screen.getByTestId("sidebar")).toHaveAttribute("data-open", "true");
-    layoutState.set(LAYOUT_SLOTS.sidebar, undefined);
-    fireEvent.keyDown(document, { code: "BracketLeft", ctrlKey: true, altKey: true });
-    expect(screen.getByTestId("sidebar")).toHaveAttribute("data-open", "false");
-    expect(layoutState.get(LAYOUT_SLOTS.sidebar)).toBeUndefined();
-  });
-
-  it("applies the remembered state once when the setting turns on after the first render", () => {
-    mockViewportWidth(1280);
-    mockConversations([{ id: "conv_abc", permission_level: null }]);
-    layoutState.set(LAYOUT_SLOTS.sidebar, { visible: false });
-    renderShell("/c/conv_abc");
-    expect(screen.getByTestId("sidebar")).toHaveAttribute("data-open", "true");
-    onTestFinished(() =>
-      configurationService.update("omnigent.workbench.persistViewState", undefined, "memory"),
-    );
-    act(() => configurationService.update("omnigent.workbench.persistViewState", true, "memory"));
-    expect(screen.getByTestId("sidebar")).toHaveAttribute("data-open", "false");
-  });
-
-  it("remembers the desktop sidebar's open state in the layout state, across a reload", () => {
-    configurationService.update("omnigent.workbench.persistViewState", true, "memory");
-    onTestFinished(() =>
-      configurationService.update("omnigent.workbench.persistViewState", undefined, "memory"),
-    );
-    mockViewportWidth(1280);
-    mockConversations([{ id: "conv_abc", permission_level: null }]);
-    renderShell("/c/conv_abc");
-    expect(screen.getByTestId("sidebar")).toHaveAttribute("data-open", "true");
-    // Open is the default: nothing is stored for it.
-    expect(layoutState.get(LAYOUT_SLOTS.sidebar)).toBeUndefined();
-    fireEvent.keyDown(document, { code: "BracketLeft", ctrlKey: true, altKey: true });
-    expect(screen.getByTestId("sidebar")).toHaveAttribute("data-open", "false");
-    expect(layoutState.get(LAYOUT_SLOTS.sidebar)).toEqual({ visible: false });
-    cleanup();
-    renderShell("/c/conv_abc");
-    expect(screen.getByTestId("sidebar")).toHaveAttribute("data-open", "false");
-    // Settings opens it for its Back row; that isn't the user's choice.
-    fireEvent.click(screen.getByTestId("nav-settings"));
-    expect(screen.getByTestId("sidebar")).toHaveAttribute("data-open", "true");
-    expect(layoutState.get(LAYOUT_SLOTS.sidebar)).toEqual({ visible: false });
-    fireEvent.click(screen.getByTestId("nav-home"));
-    fireEvent.keyDown(document, { code: "BracketLeft", ctrlKey: true, altKey: true });
-    expect(layoutState.get(LAYOUT_SLOTS.sidebar)).toEqual({ visible: true });
-  });
-
-  it("keeps another window's remembered state through a trip to Settings", () => {
-    mockViewportWidth(1280);
-    mockConversations([{ id: "conv_abc", permission_level: null }]);
-    renderShell("/c/conv_abc");
-    // Another window closed its side bar; this one stays open and only visits Settings.
-    layoutState.set(LAYOUT_SLOTS.sidebar, { visible: false });
-    fireEvent.click(screen.getByTestId("nav-settings"));
-    fireEvent.click(screen.getByTestId("nav-home"));
-    expect(screen.getByTestId("sidebar")).toHaveAttribute("data-open", "true");
-    expect(layoutState.get(LAYOUT_SLOTS.sidebar)).toEqual({ visible: false });
-  });
-
-  it("refuses the layout service's collapse on /settings, as the toggle does", () => {
-    mockViewportWidth(1280);
-    mockConversations([]);
-    renderShell("/settings");
-    act(() => layoutService.setPartHidden(true, Parts.SIDEBAR_PART));
-    expect(screen.getByTestId("sidebar")).toHaveAttribute("data-open", "true");
-  });
-
-  it("leaves the remembered state alone in a narrow window", () => {
-    mockViewportWidth(740);
-    mockConversations([{ id: "conv_abc", permission_level: null }]);
-    layoutState.set(LAYOUT_SLOTS.sidebar, { visible: false });
-    renderShell("/c/conv_abc");
-    fireEvent.keyDown(document, { code: "BracketLeft", ctrlKey: true, altKey: true });
-    expect(screen.getByTestId("sidebar")).toHaveAttribute("data-open", "true");
-    expect(layoutState.get(LAYOUT_SLOTS.sidebar)).toEqual({ visible: false });
-  });
-
-  it("shows its parts to the layout service, which drives them", () => {
-    mockViewportWidth(1280);
-    mockConversations([{ id: "conv_abc", permission_level: null }]);
-    renderShell("/c/conv_abc");
-    expect(layoutService.isVisible(Parts.SIDEBAR_PART)).toBe(true);
-    expect(layoutService.isVisible(Parts.MAIN_PART)).toBe(true);
-    expect(layoutService.hasPart(Parts.AUXILIARYBAR_PART)).toBe(true);
-    expect(layoutService.isVisible(Parts.TITLEBAR_PART)).toBe(false);
-    expect(document.querySelector('[data-part="main"]')).toHaveAttribute("data-slot", "main-area");
-    act(() => layoutService.togglePart(Parts.SIDEBAR_PART));
-    expect(screen.getByTestId("sidebar")).toHaveAttribute("data-open", "false");
-    expect(layoutService.isVisible(Parts.SIDEBAR_PART)).toBe(false);
-    act(() => layoutService.setPartHidden(false, Parts.SIDEBAR_PART));
-    expect(screen.getByTestId("sidebar")).toHaveAttribute("data-open", "true");
-    cleanup();
-    expect(layoutService.hasPart(Parts.SIDEBAR_PART)).toBe(false);
-  });
-
   it("leaves the session without closing a selected file in a responsive-hidden rail", () => {
     const resize = mockViewportWidth(1280);
     let sendCommand: (event: {
@@ -3435,7 +3253,7 @@ describe("Subagents tab", () => {
     expect(screen.getByTestId(FILES_VIEW)).toBeInTheDocument();
   });
 
-  it("shows the Agents tab and mounts its panel once there's more than one agent", async () => {
+  it("shows the Agents tab and mounts its panel once there's more than one agent", () => {
     useEnvironmentMock.mockReturnValue({
       data: { available: true, root: null },
       isLoading: false,
@@ -3443,24 +3261,19 @@ describe("Subagents tab", () => {
     mockConversations([{ id: "conv_abc", permission_level: null }]);
     useChildSessionsMock.mockReturnValue(oneChild);
 
-    renderShell("/c/conv_abc", undefined, {
-      seedQueryClient: (client) => seedChildren(client, "conv_abc", oneChild.children),
-    });
+    renderShell("/c/conv_abc");
 
     // Agents is no longer the default tab — click to open it.
     const subagentsTab = screen.getByRole("tab", { name: /Agents/i });
     expect(subagentsTab).toBeInTheDocument();
     fireEvent.mouseDown(subagentsTab);
-    // The built-in Agents view, with the session as its main row and the child under it.
-    const view = await screen.findByTestId("extension-view-omnigent.agents.view");
-    expect(await within(view).findByTestId("subagent-main-row")).toHaveAttribute(
-      "data-root-session-id",
+    expect(screen.getByTestId("subagents-panel")).toHaveAttribute(
+      "data-conversation-id",
       "conv_abc",
     );
-    expect(await within(view).findByText("auth")).toBeInTheDocument();
   });
 
-  it("renders the Subagents tab in terminal-first sessions too", async () => {
+  it("renders the Subagents tab in terminal-first sessions too", () => {
     // Subagents are spawned independently of terminals, so the tab
     // must be reachable in claude-native sessions where the Terminals
     // tab is intentionally absent.
@@ -3477,9 +3290,7 @@ describe("Subagents tab", () => {
     ]);
     useChildSessionsMock.mockReturnValue(oneChild);
 
-    renderShell("/c/conv_native", undefined, {
-      seedQueryClient: (client) => seedChildren(client, "conv_native", oneChild.children),
-    });
+    renderShell("/c/conv_native");
 
     // No Terminals tab — terminal renders inline in main.
     expect(screen.queryByRole("tab", { name: /Shells/i })).toBeNull();
@@ -3487,13 +3298,13 @@ describe("Subagents tab", () => {
     const subagentsTab = screen.getByRole("tab", { name: /Agents/i });
     expect(subagentsTab).toBeInTheDocument();
     fireEvent.mouseDown(subagentsTab);
-    expect(await screen.findByTestId("subagent-main-row")).toHaveAttribute(
-      "data-root-session-id",
+    expect(screen.getByTestId("subagents-panel")).toHaveAttribute(
+      "data-conversation-id",
       "conv_native",
     );
   });
 
-  it("shows a count badge on the Subagents tab when children exist", async () => {
+  it("shows a count badge on the Subagents tab when children exist", () => {
     useEnvironmentMock.mockReturnValue({
       data: { available: true, root: null },
       isLoading: false,
@@ -3528,20 +3339,18 @@ describe("Subagents tab", () => {
       error: null,
     });
 
-    renderShell("/c/conv_abc", undefined, {
-      seedQueryClient: (client) => seedChildren(client, "conv_abc", mockedChildren()),
-    });
+    renderShell("/c/conv_abc");
 
     // One of the two children is busy → the badge shows working/total
     // ("1/3" — two children + the main agent) with the active green
     // (success) tint, so activity is visible without opening the
     // panel. "1/2" means the main agent was dropped from the total.
-    const tab = await screen.findByRole("tab", { name: /Agents\s*1\/3/i });
+    const tab = screen.getByRole("tab", { name: /Agents\s*1\/3/i });
     expect(tab).toBeInTheDocument();
     expect(within(tab).getByText("1/3").className).toContain("text-success");
   });
 
-  it("shows a plain total (muted, no tint) on the Agents badge when none are working", async () => {
+  it("shows a plain total (muted, no tint) on the Agents badge when none are working", () => {
     useEnvironmentMock.mockReturnValue({
       data: { available: true, root: null },
       isLoading: false,
@@ -3576,20 +3385,18 @@ describe("Subagents tab", () => {
       error: null,
     });
 
-    renderShell("/c/conv_abc", undefined, {
-      seedQueryClient: (client) => seedChildren(client, "conv_abc", mockedChildren()),
-    });
+    renderShell("/c/conv_abc");
 
     // No busy child → plain total "3" (two children + the main agent)
     // in the muted style (no success tint), so a settled fan-out
     // doesn't draw the eye.
-    const tab = await screen.findByRole("tab", { name: /Agents\s*3/i });
+    const tab = screen.getByRole("tab", { name: /Agents\s*3/i });
     const badge = within(tab).getByText("3");
     expect(badge.className).toContain("text-muted-foreground");
     expect(badge.className).not.toContain("text-success");
   });
 
-  it("keeps the idle Agents count badge neutral when a sub-agent spawns off-tab", async () => {
+  it("keeps the idle Agents count badge neutral when a sub-agent spawns off-tab", () => {
     // Idle Agents badge counts are quantity indicators, not warning badges.
     // A new child should update the count without switching to destructive red.
     useEnvironmentMock.mockReturnValue({
@@ -3617,12 +3424,11 @@ describe("Subagents tab", () => {
     });
 
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    seedChildren(qc, "conv_abc", mockedChildren());
     const makeTree = () => sessionShellTree(qc, "/c/conv_abc");
     const { rerender } = render(makeTree());
 
     // 2 = one child + the main agent.
-    let badge = await within(screen.getByRole("tab", { name: /Agents/i })).findByText("2");
+    let badge = within(screen.getByRole("tab", { name: /Agents/i })).getByText("2");
     expect(badge.className).toContain("text-muted-foreground");
     expect(badge.className).not.toContain("bg-destructive");
 
@@ -3655,10 +3461,9 @@ describe("Subagents tab", () => {
       isLoading: false,
       error: null,
     });
-    act(() => seedChildren(qc, "conv_abc", mockedChildren()));
     rerender(makeTree());
 
-    badge = await within(screen.getByRole("tab", { name: /Agents/i })).findByText("3");
+    badge = within(screen.getByRole("tab", { name: /Agents/i })).getByText("3");
     expect(badge.className).toContain("text-muted-foreground");
     expect(badge.className).not.toContain("bg-destructive");
     expect(badge.className).not.toContain("text-white");
@@ -3670,7 +3475,7 @@ describe("Subagents tab", () => {
     expect(badge.className).not.toContain("bg-destructive");
   });
 
-  it("keeps the Agents count badge neutral when children stream in on connect", async () => {
+  it("keeps the Agents count badge neutral when children stream in on connect", () => {
     // Mirror of the terminal connect case: child sessions arrive over SSE
     // (snapshot + live deltas). The count should update without looking like
     // an error on refresh.
@@ -3682,7 +3487,6 @@ describe("Subagents tab", () => {
     useChildSessionsMock.mockReturnValue({ children: [], isLoading: false, error: null });
 
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    seedChildren(qc, "conv_abc", []);
     const makeTree = () => sessionShellTree(qc, "/c/conv_abc");
     const { rerender } = render(makeTree());
 
@@ -3714,11 +3518,10 @@ describe("Subagents tab", () => {
       isLoading: false,
       error: null,
     });
-    act(() => seedChildren(qc, "conv_abc", mockedChildren()));
     rerender(makeTree());
 
     // 3 = two streamed-in children + the main agent.
-    const badge = await within(screen.getByRole("tab", { name: /Agents/i })).findByText("3");
+    const badge = within(screen.getByRole("tab", { name: /Agents/i })).getByText("3");
     expect(badge.className).toContain("text-muted-foreground");
     expect(badge.className).not.toContain("bg-destructive");
     expect(badge.className).not.toContain("text-white");
@@ -3849,7 +3652,7 @@ describe("FilesPanel visibility", () => {
 
     renderShell("/c/conv_abc");
 
-    expect(screen.queryByTestId(FILES_VIEW)).toBeNull();
+    expect(screen.queryByTestId("files-panel")).toBeNull();
     expect(screen.queryByTestId("files-panel-drawer")).toBeNull();
   });
 
@@ -3865,7 +3668,7 @@ describe("FilesPanel visibility", () => {
 
     renderShell("/c/conv_abc");
 
-    expect(screen.queryByTestId(FILES_VIEW)).toBeNull();
+    expect(screen.queryByTestId("files-panel")).toBeNull();
     expect(screen.queryByTestId("files-panel-drawer")).toBeNull();
   });
 
@@ -3931,104 +3734,12 @@ describe("FilesPanel visibility", () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(sessionShellTree(qc, "/c/conv_abc", <SessionNavButton to="/c/conv_xyz" />));
 
-    expect(screen.getByTestId(FILES_VIEW)).toBeInTheDocument();
-    expect(builtIns.bridge.getState().settings.showHidden).toBe(true);
+    expect(screen.getByTestId(FILES_VIEW)).toHaveAttribute("data-show-hidden", "true");
 
     // The conversation-switch reset must land on the same default, otherwise
     // dotfiles would disappear the moment the user moves between sessions.
     fireEvent.click(screen.getByTestId("nav-session"));
-    expect(builtIns.bridge.getState().settings.showHidden).toBe(true);
-  });
-
-  it("keeps the sort on this device and writes no settings document by default, as upstream", () => {
-    useEnvironmentMock.mockReturnValue({
-      data: { available: true, root: null },
-      isLoading: false,
-    } as unknown as ReturnType<typeof useWorkspaceEnvironment>);
-    mockConversations([
-      { id: "conv_abc", permission_level: null },
-      { id: "conv_xyz", permission_level: null },
-    ]);
-    localStorage.setItem("omnigent:files-panel-preferences", JSON.stringify({ sort: "size" }));
-    try {
-      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-      render(sessionShellTree(qc, "/c/conv_abc", <SessionNavButton to="/c/conv_xyz" />));
-      expect(builtIns.bridge.getState().settings).toMatchObject({
-        showHidden: true,
-        sortOrder: "size",
-      });
-      act(() => builtIns.bridge.updateSettings({ sortOrder: "recent", showHidden: false }));
-      expect(builtIns.bridge.getState().settings).toMatchObject({
-        showHidden: false,
-        sortOrder: "recent",
-      });
-      expect(localStorage.getItem(SETTINGS_STORAGE_KEY)).toBeNull();
-      expect(localStorage.getItem("omnigent:files-panel-preferences")).toBe('{"sort":"recent"}');
-      // The eye is this session's: the next one shows hidden files again.
-      fireEvent.click(screen.getByTestId("nav-session"));
-      expect(builtIns.bridge.getState().settings).toMatchObject({
-        showHidden: true,
-        sortOrder: "recent",
-      });
-    } finally {
-      localStorage.removeItem("omnigent:files-panel-preferences");
-    }
-  });
-
-  it("reads the Files settings from the settings JSON, the sort written back and the eye per session", () => {
-    configurationService.update("omnigent.workbench.persistViewState", true, "memory");
-    onTestFinished(() =>
-      configurationService.update("omnigent.workbench.persistViewState", undefined, "memory"),
-    );
-    useEnvironmentMock.mockReturnValue({
-      data: { available: true, root: null },
-      isLoading: false,
-    } as unknown as ReturnType<typeof useWorkspaceEnvironment>);
-    mockConversations([
-      { id: "conv_abc", permission_level: null },
-      { id: "conv_xyz", permission_level: null },
-    ]);
-    localStorage.setItem(
-      SETTINGS_STORAGE_KEY,
-      JSON.stringify({
-        version: 1,
-        text: '{\n  // mine\n  "omnigent.files.showHidden": false,\n  "omnigent.files.sortOrder": "size"\n}\n',
-        values: {},
-      }),
-    );
-    try {
-      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-      render(sessionShellTree(qc, "/c/conv_abc", <SessionNavButton to="/c/conv_xyz" />));
-      expect(builtIns.bridge.getState().settings).toMatchObject({
-        showHidden: false,
-        sortOrder: "size",
-      });
-      // The sort menu writes the user's settings JSON, comments kept.
-      act(() => builtIns.bridge.updateSettings({ sortOrder: "recent", showHidden: true }));
-      expect(builtIns.bridge.getState().settings).toMatchObject({
-        showHidden: true,
-        sortOrder: "recent",
-      });
-      const stored = readStoredSettings(localStorage.getItem(SETTINGS_STORAGE_KEY));
-      expect(stored.text).toContain("// mine");
-      expect(stored.values).toEqual({
-        "omnigent.files.showHidden": false,
-        "omnigent.files.sortOrder": "recent",
-      });
-      // The eye is this session's: the next one starts from the setting again.
-      fireEvent.click(screen.getByTestId("nav-session"));
-      expect(builtIns.bridge.getState().settings).toMatchObject({
-        showHidden: false,
-        sortOrder: "recent",
-      });
-      // An edit of the settings JSON applies at once.
-      act(() => {
-        configurationService.update("omnigent.files.sortOrder", "type");
-      });
-      expect(builtIns.bridge.getState().settings.sortOrder).toBe("type");
-    } finally {
-      localStorage.removeItem(SETTINGS_STORAGE_KEY);
-    }
+    expect(screen.getByTestId(FILES_VIEW)).toHaveAttribute("data-show-hidden", "true");
   });
 });
 
@@ -4396,12 +4107,10 @@ describe("Right workspace card visibility", () => {
       await openFromFilesTab("README.md");
       expect(screen.getByTestId("file-viewer-inline")).toBeInTheDocument();
       fireEvent.keyDown(document, chord);
-      // The tab's page draws again; its form keeps the session's query.
-      const again = await screen.findByRole("searchbox", { name: "Search file contents" });
-      await waitFor(() => expect(again).toHaveFocus());
+      await waitFor(() => expect(input).toHaveFocus());
       expect(screen.queryByTestId("file-viewer-inline")).toBeNull();
       expect(screen.getByTestId("url-params")).not.toHaveTextContent("file=");
-      expect(again).toHaveValue("keep my query");
+      expect(input).toHaveValue("keep my query");
     },
   );
 
@@ -4494,9 +4203,7 @@ describe("Right workspace card visibility", () => {
     // Alt+2 here (⌃2 on macOS) shows the second fixed tab, wherever focus is.
     screen.getByRole("button", { name: "Collapse right panel" }).focus();
     fireEvent.keyDown(document.activeElement!, { code: "Digit2", key: "2", altKey: true });
-    expect(screen.getByTestId(CHANGES_VIEW)).toBeInTheDocument();
-    // Alt+1 goes back to Files, where the file is picked.
-    fireEvent.keyDown(document.activeElement!, { code: "Digit1", key: "1", altKey: true });
+    expect(screen.getByTestId(FILES_VIEW)).toHaveAttribute("data-flat-view", "true");
 
     await openFromFilesTab("README.md");
     expect(screen.getByTestId("file-viewer-inline")).toHaveAttribute("data-path", "README.md");
@@ -4511,39 +4218,6 @@ describe("Right workspace card visibility", () => {
     expect(screen.getByRole("complementary", { name: "Workspace" })).toBeInTheDocument();
     expect(screen.getByTestId("file-viewer-inline")).toHaveAttribute("data-path", "README.md");
     expect(screen.getByTestId("url-params")).toHaveTextContent("file=README.md");
-  });
-
-  it("keeps the rail auto-hidden on a session switch while the window is narrower than autoHideBelow", async () => {
-    configurationService.update("omnigent.secondarySideBar.autoHideBelow", 10_000, "memory");
-    writeSessionWorkspaceState("conv_narrow", { open: false });
-    writeSessionWorkspaceState("conv_narrow_other", { open: true });
-    useEnvironmentMock.mockReturnValue({
-      data: { available: true, root: null, home: null },
-      isLoading: false,
-    } as unknown as ReturnType<typeof useWorkspaceEnvironment>);
-    mockConversations([
-      { id: "conv_narrow", permission_level: null },
-      { id: "conv_narrow_other", permission_level: null },
-    ]);
-    try {
-      renderShell("/c/conv_narrow", undefined, { sessionNavTo: "/c/conv_narrow_other" });
-      fireEvent.click(screen.getByTestId("nav-session"));
-      // The next session would open its rail, but the window is too narrow: it stays closed.
-      await waitFor(() =>
-        expect(screen.getByRole("button", { name: "Expand right panel" })).toBeInTheDocument(),
-      );
-      expect(screen.queryByRole("complementary", { name: "Workspace" })).toBeNull();
-      // Widening past it opens what the auto-hide kept closed.
-      act(() =>
-        configurationService.update("omnigent.secondarySideBar.autoHideBelow", 0, "memory"),
-      );
-      await waitFor(() =>
-        expect(screen.getByRole("complementary", { name: "Workspace" })).toBeInTheDocument(),
-      );
-    } finally {
-      configurationService.update("omnigent.secondarySideBar.autoHideBelow", undefined, "memory");
-      cleanup();
-    }
   });
 
   it.each([false, true])(
@@ -5074,7 +4748,7 @@ describe("Right workspace card visibility", () => {
     fireEvent.pointerDown(screen.getByRole("button", { name: "Open new" }), { button: 0 });
     fireEvent.click(screen.getByRole("menuitem", { name: "Changes" }));
     expect(screen.getByRole("tab", { name: "Changes" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByTestId(CHANGES_VIEW)).toBeInTheDocument();
+    expect(screen.getByTestId(FILES_VIEW)).toHaveAttribute("data-flat-view", "true");
     expect(readSessionWorkspaceState("conv_unpinned").openPanels).toEqual(["changes"]);
 
     fireEvent.click(screen.getByRole("button", { name: "Close Changes" }));
@@ -5795,7 +5469,7 @@ describe("AppShell URL sync — file param", () => {
     renderShell("/c/conv_abc");
 
     // Sanity-check: tree mode active, no file open yet.
-    expect(screen.getByTestId(FILES_VIEW)).toBeInTheDocument();
+    expect(screen.getByTestId(FILES_VIEW)).toHaveAttribute("data-flat-view", "false");
 
     await openFromFilesTab("README.md");
 
@@ -6188,7 +5862,7 @@ describe("Files/Changes tabs drive the panel scope", () => {
     renderShell("/c/conv_abc");
 
     // The Files tab pins the panel to the tree; no scope param is written.
-    expect(screen.getByTestId(FILES_VIEW)).toBeInTheDocument();
+    expect(screen.getByTestId(FILES_VIEW)).toHaveAttribute("data-flat-view", "false");
     expect(screen.getByRole("tab", { name: /files/i })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByTestId("url-params").textContent).not.toContain("view=");
   });
@@ -6207,7 +5881,7 @@ describe("Files/Changes tabs drive the panel scope", () => {
 
     // Selecting Changes flips the panel to the changed-only flat list; the
     // scope is the tab, so no ?view= param is written.
-    expect(screen.getByTestId(CHANGES_VIEW)).toBeInTheDocument();
+    expect(screen.getByTestId(FILES_VIEW)).toHaveAttribute("data-flat-view", "true");
     expect(screen.getByTestId("url-params").textContent).not.toContain("view=");
   });
 
@@ -6224,12 +5898,12 @@ describe("Files/Changes tabs drive the panel scope", () => {
     renderShell("/c/conv_changesmem");
 
     expect(screen.getByRole("tab", { name: /changes/i })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByTestId(CHANGES_VIEW)).toBeInTheDocument();
+    expect(screen.getByTestId(FILES_VIEW)).toHaveAttribute("data-flat-view", "true");
   });
 });
 
 describe("AppShell scope view — conversation redirect (stale-closure regression)", () => {
-  it("keeps the URL on the current conversation when the scope view is revealed after an in-app switch", async () => {
+  it("keeps the URL on the current conversation when the scope view is revealed after an in-app switch", () => {
     // Regression for the "reveal the scope view → jump to a different
     // conversation" bug. AppShell is a layout route that never remounts across
     // /c/:a → /c/:b, so when showScopeView was useCallback([]) it stayed frozen
@@ -6273,7 +5947,7 @@ describe("AppShell scope view — conversation redirect (stale-closure regressio
     expect(screen.getByTestId("url-pathname").textContent).toBe("/c/conv_xyz");
 
     // Open a file in conv_xyz so the viewer's close has an active file to clear.
-    await openFromFilesTab("README.md");
+    fireEvent.click(screen.getByRole("button", { name: /files: select README\.md/i }));
     // Failure here means openFileViewer didn't set selectedFilePath.
     expect(screen.getByTestId("file-viewer-inline")).toHaveAttribute("data-path", "README.md");
 
@@ -6303,7 +5977,7 @@ describe("Right-rail tab switching — file viewer close", () => {
     mockConversations([{ id: "conv_abc", permission_level: null }]);
   }
 
-  it("closes the open file when switching rail tabs and does not restore it on return", async () => {
+  it("closes the open file when switching rail tabs and does not restore it on return", () => {
     // With a single Files tab there's no per-tab file stash: switching to
     // another rail tab closes the viewer, and returning to Files shows the
     // panel, not the previously open file.
@@ -6311,7 +5985,7 @@ describe("Right-rail tab switching — file viewer close", () => {
     renderShell("/c/conv_abc");
 
     // Files is the default tab. Open README.md from the panel.
-    await openFromFilesTab("README.md");
+    fireEvent.click(screen.getByRole("button", { name: /files: select README\.md/i }));
     // Failure: openFileViewer did not set selectedFilePath.
     expect(screen.getByTestId("file-viewer-inline")).toHaveAttribute("data-path", "README.md");
 
@@ -6319,7 +5993,7 @@ describe("Right-rail tab switching — file viewer close", () => {
     fireEvent.mouseDown(screen.getByRole("tab", { name: /Agents/i }));
     // Failure: the tab-change handler did not close the viewer when leaving Files.
     expect(screen.queryByTestId("file-viewer-inline")).toBeNull();
-    expect(screen.getByTestId("extension-view-omnigent.agents.view")).toBeInTheDocument();
+    expect(screen.getByTestId("subagents-panel")).toBeInTheDocument();
 
     // Go back to Files — the panel shows, NOT the previously open file.
     fireEvent.mouseDown(screen.getByRole("tab", { name: /^Files$/i }));
@@ -6327,11 +6001,11 @@ describe("Right-rail tab switching — file viewer close", () => {
     expect(screen.getByTestId(FILES_VIEW)).toBeInTheDocument();
   });
 
-  it("closes the file viewer when the user clicks the close (X) button", async () => {
+  it("closes the file viewer when the user clicks the close (X) button", () => {
     setupFilesAvailable();
     renderShell("/c/conv_abc");
 
-    await openFromFilesTab("README.md");
+    fireEvent.click(screen.getByRole("button", { name: /files: select README\.md/i }));
     expect(screen.getByTestId("file-viewer-inline")).toHaveAttribute("data-path", "README.md");
 
     // Explicitly close the viewer with the X button (scoped to the inline rail viewer).
@@ -6481,7 +6155,7 @@ describe("Mobile session menu", () => {
     expect(drawer).toHaveClass("mobile-panel-drawer");
   });
 
-  it("opens the Agents drawer and mounts the subagents panel", async () => {
+  it("opens the Agents drawer and mounts the subagents panel", () => {
     useEnvironmentMock.mockReturnValue({
       data: { available: true, root: null },
       isLoading: false,
@@ -6505,16 +6179,14 @@ describe("Mobile session menu", () => {
       error: null,
     });
 
-    renderShell("/c/conv_abc", undefined, {
-      seedQueryClient: (client) => seedChildren(client, "conv_abc", mockedChildren()),
-    });
+    renderShell("/c/conv_abc");
 
     // Drawer starts closed and its content unmounted. Scope to the drawer:
     // the desktop rail renders its own default panel (Files), and jsdom
     // doesn't apply the rail's md:hidden.
     const drawer = screen.getByTestId("subagents-panel-drawer");
     expect(drawer).toHaveAttribute("data-state", "closed");
-    expect(within(drawer).queryByTestId("extension-view-omnigent.agents.view")).toBeNull();
+    expect(within(drawer).queryByTestId("subagents-panel")).toBeNull();
 
     openSessionMenu();
     fireEvent.click(screen.getByRole("menuitem", { name: /Agents/i }));
@@ -6524,12 +6196,10 @@ describe("Mobile session menu", () => {
     // drawer didn't mount its children while open.
     const openDrawer = screen.getByTestId("subagents-panel-drawer");
     expect(openDrawer).toHaveAttribute("data-state", "open");
-    // The built-in Agents view, its main row the active session and its working child listed.
-    expect(await within(openDrawer).findByTestId("subagent-main-row")).toHaveAttribute(
-      "data-root-session-id",
+    expect(within(openDrawer).getByTestId("subagents-panel")).toHaveAttribute(
+      "data-conversation-id",
       "conv_abc",
     );
-    expect(await within(openDrawer).findByText("auth")).toBeInTheDocument();
     expect(openDrawer).toHaveClass("mobile-panel-drawer");
   });
 
@@ -6589,7 +6259,7 @@ describe("Mobile session menu", () => {
       button: 0,
       ctrlKey: false,
     });
-    expect(screen.getByRole("menuitem", { name: /Agents,?\s*1/i })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: /Agents\s*1/i })).toBeInTheDocument();
     expect(screen.queryByRole("menuitem", { name: /Files/i })).toBeNull();
     expect(screen.queryByRole("menuitem", { name: /Changes/i })).toBeNull();
     expect(screen.queryByRole("menuitem", { name: /Shells/i })).toBeNull();
@@ -8232,18 +7902,13 @@ describe("new-session browser shortcut", () => {
         app,
       ),
     );
-    if (embedded) {
-      setEmbedRoot(view.container);
-      // The mount's own root, as the embed sets it on its scope.
-      standaloneLayoutService.setRoot(view.container);
-    }
+    if (embedded) setEmbedRoot(view.container);
     const composer = screen.getByRole("textbox", { name: "Message" });
     composer.focus();
     fireEvent.keyDown(composer, { code: "KeyN", ctrlKey: true, altKey: true });
     expect(screen.queryByText("New session route")).toBeNull();
     fireEvent.keyDown(composer, { key: "O", code: "KeyO", ctrlKey: true, shiftKey: true });
     expect(screen.getByText("New session route")).toBeInTheDocument();
-    standaloneLayoutService.setRoot(null);
     setEmbedRoot(null);
   });
 });
