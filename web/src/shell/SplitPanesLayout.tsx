@@ -12,7 +12,7 @@ import {
 } from "react";
 
 import { useResolvedThemeMode } from "@/components/theme/useResolvedThemeMode";
-import { useTerminalIsDark } from "@/components/theme/useTerminalIsDark";
+import { useTerminalSurfaceColors } from "@/components/theme/useTerminalIsDark";
 import { APP_PANE_HOST, CHAT_PANE_BODY, TERMINAL_SURFACE } from "@/lib/paneSurfaces";
 import { terminalSurfaceProps } from "@/lib/terminalPalette";
 import {
@@ -244,7 +244,13 @@ export function SplitPanesLayout({
     })),
   });
   // The row and card take the terminal's colors, whatever the app's appearance.
-  const surfaceProps = terminalSurfaceProps(useTerminalIsDark(), useResolvedThemeMode() === "dark");
+  // The terminal's colors, as the terminal itself draws them (the theme's with terminal_theme_colors on).
+  const terminalSurface = useTerminalSurfaceColors();
+  const surfaceProps = terminalSurfaceProps(
+    terminalSurface.isDark,
+    useResolvedThemeMode() === "dark",
+    terminalSurface.colors,
+  );
   const rowed = strip !== undefined;
   const carded = rowed && cards;
   const splitShown = split !== undefined && geometry.panes.length > 1;
