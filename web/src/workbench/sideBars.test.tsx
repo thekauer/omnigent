@@ -31,6 +31,30 @@ import {
   useSideBarLocation,
 } from "./sideBars";
 
+// The side bars' drag handles take pointer events (mouse, pen and touch alike): a press on the
+// handle, then moves and a release that the hook follows on the document.
+function pointerEvent(type: string, init: Record<string, number>): Event {
+  return Object.assign(new Event(type, { bubbles: true }), {
+    pointerId: 1,
+    button: 0,
+    buttons: 1,
+    clientX: 0,
+    ...init,
+  });
+}
+
+function pointerDown(target: Element): void {
+  fireEvent(target, pointerEvent("pointerdown", {}));
+}
+
+function pointerMoveTo(clientX: number): void {
+  fireEvent(document, pointerEvent("pointermove", { clientX }));
+}
+
+function pointerUp(): void {
+  fireEvent(document, pointerEvent("pointerup", { buttons: 0 }));
+}
+
 function configuration() {
   const service = new ConfigurationService(new ConfigurationRegistry(), new SettingsStore());
   service.addExtension(
@@ -140,15 +164,15 @@ describe("the layout tokens", () => {
     const { rerender } = render(<Edge side="left" />);
     const edge = () => screen.getByTestId("edge");
     expect(edge()).toHaveAttribute("data-width", "320");
-    fireEvent.mouseDown(edge());
-    fireEvent.mouseMove(window, { clientX: 400 });
-    fireEvent.mouseUp(window);
+    pointerDown(edge());
+    pointerMoveTo(400);
+    pointerUp();
     expect(edge()).toHaveAttribute("data-width", "400");
     rerender(<Edge side="right" />);
-    fireEvent.mouseDown(edge());
+    pointerDown(edge());
     // On the right, the width is the pointer's distance from the window's right edge.
-    fireEvent.mouseMove(window, { clientX: 1300 });
-    fireEvent.mouseUp(window);
+    pointerMoveTo(1300);
+    pointerUp();
     expect(edge()).toHaveAttribute("data-width", "300");
     fireEvent.doubleClick(edge());
     expect(edge()).toHaveAttribute("data-width", "320");
@@ -169,16 +193,16 @@ describe("the layout tokens", () => {
     const aside = screen.getByTestId("aside");
     // The side bar starts after a 48px activity bar.
     aside.getBoundingClientRect = () => ({ left: 48, right: 368 }) as DOMRect;
-    fireEvent.mouseDown(screen.getByTestId("edge"));
-    fireEvent.mouseMove(window, { clientX: 448 });
-    fireEvent.mouseUp(window);
+    pointerDown(screen.getByTestId("edge"));
+    pointerMoveTo(448);
+    pointerUp();
     expect(screen.getByTestId("edge")).toHaveAttribute("data-width", "400");
     rerender(<Aside side="right" />);
     screen.getByTestId("aside").getBoundingClientRect = () =>
       ({ left: 1232, right: 1552 }) as DOMRect;
-    fireEvent.mouseDown(screen.getByTestId("edge"));
-    fireEvent.mouseMove(window, { clientX: 1252 });
-    fireEvent.mouseUp(window);
+    pointerDown(screen.getByTestId("edge"));
+    pointerMoveTo(1252);
+    pointerUp();
     expect(screen.getByTestId("edge")).toHaveAttribute("data-width", "300");
   });
 });
