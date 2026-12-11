@@ -2276,7 +2276,7 @@ html[data-electron-mac] .breadcrumb-folder {
    * back/forward. Standalone entry only; an embed's host keeps its own overscroll. */
   @media (max-width: 1180.98px) and (pointer: coarse) {
     html[data-omnigent-standalone][data-omnigent-overscroll-lock]:has(.app-shell),
-    html[data-omnigent-standalone][data-omnigent-overscroll-lock]:has(.app-shell) body {
+    html[data-omnigent-standalone][data-omnigent-overscroll-lock] body:has(.app-shell) {
       overscroll-behavior-x: none;
     }
   }
