@@ -1415,6 +1415,31 @@ account? })`, `.updateLabels(sessionId, url, { add, remove })`,
     - No built-in moves onto it. The built-in pickers (⌘K, the theme picker, the session
       switcher) need their own pages, live previews, recents and session-aware sources, which
       a plain item list does not model. Moving them would widen the API for no second user.
+43. **`window.showOpenDialog(options?)`** (`vscodeExtensions/fileDialog.ts`,
+    `shell/ExtensionPrompts.tsx`, mounted lazily by `AppShellOverlays.tsx`), as VS Code's
+    `window.showOpenDialog` for one file. `options` are `sessionId` (the session whose workspace
+    is browsed; the session on screen when unset), `filters: { extensions: string[] }` (file
+    endings without the dot, lower-cased; other files are not listed, folders always are) and
+    `title` (200 characters). It resolves the absolute path of the file the user picks, or
+    `undefined`. A filter that names no file ending refuses the dialog.
+    - The dialog lists the workspace the `@` menu lists (the same listing hooks, the workspace
+      sidebar's files), in a text field: a path browses its folder, and the rest filters it. Enter
+      or a click opens a folder or chooses a file. It is not `FileMentionMenu`, which is the
+      composer's popover with attach actions and session rows.
+    - The runner of the session must be online to list its files. When it is offline, or the
+      session has no workspace, the dialog says so and lists nothing.
+    - One dialog is open per window, under the same rules as the quick pick: a second call or a
+      call outside a user gesture resolves `undefined`, a dismissal refuses the next call for 3 s,
+      and an undrawn dialog closes after 10 s.
+44. **`window.showInputBox(options?)`** (`vscodeExtensions/inputBox.ts`, the same drawer module),
+    a one-line text box headed by the extension's name. `options` are `title`, `prompt`, `value`
+    (selected on open) and `placeHolder`, at most 200 characters each. It resolves the trimmed
+    text accepted, or `undefined` on a dismissal. It needs a user gesture, or a recent file pick, so an extension can
+    open it after a file pick from `showOpenDialog` by the same extension (within 30 s), since
+    the user's activation has lapsed by then; otherwise it needs a user gesture like the other
+    pickers. It shares the one-open and dismissal rules of item 43.
+    - Both use one registry (`vscodeExtensions/extensionPrompts.ts`), and their drawers mount only
+      once an extension has called, so no stock UI changes.
 
 ### Security and trust model
 
@@ -1888,6 +1913,8 @@ the window's (settings are per window).
 | `vscode.diff` (the diff editor opened by command)                    | `window.createPullRequestView`, host-drawn details and diff   | Plain data; see deviations                          |
 | `env.openExternal`                                                   | same                                                          | http(s) only, during a user gesture                 |
 | `window.showQuickPick`                                                | `window.showQuickPick(items, options?)`                       | Plain items in the quick pick dialog, headed by the extension's name; see item 42 |
+| (none)                                                               | `window.showOpenDialog(options?)`                             | The workspace browser of a session, picks one file; see item 43 |
+| (none)                                                               | `window.showInputBox(options?)`                               | A one-line text box, no gesture needed; see item 44 |
 | (none)                                                               | `workspace.viewRoot`, `workspace.setViewRoot`, `onDidChangeViewRoot` | Per chat session; the Files and Changes views start there; see item 41 |
 | `WebviewView` with Markdown (closest)                                | `window.createMarkdownView`, host-drawn document and entries  | Plain data, strict Markdown; see item 39            |
 | (none)                                                               | `pullRequests.activeSessionPullRequests`, watch with a focus  | The pull requests of the workspace on screen        |

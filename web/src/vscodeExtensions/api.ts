@@ -73,6 +73,14 @@ import {
   extensionQuickPicks,
   quickPickOptions,
 } from "./quickPick";
+import { extensionFileDialogs, type OpenDialogRequest, openDialogOptions } from "./fileDialog";
+import { extensionInputBoxes, inputBoxOptions, type InputBoxRequest } from "./inputBox";
+import type { ExtensionPromptRegistry } from "./extensionPrompts";
+
+/** How long after a file pick the same extension may open an input box without a gesture. */
+export const FILE_PICK_BOX_WINDOW_MS = 30_000;
+/** The last time each extension's file dialog resolved with a file. */
+const lastFilePickAt = new Map<string, number>();
 import { textSearchQueryProblem, type WorkspaceService } from "./workspaceService";
 
 export const OMNIGENT_API_VERSION = "0.1.0";
@@ -147,6 +155,10 @@ export interface HostServices {
   env?: Pick<EnvApiDeps, "hasUserGesture" | "open" | "warn">;
   /** `window.showQuickPick`'s pick; the window's when unset. */
   quickPicks?: ExtensionQuickPicks;
+  /** `window.showOpenDialog`'s dialog; the window's when unset. */
+  fileDialogs?: ExtensionPromptRegistry<OpenDialogRequest, string>;
+  /** `window.showInputBox`'s box; the window's when unset. */
+  inputBoxes?: ExtensionPromptRegistry<InputBoxRequest, string>;
 }
 
 /** Where an extension's `contributes.configuration` and `configurationDefaults` go. */
@@ -320,6 +332,72 @@ export function createExtensionApi(
         extensionId,
         extensionName: services.views.displayNameOf(extensionId) ?? extensionId,
         entries: Promise.resolve(items).then((list) => checkQuickPickItems(list, warn)),
+        scopeId: activeWorkbenchScope().id,
+      },
+      warn,
+    );
+  }
+
+  /**
+   * `window.showOpenDialog`: the workspace browser of a session (the session on screen by
+   * default), listing folders and the files with the given extensions. Only after a user gesture,
+   * as `showQuickPick`; resolves the absolute path of the file picked, or `undefined`.
+   */
+  function showOpenDialog(options?: unknown): Promise<string | undefined> {
+    if (disposed) {
+      refuse("showOpenDialog");
+      return Promise.resolve(undefined);
+    }
+    const hasUserGesture = services.env?.hasUserGesture ?? pageHasUserGesture;
+    if (!hasUserGesture()) {
+      logError("window.showOpenDialog refused outside a user gesture");
+      return Promise.resolve(undefined);
+    }
+    const warn = (message: string) => logError(message);
+    const checked = openDialogOptions(options, services.workspace.activeSessionId, warn);
+    if (!checked) return Promise.resolve(undefined);
+    const registry = services.fileDialogs ?? extensionFileDialogs;
+    return (
+      registry.open(
+        {
+          ...checked,
+          extensionId,
+          extensionName: services.views.displayNameOf(extensionId) ?? extensionId,
+          scopeId: activeWorkbenchScope().id,
+        },
+        warn,
+      ) as Promise<string | undefined>
+    ).then((file) => {
+      if (file !== undefined) lastFilePickAt.set(extensionId, Date.now());
+      return file;
+    });
+  }
+
+  /**
+   * `window.showInputBox`: one line of text in a box the host draws, headed by the extension's
+   * name. Resolves the trimmed text accepted, or `undefined` on a dismissal. It needs a user
+   * gesture, or a file this extension picked in its dialog within the last 30 s (the box comes
+   * after the pick, when the activation has lapsed). One box at a time, as the quick pick.
+   */
+  function showInputBox(options?: unknown): Promise<string | undefined> {
+    if (disposed) {
+      refuse("showInputBox");
+      return Promise.resolve(undefined);
+    }
+    const hasUserGesture = services.env?.hasUserGesture ?? pageHasUserGesture;
+    const pickedRecently =
+      Date.now() - (lastFilePickAt.get(extensionId) ?? -Infinity) < FILE_PICK_BOX_WINDOW_MS;
+    if (!hasUserGesture() && !pickedRecently) {
+      logError("window.showInputBox refused outside a user gesture or a recent file pick");
+      return Promise.resolve(undefined);
+    }
+    const warn = (message: string) => logError(message);
+    const registry = services.inputBoxes ?? extensionInputBoxes;
+    return registry.open(
+      {
+        ...inputBoxOptions(options),
+        extensionId,
+        extensionName: services.views.displayNameOf(extensionId) ?? extensionId,
         scopeId: activeWorkbenchScope().id,
       },
       warn,
@@ -900,6 +978,8 @@ export function createExtensionApi(
       createTitleBarItem,
       createComposerItem,
       showQuickPick: showQuickPick as unknown as typeof omnigent.window.showQuickPick,
+      showOpenDialog: showOpenDialog as unknown as typeof omnigent.window.showOpenDialog,
+      showInputBox: showInputBox as unknown as typeof omnigent.window.showInputBox,
       createTreeView,
       createPlanView,
       createPullRequestView,

@@ -270,6 +270,31 @@ declare module "omnigent" {
     readonly matchOnDetail?: boolean;
   }
 
+  /** Options of {@link window.showOpenDialog}. */
+  export interface OpenDialogOptions {
+    /** The session whose workspace is browsed; the session on screen when unset. */
+    readonly sessionId?: string;
+    /**
+     * The files that can be picked, by file ending without the dot (`["json", "jsonl"]`); other
+     * files are not listed. Folders are always listed. Unset lists every file.
+     */
+    readonly filters?: { readonly extensions: readonly string[] };
+    /** The dialog's heading. Plain text, at most 200 characters; the extension's name when unset. */
+    readonly title?: string;
+  }
+
+  /** Options of {@link window.showInputBox}. */
+  export interface InputBoxOptions {
+    /** The box's heading. Plain text, at most 200 characters; the extension's name when unset. */
+    readonly title?: string;
+    /** A line of text under the heading. Plain text, at most 200 characters. */
+    readonly prompt?: string;
+    /** The text the box starts with (selected, so typing replaces it). At most 200 characters. */
+    readonly value?: string;
+    /** The placeholder shown while the box is empty. At most 200 characters. */
+    readonly placeHolder?: string;
+  }
+
   /** As `vscode.QuickPickItemKind`: a separator heads the items after it. */
   export enum QuickPickItemKind {
     Separator = -1,
@@ -1125,6 +1150,23 @@ declare module "omnigent" {
       items: readonly T[] | Promise<readonly T[]>,
       options?: QuickPickOptions,
     ): Promise<T | undefined>;
+
+    /**
+     * Shows the workspace of a session (`options.sessionId`, the session on screen by default) for
+     * the user to pick a file in: its folders and the files with the given endings. Resolves the
+     * absolute path of the file picked, or `undefined` when the dialog closes without one (Escape,
+     * a click outside, a route change, or a second dialog while one is open). Needs a user gesture,
+     * as `showQuickPick`. When the session's runner is offline, the dialog says so and lists nothing.
+     */
+    export function showOpenDialog(options?: OpenDialogOptions): Promise<string | undefined>;
+
+    /**
+     * Shows a one-line text box and resolves the trimmed text the user accepts, or `undefined` when
+     * it closes without one. It needs a user gesture, or a file this extension picked with
+     * {@link window.showOpenDialog} in the last 30 seconds. One box is open at a time, and a dismissed
+     * one refuses the next for a moment.
+     */
+    export function showInputBox(options?: InputBoxOptions): Promise<string | undefined>;
 
     /**
      * Give a view the extension contributes (`contributes.views`) its data. Its
