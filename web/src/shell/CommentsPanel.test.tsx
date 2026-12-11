@@ -6,13 +6,25 @@
 //   3. Link button appears for addressed comments too (after switching the tab).
 //   4. No link button is rendered when onCopyCommentLink is omitted.
 
-import { stubWindowMediaQueries } from "@/test/windowMediaQueries";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Comment } from "@/hooks/useComments";
 import { getCurrentAuthorId } from "@/lib/identity";
 import type { ActiveSelection } from "./codeViewerHelpers";
 import { CommentsPanel } from "./CommentsPanel";
+import { stubWindowMediaQueries } from "@/test/windowMediaQueries";
+
+// The fork's layout decides mobile from the window's media queries (below 1181px),
+// not from innerWidth alone, so the width queries are evaluated against innerWidth.
+let originalMatchMedia: typeof window.matchMedia;
+beforeEach(() => {
+  originalMatchMedia = window.matchMedia;
+  stubWindowMediaQueries();
+});
+afterEach(() => {
+  // Only the media query stub this file made; other test stubs stay.
+  vi.stubGlobal("matchMedia", originalMatchMedia);
+});
 
 // CommentsPanel reads the current user's identity (getCurrentAuthorId) to
 // decide whose comments expose Edit/Delete. Mock it so author-ownership tests
@@ -499,15 +511,11 @@ describe("CommentsPanel emoji shortcodes", () => {
 describe("CommentsPanel resize affordance", () => {
   function withInnerWidth(width: number, run: () => void) {
     const orig = window.innerWidth;
-    const originalMatchMedia = window.matchMedia;
     Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
-    stubWindowMediaQueries();
     try {
       run();
     } finally {
       Object.defineProperty(window, "innerWidth", { configurable: true, value: orig });
-      // Only the media query stub this helper made; other test stubs stay.
-      vi.stubGlobal("matchMedia", originalMatchMedia);
     }
   }
 
