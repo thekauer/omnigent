@@ -30,6 +30,16 @@
         "omnigent.requiresArgs": true
       },
       {
+        "command": "omnigent.project.copyLink",
+        "title": "Copy link",
+        "omnigent.requiresArgs": true
+      },
+      {
+        "command": "omnigent.project.mute",
+        "title": "Mute project",
+        "omnigent.requiresArgs": true
+      },
+      {
         "command": "omnigent.project.delete",
         "title": "Delete project",
         "omnigent.requiresArgs": true
@@ -121,8 +131,16 @@
           "group": "a@2"
         },
         {
-          "builtInSubmenu": "projectMove",
+          "command": "omnigent.project.copyLink",
           "group": "a@3"
+        },
+        {
+          "command": "omnigent.project.mute",
+          "group": "a@4"
+        },
+        {
+          "builtInSubmenu": "projectMove",
+          "group": "a@5"
         },
         {
           "command": "omnigent.project.delete",
