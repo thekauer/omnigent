@@ -599,6 +599,8 @@ describe("raw colours in the UI sources", () => {
       expect(existsSync(join(SRC, directory)), directory).toBe(true);
     }
     for (const path of sources(SRC)) {
+      // The vitest setup file (vite.config.ts's setupFiles) is loaded by tests only.
+      if (relativeToSrc(path) === "test-setup.ts") continue;
       const text = readFileSync(path, "utf8");
       for (const match of text.matchAll(/(?:from|import)\s*\(?\s*["']([^"']+)["']/g)) {
         const specifier = match[1] ?? "";
