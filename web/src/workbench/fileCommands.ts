@@ -37,6 +37,7 @@ export const FILE_ROW_COMMANDS: readonly FileRowCommand[] = Object.freeze([
     key: "omnigent.files.canCopyRelativePath",
   },
   { name: "copyLink", model: "copy-link", hosted: true, key: "omnigent.files.canCopyLink" },
+  { name: "share", model: "share", hosted: true, key: "omnigent.files.canShare" },
   { name: "reveal", model: "reveal", hosted: true, key: "omnigent.files.canReveal" },
   {
     name: "openInVSCode",

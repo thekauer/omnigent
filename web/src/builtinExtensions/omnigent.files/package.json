@@ -142,6 +142,11 @@
         "omnigent.requiresArgs": true
       },
       {
+        "command": "omnigent.files.share",
+        "title": "Share file",
+        "omnigent.requiresArgs": true
+      },
+      {
         "command": "omnigent.files.reveal",
         "title": "Show in file manager",
         "omnigent.requiresArgs": true
@@ -191,6 +196,11 @@
           "command": "omnigent.files.copyLink",
           "when": "omnigent.files.canCopyLink",
           "group": "a@4"
+        },
+        {
+          "command": "omnigent.files.share",
+          "when": "omnigent.files.canShare",
+          "group": "a@4.5"
         },
         {
           "command": "omnigent.files.reveal",
