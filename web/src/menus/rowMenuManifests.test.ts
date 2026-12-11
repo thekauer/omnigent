@@ -93,6 +93,7 @@ describe("row menus resolve in stock order", () => {
     "omnigent.automation.shareShown": true,
     "omnigent.automation.shareBlocked": false,
     "omnigent.automation.cloneShown": true,
+    "omnigent.automation.deleteShown": true,
     "omnigent.automation.paused": false,
   };
 

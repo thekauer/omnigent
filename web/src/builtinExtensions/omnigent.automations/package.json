@@ -97,6 +97,7 @@
         },
         {
           "command": "omnigent.automation.delete",
+          "when": "omnigent.automation.deleteShown",
           "group": "a@5",
           "tone": "destructive"
         }

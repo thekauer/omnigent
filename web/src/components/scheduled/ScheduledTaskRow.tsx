@@ -252,6 +252,7 @@ function ScheduledTaskRowContent({
     readOnly,
     shareOffered: onShare !== undefined,
     cloneOffered: onClone !== undefined,
+    deleteOffered: onDelete !== undefined,
     shareDisabledReason,
     actions: automationActions,
     watcherRestricted: watcher.restricted,
@@ -421,6 +422,7 @@ function TaskMenuItems({
   readOnly,
   shareOffered,
   cloneOffered,
+  deleteOffered,
   shareDisabledReason,
   actions,
   watcherRestricted,
@@ -437,6 +439,8 @@ function TaskMenuItems({
   /** The row was given Share and Clone (the viewer owns it, and the server can do them). */
   shareOffered: boolean;
   cloneOffered: boolean;
+  /** The page passed `onDelete`; without it the menu has no Delete. */
+  deleteOffered: boolean;
   shareDisabledReason?: string;
   actions: RowActions<AutomationRowAction>;
   /** The factory watcher restricts this automation's actions; the menu says why. */
@@ -452,6 +456,7 @@ function TaskMenuItems({
     "omnigent.automation.shareShown": readOnly || shareOffered,
     "omnigent.automation.shareBlocked": shareDisabledReason !== undefined,
     "omnigent.automation.cloneShown": cloneOffered,
+    "omnigent.automation.deleteShown": deleteOffered,
     "omnigent.automation.paused": paused,
   };
   const items = resolveBuiltInMenu(MenuIds.automationContext, AUTOMATION_SOURCE, keys, product);

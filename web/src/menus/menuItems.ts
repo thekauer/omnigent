@@ -1087,6 +1087,7 @@ registerMenu({
     "omnigent.automation.shareShown",
     "omnigent.automation.shareBlocked",
     "omnigent.automation.cloneShown",
+    "omnigent.automation.deleteShown",
     "omnigent.automation.paused",
   ],
   submenus: false,
