@@ -138,7 +138,7 @@ export function usePaletteSessionSearch({
   includeArchived?: boolean;
   /**
    * Match the loaded sessions as the user types, ranking the server's title matches with them
-   * once it answers, and look up a pasted `#123` or pull request link among them instead.
+   * once it answers, and look up a pasted `#<number>` or pull request link among them instead.
    */
   matchLoaded?: boolean;
 }) {
@@ -438,7 +438,7 @@ export function usePaletteSessionSearch({
     olderSessionsAvailable: hasNextPage === true && loadedPages >= pageLimit,
     searchOlderSessions: (): void => setPageLimit(loadedPages + SESSION_SEARCH_PAGE_BATCH),
     rememberSearchRow,
-    /** The query is a `#123` or pull request link, looked up among the loaded sessions. */
+    /** The query is a `#<number>` or pull request link, looked up among the loaded sessions. */
     pullRequestLookup,
   };
 }

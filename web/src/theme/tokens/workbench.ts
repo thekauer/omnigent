@@ -339,5 +339,22 @@ export const WORKBENCH_TOKENS = defineTokens("workbench", [
     description: "The tile behind QR codes; keep it light, or phones can't scan them.",
     default: { light: tw("white") },
   },
+  {
+    id: "ui-highlight-rgb",
+    kind: "channels",
+    description:
+      "Highlight colour channels (white) of the floating panes' backdrop sheen, read as rgb(var(--ui-highlight-rgb) / alpha).",
+    default: { light: "255 255 255", dark: "255 255 255" },
+  },
+  {
+    id: "ui-builtin-command-icon",
+    description: "A built-in slash command's icon in the command menu.",
+    default: { light: tw("slate-500"), dark: tw("slate-400") },
+  },
+  {
+    id: "ui-custom-command-icon",
+    description: "A custom slash command's icon in the command menu.",
+    default: { light: tw("pink-500"), dark: tw("pink-400") },
+  },
 ]);
 // raw-colors-data-end

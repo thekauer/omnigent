@@ -120,5 +120,6 @@ export const STATUS_TOKENS = defineTokens("status", [
   tone("ui-merge-button", "green-600", "The pull request merge button (GitHub's green)."),
   pair("ui-merge-button-hover", "green-700", "green-500", "The merge button under the pointer."),
   tone("ui-merge-button-foreground", "white", "The merge button's text."),
+  tone("ui-connected-tone", "emerald-500", "The connected hue, an MCP server's plug icon."),
 ]);
 // raw-colors-data-end

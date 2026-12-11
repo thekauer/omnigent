@@ -957,7 +957,7 @@ function MachineField({ host }: { host: Host }) {
       <div className="rounded-lg border border-border bg-muted/30 px-3 py-2 text-ui">
         {host.name}
         {warning && (
-          <div role="status" className="mt-2 text-amber-600 dark:text-amber-500">
+          <div role="status" className="mt-2 text-(--ui-warning-text)">
             <p className="flex items-center gap-1.5 font-medium">
               <TriangleAlertIcon className="size-4" aria-hidden />
               {warning}
@@ -1209,7 +1209,7 @@ function CredentialCard({
         <span className="text-xs text-muted-foreground">{description}</span>
       </span>
       {action ? (
-        <span className="inline-flex h-7 shrink-0 items-center justify-center rounded-[var(--radius-md)] bg-primary px-2.5 text-ui text-primary-foreground">
+        <span className="inline-flex h-7 shrink-0 items-center justify-center rounded-(--radius-md) bg-primary px-2.5 text-ui text-primary-foreground">
           {action.label}
         </span>
       ) : showStatus ? (

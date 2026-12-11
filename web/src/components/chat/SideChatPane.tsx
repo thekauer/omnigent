@@ -295,7 +295,7 @@ const NO_TAGGED_MENTIONS: TaggedMentions = { files: [], sessions: [] };
 // fork (hidden from the sidebar), so the copy doesn't promise it disappears.
 const EMPTY_STATE_BODY = "Ask a question here without affecting the main conversation.";
 
-/** A side chat's own session: its links and `#123` act for it, and its PR links read through its host. */
+/** A side chat's own session: its links and `#<number>` act for it, and its PR links read through its host. */
 function SideChatScopes({ childId, children }: { childId: string; children: ReactNode }) {
   return (
     <ConversationScopeContext.Provider value={childId}>

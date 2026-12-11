@@ -372,7 +372,7 @@ export function HostBadge({
             <span>{launchStatus ? launchHost : (badge?.label ?? "No host bound")}</span>
           </DropdownMenuItem>
           {diskWarning && (
-            <p role="status" className="px-2 py-1 text-xs text-amber-600 dark:text-amber-500">
+            <p role="status" className="px-2 py-1 text-xs text-(--ui-warning-text)">
               {diskWarning}
             </p>
           )}
@@ -541,7 +541,7 @@ export function HostBadge({
         className={cn("size-2 shrink-0 rounded-full", STATUS_DOT_CLASS[badge.status])}
       />
       <span className="truncate">{badge.label}</span>
-      {diskWarning && <span className="text-amber-600 dark:text-amber-500"> · {diskWarning}</span>}
+      {diskWarning && <span className="text-(--ui-warning-text)"> · {diskWarning}</span>}
       <span className="sr-only">, {statusWord}</span>
     </>
   );

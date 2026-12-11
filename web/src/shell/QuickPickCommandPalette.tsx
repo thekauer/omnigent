@@ -69,7 +69,7 @@ import { usePaletteSessionSearch } from "./usePaletteSessionSearch";
 
 const COMMAND_HISTORY_KEY = "command-palette:commands";
 
-/** Said when a pasted `#123` or pull request link names no loaded session's pull request. */
+/** Said when a pasted `#<number>` or pull request link names no loaded session's pull request. */
 export const PULL_REQUEST_NOT_FOUND =
   "No session found for that pull request. Search checks each loaded session's linked pull request.";
 

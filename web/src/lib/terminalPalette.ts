@@ -32,8 +32,18 @@ const SURFACE_TOKENS = [
 
 type SurfaceTokens = Pick<PaletteTokens, (typeof SURFACE_TOKENS)[number]>;
 
+/** A terminal token's default in one appearance: the fixed colors, which no theme changes. */
+function terminalDefault(id: string, scheme: "light" | "dark"): string {
+  const value = TERMINAL_TOKENS.find((token) => token.id === id)?.default?.[scheme];
+  if (!value) throw new Error(`${id} has no ${scheme} default`);
+  return value;
+}
+
 /** Errors keep a fixed red in each appearance, as no palette names one. */
-const DESTRUCTIVE = { light: "#c8324c", dark: "#e65b77" } as const;
+const DESTRUCTIVE = {
+  light: terminalDefault("terminal-destructive", "light"),
+  dark: terminalDefault("terminal-destructive", "dark"),
+};
 
 export interface TerminalSurfaceColors {
   background: string;
@@ -50,27 +60,24 @@ export interface TerminalSurfaceColors {
   selectionForeground?: string;
 }
 
+/** The fixed terminal colors in one appearance, read from the terminal tokens' defaults. */
+function fixedTerminalColorsIn(scheme: "light" | "dark"): TerminalSurfaceColors {
+  return {
+    background: terminalDefault("terminal-background", scheme),
+    foreground: terminalDefault("terminal-foreground", scheme),
+    muted: terminalDefault("terminal-muted", scheme),
+    mutedForeground: terminalDefault("terminal-muted-foreground", scheme),
+    border: terminalDefault("terminal-border", scheme),
+    destructive: terminalDefault("terminal-destructive", scheme),
+    selection: terminalDefault("terminal-selection", scheme),
+  };
+}
+
 /** The fixed terminal colors in each appearance; the backgrounds match the default `--card`. */
-const FIXED_TERMINAL_COLORS = {
-  light: {
-    background: "#ffffff",
-    foreground: "#18181b",
-    muted: "#f4f4f5",
-    mutedForeground: "#71717a",
-    border: "#e4e4e7",
-    destructive: "#c8324c",
-    selection: "#0891b233",
-  },
-  dark: {
-    background: "#0a0a0a",
-    foreground: "#e4e4e7",
-    muted: "#27272a",
-    mutedForeground: "#a1a1aa",
-    border: "#27272a",
-    destructive: "#e65b77",
-    selection: "#22d3ee33",
-  },
-} as const satisfies Record<"light" | "dark", TerminalSurfaceColors>;
+const FIXED_TERMINAL_COLORS: Record<"light" | "dark", TerminalSurfaceColors> = {
+  light: fixedTerminalColorsIn("light"),
+  dark: fixedTerminalColorsIn("dark"),
+};
 
 /** The fixed terminal colors, whatever theme is on screen, as with `terminal_theme_colors` off. */
 export function fixedTerminalSurfaceColors(isDark: boolean): TerminalSurfaceColors {

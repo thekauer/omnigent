@@ -315,7 +315,7 @@ function McpConnectionIcon({
       aria-hidden="true"
       className={cn(
         "mt-0.5 size-3.5 shrink-0",
-        connected ? "text-emerald-500" : "text-muted-foreground",
+        connected ? "text-(--ui-connected-tone)" : "text-muted-foreground",
       )}
     />
   );
@@ -541,7 +541,7 @@ function McpServerMenu({
     <div
       data-testid="mcp-server-menu"
       onMouseDown={(event) => event.preventDefault()}
-      className="menu-surface mobile-menu-glass absolute bottom-full left-0 z-30 mb-2 w-[28rem] max-w-[calc(100vw-24px)] overflow-hidden rounded-[var(--ui-radius-16)] border border-border bg-popover p-2 shadow-menu"
+      className="menu-surface mobile-menu-glass absolute bottom-full left-0 z-30 mb-2 w-[28rem] max-w-[calc(100vw-24px)] overflow-hidden rounded-(--ui-radius-16) border border-border bg-popover p-2 shadow-menu"
     >
       <MobileMenuGlassSurface />
       <div className="px-2 py-1">
@@ -695,8 +695,8 @@ function MenuRowButton({
               className={cn(
                 "size-3.5",
                 isBuiltin
-                  ? "text-slate-500 dark:text-slate-400"
-                  : "text-pink-500 dark:text-pink-400",
+                  ? "text-(--ui-builtin-command-icon)"
+                  : "text-(--ui-custom-command-icon)",
               )}
             />
           </span>
