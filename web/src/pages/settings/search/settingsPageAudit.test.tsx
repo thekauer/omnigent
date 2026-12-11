@@ -1045,7 +1045,7 @@ const SCENARIOS: readonly SettingsAuditScenario[] = [
     scenario: "web › sidebar v2",
     info: { features: { ...SERVER_INFO.features, workspace_sidebar_v2: true } },
     ready: ["Settings data"],
-    states: { "project-folder-pagination": ["collapsed"] },
+    states: { "project-folder-pagination": ["collapsed"], "color-theme": ["built-in theme"] },
   },
   {
     section: "appearance",
@@ -1098,6 +1098,7 @@ const SCENARIOS: readonly SettingsAuditScenario[] = [
   {
     section: "appearance",
     scenario: "web › contributed theme",
+    hides: APPEARANCE_HIDES,
     // An extension's theme with options: its options show, the palette editor doesn't. The
     // settings JSON row is offered (`workbench.settings.showSettingsJsonEntry`).
     setup: () => {
