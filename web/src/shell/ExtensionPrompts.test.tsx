@@ -22,10 +22,16 @@ vi.mock("@/hooks/useWorkspaceChangedFiles", () => ({
   }),
 }));
 vi.mock("@/hooks/useMentionListings", () => ({
-  useMentionListings: ({ mention }: { mention: { query: string } }) => ({
+  useMentionListings: ({
+    mention,
+    entryFilter,
+  }: {
+    mention: { query: string };
+    entryFilter?: (entry: unknown) => boolean;
+  }) => ({
     mentionDir: "",
     mentionFilter: mention.query,
-    mentionEntries: listing.entries,
+    mentionEntries: listing.entries.filter((entry) => entryFilter?.(entry) ?? true),
     sessionEntries: [],
     mentionListingPending: false,
   }),

@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
-import { validateHeaderName, validateHeaderValue } from "node:http";
+import { Agent as HttpAgent, validateHeaderName, validateHeaderValue } from "node:http";
+import { Agent as HttpsAgent } from "node:https";
 import path from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
@@ -148,6 +149,10 @@ function configureProxy(target: string, useAuth: boolean): NonNullable<ProxyOpti
 function createProxyConfig(target: string, useAuth: boolean): Record<string, ProxyOptions> {
   const origin = new URL(target).origin;
   const configure = configureProxy(target, useAuth);
+  // Vite's proxy, given no agent, closes each upstream connection after one request, so every
+  // request to a remote server would pay a new TCP and TLS handshake. Keep them open, as a
+  // browser talking to the server does.
+  const agent = new (origin.startsWith("https:") ? HttpsAgent : HttpAgent)({ keepAlive: true });
   // Vite awaits `bypass` before proxying, so a request with no cached token
   // waits for the CLI here instead of being sent unauthenticated; one with a
   // cached token goes straight through while a refresh runs in the background.
@@ -182,6 +187,7 @@ function createProxyConfig(target: string, useAuth: boolean): Record<string, Pro
       ws: true,
       configure,
       bypass,
+      agent,
     },
     "/api": {
       target: origin,
@@ -189,6 +195,7 @@ function createProxyConfig(target: string, useAuth: boolean): Record<string, Pro
       changeOrigin: true,
       configure,
       bypass,
+      agent,
     },
     "/auth": {
       target: origin,
@@ -196,6 +203,7 @@ function createProxyConfig(target: string, useAuth: boolean): Record<string, Pro
       changeOrigin: true,
       configure,
       bypass,
+      agent,
     },
     "/health": {
       target: origin,
@@ -203,6 +211,7 @@ function createProxyConfig(target: string, useAuth: boolean): Record<string, Pro
       changeOrigin: true,
       configure,
       bypass,
+      agent,
     },
     // The server's version manifest (/.well-known/omnigent.json), which the
     // desktop shell reads to learn what it's talking to. Without this the dev
@@ -215,6 +224,7 @@ function createProxyConfig(target: string, useAuth: boolean): Record<string, Pro
       changeOrigin: true,
       configure,
       bypass,
+      agent,
     },
   };
 }

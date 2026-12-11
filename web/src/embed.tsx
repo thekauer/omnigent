@@ -102,7 +102,7 @@ import {
   basenamedRouting,
   reactRouterRouting,
 } from "./lib/routing";
-import { initChatStore } from "./store/chatStore";
+import { initChatStore, joinChatStore } from "./store/chatStore";
 import { conversationRegistry } from "./store/conversationRegistry";
 import { cn } from "./lib/utils";
 import "katex/dist/katex.min.css";
@@ -387,7 +387,7 @@ function useMountedWorkbench(workbench: WorkbenchScope, client: QueryClient): vo
     const releaseLayoutKey = holdWorkbenchLayoutKey(workbench);
     activateWorkbenchScope(workbench);
     // A strict mode remount keeps the hold its first run took.
-    if (!chatStoreHolds.has(workbench)) chatStoreHolds.set(workbench, initChatStore(client));
+    if (!chatStoreHolds.has(workbench)) chatStoreHolds.set(workbench, joinChatStore(client));
     const run = {};
     currentMountRuns.set(workbench, run);
     return () => {

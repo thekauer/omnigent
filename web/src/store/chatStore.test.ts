@@ -84,6 +84,7 @@ import {
   handleSessionEvent,
   hydrateLocalConversation,
   initChatStore,
+  joinChatStore,
   isTempConvId,
   onPendingInitialPrompt,
   pumpStreamEvents,
@@ -16770,13 +16771,13 @@ describe("chatStore — sidebar holds for submitted verdicts", () => {
 });
 
 describe("one chat store per window", () => {
-  it("keeps live conversations when initChatStore runs again with the same client", async () => {
+  it("keeps live conversations when joinChatStore runs again with the same client", async () => {
     await useChatStore.getState().switchTo("conv_kept");
     const entry = conversationRegistry.peek("conv_kept");
     expect(entry).toBeDefined();
 
     // A second embed on the page calls init with the same client it was given.
-    initChatStore(client);
+    joinChatStore(client);
 
     expect(conversationRegistry.peek("conv_kept")).toBe(entry);
     expect(entry?.disposed).toBe(false);
@@ -16787,7 +16788,7 @@ describe("one chat store per window", () => {
     const entry = conversationRegistry.peek("conv_kept");
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 
-    const release = initChatStore(
+    const release = joinChatStore(
       new QueryClient({ defaultOptions: { queries: { retry: false } } }),
     );
 
@@ -16801,7 +16802,7 @@ describe("one chat store per window", () => {
   it("sends the store's invalidations to every wired client", () => {
     // The standalone app's client and an embed's: both see a child's finished turn.
     const embedClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const release = initChatStore(embedClient);
+    const release = joinChatStore(embedClient);
     client.setQueryData(["session", "conv_child2"], { parentSessionId: "conv_parent2" });
     const firstSpy = vi.spyOn(client, "invalidateQueries");
     const embedSpy = vi.spyOn(embedClient, "invalidateQueries");
@@ -16826,8 +16827,8 @@ describe("one chat store per window", () => {
       handleSessionEvent({ type: "session_status", conversationId: child, status: "idle" });
     };
 
-    const releaseFirst = initChatStore(embedClient);
-    const releaseSecond = initChatStore(embedClient);
+    const releaseFirst = joinChatStore(embedClient);
+    const releaseSecond = joinChatStore(embedClient);
     releaseFirst();
     releaseFirst();
     invalidateChildOf("conv_parent_held", "conv_child_held");

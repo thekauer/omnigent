@@ -130,34 +130,35 @@ export class ConversationRegistry {
   private readonly retainedIds = new Map<string, number>();
   /** Each mount's on-screen conversation, by the mount's view key. */
   private readonly viewedIds = new Map<string, string>();
+  /** The conversation each mount last viewed, kept past the view's release for embed unmounts. */
+  private readonly lastViewedIds = new Map<string, string>();
 
   /**
-   * Keep the conversation a mount shows live until the view moves or is released.
+   * Keep the conversation a mount shows live while the mount views it.
    *
-   * Each mount has one view. Viewing another conversation moves it. A view keeps its
-   * conversation out of eviction whichever view is active, so a mount that is not the one
-   * last used keeps its stream. Returns the release for this view; a release after the view
-   * has moved to another conversation changes nothing. A release that leaves the conversation
-   * held by nothing (no retain, no other view, not the active projection) disposes it, once the
-   * current task has run.
+   * Each mount has one view. Viewing another conversation moves it, and the conversation left
+   * behind stays live (and streaming) until the stream-slot budget evicts it, so returning to
+   * it paints from memory. Only an unmounted embed releases its conversation (see
+   * `releaseMountView`). Returns the release for this view; a release after the view has moved
+   * to another conversation changes nothing.
    */
   view(viewKey: string, conversationId: string): () => void {
     this.viewedIds.set(viewKey, conversationId);
+    this.lastViewedIds.set(viewKey, conversationId);
     return () => {
       if (this.viewedIds.get(viewKey) !== conversationId) return;
       this.viewedIds.delete(viewKey);
-      // Checked after the task: a strict mode effect's cleanup is followed by its setup in
-      // the same task, which views the conversation again.
-      queueMicrotask(() => this.disposeIfUnheld(conversationId));
     };
   }
 
   /**
-   * An embed's mount went away: its view's conversation is released with it, including the
-   * window's active projection (the mount's own), unless another view or a retain holds it.
+   * An embed's mount went away: the conversation its view showed last is released with it,
+   * including the window's active projection (the mount's own), unless another view or a
+   * retain holds it.
    */
   releaseMountView(viewKey: string): void {
-    const conversationId = this.viewedIds.get(viewKey);
+    const conversationId = this.lastViewedIds.get(viewKey);
+    this.lastViewedIds.delete(viewKey);
     this.viewedIds.delete(viewKey);
     if (conversationId === undefined) return;
     if (this.isViewed(conversationId) || this.retainedIds.has(conversationId)) return;
@@ -291,6 +292,7 @@ export class ConversationRegistry {
     this.activeId = null;
     this.retainedIds.clear();
     this.viewedIds.clear();
+    this.lastViewedIds.clear();
   }
 
   /**

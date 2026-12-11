@@ -31,6 +31,8 @@ export interface MentionListingsParams {
   subagents: readonly ChildSessionInfo[];
   /** Whether the workspace environment is still resolving, so the root listing is not settled yet. */
   environmentLoading?: boolean;
+  /** Keeps only the entries that pass, before the match cap (a file picker's extensions). */
+  entryFilter?: (entry: WorkspaceFile) => boolean;
 }
 
 /** The rows of a composer's "@" menu for its active token. */
@@ -61,6 +63,7 @@ export function useMentionListings({
   mention,
   subagents,
   environmentLoading = false,
+  entryFilter,
 }: MentionListingsParams): MentionListings {
   const composerSessionId = isTempConvId(conversationId) ? null : conversationId;
   const { dir: mentionDir, filter: mentionFilter } = parseMentionToken(mention?.query ?? "");
@@ -84,14 +87,16 @@ export function useMentionListings({
   // then deeper search hits the cached listing doesn't already show.
   const mentionEntries = ((): WorkspaceFile[] => {
     if (!enabled || !mention) return [];
-    const listed = rankMentionEntries(mentionSourceEntries, mentionFilter);
+    const keep = (entry: WorkspaceFile) => entryFilter?.(entry) ?? true;
+    const listed = rankMentionEntries(mentionSourceEntries.filter(keep), mentionFilter);
     if (mentionDir || !mentionFilter) return listed;
     const listedPaths = new Set(listed.map((entry) => entry.path));
     // The search ran on the debounced text; re-check hits against the live filter.
     const needle = mentionFilter.toLowerCase();
     const deeper = rankMentionEntries(
       (mentionFileSearch.data?.files ?? []).filter(
-        (file) => !listedPaths.has(file.path) && file.path.toLowerCase().includes(needle),
+        (file) =>
+          keep(file) && !listedPaths.has(file.path) && file.path.toLowerCase().includes(needle),
       ),
       "",
     );

@@ -2320,7 +2320,19 @@ export function bindConversationForTest(
  * cache writes and invalidations (the standalone app and each embed have their
  * own), and live conversations are left alone.
  */
-export function initChatStore(client: QueryClient): () => void {
+/**
+ * Wires `client` into the store as the app's boot does, clearing what was live before. An
+ * embed on the same page joins with `joinChatStore` instead, which keeps the live entries.
+ */
+export function initChatStore(client: QueryClient): void {
+  resetChatStoreForTest(client);
+}
+
+/**
+ * Joins `client` to the store for one more holder, without dropping live conversations; the
+ * returned release drops the hold. A second embed on the page shares the first one's wiring.
+ */
+export function joinChatStore(client: QueryClient): () => void {
   const wired = wiredQueryClients.get(client) ?? wireQueryClient(client);
   wired.holds += 1;
   let held = true;

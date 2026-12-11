@@ -116,10 +116,11 @@ function WorkspaceFileBrowser({ request }: { request: OpenDialogRequest }) {
     mention,
     subagents: NO_SUBAGENTS,
     environmentLoading: environment.isLoading,
+    // Before the cap, so a matching file past the first rows is still listed.
+    entryFilter: (entry) =>
+      entry.type === "directory" || matchesExtensions(entry.name, request.extensions),
   });
-  const entries = listing.mentionEntries.filter(
-    (entry) => entry.type === "directory" || matchesExtensions(entry.name, request.extensions),
-  );
+  const entries = listing.mentionEntries;
   const index = Math.min(activeIndex, Math.max(entries.length - 1, 0));
   const root = environment.data?.root ?? null;
 
@@ -215,9 +216,9 @@ function WorkspaceFileBrowser({ request }: { request: OpenDialogRequest }) {
                 className={rowClass(rowIndex === index)}
               >
                 {isDir ? (
-                  <FolderIcon className="size-3.5 shrink-0 text-slate-500 dark:text-slate-400" />
+                  <FolderIcon className="size-3.5 shrink-0 text-muted-foreground" />
                 ) : (
-                  <FileTextIcon className="size-3.5 shrink-0 text-slate-500 dark:text-slate-400" />
+                  <FileTextIcon className="size-3.5 shrink-0 text-muted-foreground" />
                 )}
                 <span className="min-w-0 flex-1 truncate">
                   <MatchHighlight text={entry.name} query={filter} />

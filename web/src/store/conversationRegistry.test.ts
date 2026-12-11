@@ -164,22 +164,48 @@ describe("ConversationRegistry", () => {
     const releaseSecondMount = registry.view("workbench-2", "conv_two");
     expect(registry.evictLruEvictable()).toBe("conv_three");
     expect(registry.evictLruEvictable()).toBeNull();
-    // A view that lets go of a conversation nothing else holds disposes it.
+    // A view that lets go keeps its conversation live, as stock does; the slot budget evicts it later.
     releaseFirstMount();
-    await Promise.resolve();
-    expect(registry.has("conv_one")).toBe(false);
     releaseSecondMount();
     await Promise.resolve();
-    expect(registry.ids()).toEqual(["conv_active"]);
+    expect(registry.has("conv_one")).toBe(true);
+    expect(registry.has("conv_two")).toBe(true);
   });
 
-  it("disposes a conversation when its last view is released and nothing else holds it", async () => {
+  it("keeps a conversation live after its last view is released, so returning to it does not re-bind", async () => {
     const entry = registry.acquire("conv_a");
     const release = registry.view("workbench-1", "conv_a");
     release();
     await Promise.resolve();
-    expect(entry.disposed).toBe(true);
-    expect(registry.has("conv_a")).toBe(false);
+    expect(entry.disposed).toBe(false);
+    expect(registry.acquire("conv_a")).toBe(entry);
+  });
+
+  it("returns to a conversation it left on the same live entry", () => {
+    const first = registry.acquire("conv_a");
+    let release = registry.view("workbench-1", "conv_a");
+    registry.acquire("conv_b");
+    registry.setActive("conv_b");
+    release();
+    release = registry.view("workbench-1", "conv_b");
+    // Switching back: the chat store finds conv_a live and does not bind it again.
+    registry.setActive("conv_a");
+    release();
+    release = registry.view("workbench-1", "conv_a");
+    expect(registry.acquire("conv_a")).toBe(first);
+    expect(first.disposed).toBe(false);
+    expect(registry.has("conv_b")).toBe(true);
+    release();
+  });
+
+  it("an unmounted embed releases the conversation it showed last, not the one it left", () => {
+    const left = registry.acquire("conv_left");
+    const last = registry.acquire("conv_last");
+    registry.view("embed-1", "conv_left");
+    registry.view("embed-1", "conv_last");
+    registry.releaseMountView("embed-1");
+    expect(last.disposed).toBe(true);
+    expect(left.disposed).toBe(false);
   });
 
   it("keeps a released conversation that is still the active projection, a retain, or another view's", async () => {
@@ -206,7 +232,7 @@ describe("ConversationRegistry", () => {
     expect(registry.has("shared")).toBe(true);
     releaseSecond();
     await Promise.resolve();
-    expect(registry.has("shared")).toBe(false);
+    expect(registry.has("shared")).toBe(true);
   });
 
   it("keeps a view's conversation through a strict mode release and view in one task, beside another mount's active projection", async () => {
