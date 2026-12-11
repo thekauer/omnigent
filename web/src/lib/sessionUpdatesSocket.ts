@@ -414,7 +414,13 @@ export class SessionUpdatesSocket implements UpdatesTransport {
       const answered = this.unansweredWatches.shift();
       if (answered !== undefined) this.serverWatched = new Set(answered);
     }
-    for (const listener of this.listeners) listener(frame);
+    const dispatch = () => {
+      for (const listener of this.listeners) listener(frame);
+    };
+    // A heartbeat only proves liveness. Any other frame can make listeners
+    // refetch, so it runs as its own host task.
+    if (frame.type === "heartbeat") dispatch();
+    else runHostBackgroundTask("session_update", dispatch);
   }
 }
 
