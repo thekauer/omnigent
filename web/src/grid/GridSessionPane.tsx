@@ -673,8 +673,6 @@ export function GridSessionPane({
                     showBrowserTab={supportsBrowser()}
                     onReveal={onOpenWorkspace}
                     changedFiles={changedFiles}
-                    subagentsWorking={childSessions.filter((child) => child.busy).length}
-                    agentCount={childSessions.length + 1}
                     rootSessionId={rootSessionId}
                     terminals={terminals}
                     terminalKeys={session ? openTerminals : null}
@@ -725,8 +723,6 @@ export function GridSessionPane({
                   showChromeBrowser={isFeatureEnabled(serverInfo, "chrome_browser")}
                   chromeBrowserPending={serverInfo === "loading"}
                   onReveal={onOpenWorkspace}
-                  subagentsWorking={childSessions.filter((child) => child.busy).length}
-                  agentCount={childSessions.length + 1}
                   rootSessionId={rootSessionId}
                   selectedFilePath={canBrowse ? (workspace.selectedFilePath ?? null) : null}
                   filePosition={position}
