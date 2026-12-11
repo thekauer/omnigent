@@ -7,7 +7,7 @@ import react from "@vitejs/plugin-react";
 import type { Plugin, ProxyOptions } from "vite";
 import { defineConfig } from "vitest/config";
 import { databricksProfileForWorkspace } from "./vite.databricksProfile";
-import { DevProxyToken } from "./vite.devProxyToken";
+import { checkStartupToken, DevProxyToken } from "./vite.devProxyToken";
 import { omnigentExtensionsDev } from "./vite.omnigentExtensions";
 import { shikiManualChunk } from "./vite.shiki";
 import { streamdownManualChunk } from "./vite.streamdown";
@@ -62,6 +62,8 @@ const devTlsKey = process.env.OMNIGENT_DEV_TLS_KEY;
 function cliProfile(host: string): string | undefined {
   return DATABRICKS_PROFILE ?? (ORG_ID ? databricksProfileForWorkspace(host, ORG_ID) : undefined);
 }
+// Set once this process served with a token; Vite re-evaluates this config on a restart.
+const DEV_PROXY_STARTED = Symbol.for("omnigent.devProxy.started");
 
 function databricksAuthArgs(host: string): string[] {
   const profile = cliProfile(host);
@@ -233,19 +235,30 @@ function devProxyAuth(): Plugin {
         console.log(`[dev-proxy] target=${OMNIGENT_URL}`);
         return;
       }
-      const token = await ensureToken(parsed.origin);
-      if (token) {
+      const started = globalThis as { [DEV_PROXY_STARTED]?: boolean };
+      const outcome = await checkStartupToken({
+        ensure: () => ensureToken(parsed.origin),
+        retry: async () => process.env.OMNIGENT_AUTH_TOKEN ?? tokenFor(parsed.origin).refresh(),
+        restarted: started[DEV_PROXY_STARTED] === true,
+      });
+      if (outcome === "authenticated") {
+        started[DEV_PROXY_STARTED] = true;
         console.log(
           `[dev-proxy] target=${OMNIGENT_URL} (authenticated${isDatabricksWorkspaceEnv ? ", databricks-workspace" : ""})`,
         );
         return;
       }
-      const profile = cliProfile(parsed.origin);
-      const login = profile ? `--profile ${profile}` : `--host ${parsed.origin}`;
-      console.error(
-        `\n[dev-proxy] ERROR: No auth token for ${parsed.origin}.\n` +
-          `  Set OMNIGENT_AUTH_TOKEN or OMNIGENT_DATABRICKS_PROFILE, or run:  databricks auth login ${login}\n`,
-      );
+      const loginHint =
+        `  Set OMNIGENT_AUTH_TOKEN or run:  databricks auth login ${databricksAuthArgs(parsed.origin).join(" ")}\n` +
+        `  (select a CLI profile with OMNIGENT_DATABRICKS_PROFILE or DATABRICKS_CONFIG_PROFILE)\n`;
+      if (outcome === "keep-running") {
+        console.error(
+          `\n[dev-proxy] WARNING: no auth token for ${parsed.origin} after a restart; ` +
+            `keeping the server up, and proxied requests keep retrying.\n${loginHint}`,
+        );
+        return;
+      }
+      console.error(`\n[dev-proxy] ERROR: No auth token for ${parsed.origin}.\n${loginHint}`);
       process.exit(1);
     },
   };
