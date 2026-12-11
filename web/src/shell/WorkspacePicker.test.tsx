@@ -1207,7 +1207,7 @@ describe("WorkspacePicker modal actions", () => {
         "py-[3px]",
       );
       expect(screen.getByTestId("workspace-picker-select")).toHaveClass(
-        "h-(--ui-control-h-md)",
+        "h-8",
         "px-2.5",
         "font-normal",
       );
