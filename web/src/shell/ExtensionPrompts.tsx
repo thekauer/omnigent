@@ -216,9 +216,9 @@ function WorkspaceFileBrowser({ request }: { request: OpenDialogRequest }) {
                 className={rowClass(rowIndex === index)}
               >
                 {isDir ? (
-                  <FolderIcon className="size-3.5 shrink-0 text-slate-500 dark:text-slate-400" />
+                  <FolderIcon className="size-3.5 shrink-0 text-muted-foreground" />
                 ) : (
-                  <FileTextIcon className="size-3.5 shrink-0 text-slate-500 dark:text-slate-400" />
+                  <FileTextIcon className="size-3.5 shrink-0 text-muted-foreground" />
                 )}
                 <span className="min-w-0 flex-1 truncate">
                   <MatchHighlight text={entry.name} query={filter} />
