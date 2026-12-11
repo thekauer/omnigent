@@ -1,6 +1,6 @@
 // @vitest-environment node
 import path from "node:path";
-import { loadConfigFromFile } from "vite";
+import { type ProxyOptions, loadConfigFromFile } from "vite";
 import { expect, it, vi } from "vitest";
 
 const origin = "http://localhost:6767";
@@ -45,3 +45,34 @@ it.each([
     vi.unstubAllEnvs();
   }
 });
+
+it.each([
+  { name: "http", url: origin, kind: "HttpAgent" as const },
+  { name: "https", url: "https://omnigent.example.com", kind: "HttpsAgent" as const },
+])(
+  "keeps its connections to a $name server open, as a browser does, rather than one per request",
+  async ({ url, kind }) => {
+    const { Agent: HttpAgent } = await import("node:http");
+    const { Agent: HttpsAgent } = await import("node:https");
+    try {
+      vi.stubEnv("OMNIGENT_URL", url);
+      vi.stubEnv("OMNIGENT_AUTH_TOKEN", "");
+      vi.stubEnv("OMNIGENT_PROXY_HEADERS", undefined);
+      const loaded = await loadConfigFromFile(
+        { command: "serve", mode: "development" },
+        path.resolve(__dirname, "../../vite.config.ts"),
+      );
+      const proxies = Object.values(loaded?.config.server?.proxy ?? {}) as ProxyOptions[];
+      expect(proxies).toHaveLength(5);
+      // Without an agent the proxy closes each upstream connection after one request.
+      const agents = new Set(proxies.map((proxy) => proxy.agent));
+      expect(agents.size).toBe(1);
+      const [agent] = agents;
+      expect(agent).toBeInstanceOf(kind === "HttpAgent" ? HttpAgent : HttpsAgent);
+      // Node sets it on the agent but leaves it out of its types.
+      expect((agent as { keepAlive?: boolean }).keepAlive).toBe(true);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  },
+);
