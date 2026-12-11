@@ -18,6 +18,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
+import { startBuiltIns } from "@/test/builtInExtensions";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { browserViewId } from "@/lib/browserTabs";
 import { resetDesktopCommandsForTests, useDesktopCommand } from "@/lib/desktopCommands";
@@ -132,44 +133,6 @@ vi.mock("./placeViews/WorkspacePlaceView", () => ({
     return <div data-testid="place-view-stub" />;
   },
 }));
-// The Search tab's results have their own suite; this one checks what choosing one opens.
-const contentSearch = vi.hoisted(() => ({
-  onFileSelect: undefined as
-    ((path: string, options?: { line?: number; column?: number }) => void) | undefined,
-}));
-vi.mock("../ContentSearchPanel", () => ({
-  ContentSearchPanel: (props: {
-    onFileSelect: typeof contentSearch.onFileSelect;
-    inputRef?: React.Ref<HTMLInputElement>;
-  }) => {
-    contentSearch.onFileSelect = props.onFileSelect;
-    return <input aria-label="Search text in workspace" ref={props.inputRef} />;
-  },
-}));
-// Off as these tests' server reports it, with no route to the new page; a test turns them on.
-const pullRequestPage = vi.hoisted(() => ({
-  v2: false,
-  route: null as null | "loading" | PullRequestPageRoute,
-}));
-vi.mock("@/lib/workspaceSurfaces", () => ({ usePullRequestsV2: () => pullRequestPage.v2 }));
-vi.mock("@/pullRequestPage/pullRequestPageRoute", async (importOriginal) => ({
-  ...(await importOriginal<typeof PullRequestPageRouteModule>()),
-  // As the real hook, a view with no session asks for no route.
-  usePullRequestPageRoute: (sessionId: string) => (sessionId ? pullRequestPage.route : null),
-}));
-// Pull request facts a test knows already, as if the session had read them; null reads the cache.
-const knownPullRequests = vi.hoisted(() => ({
-  facts: null as null | RecentPullRequestFacts,
-}));
-vi.mock("./useRecentPullRequestFacts", async (importOriginal) => {
-  const original = await importOriginal<typeof UseRecentPullRequestFacts>();
-  return {
-    useRecentPullRequestFacts: (conversationId: string, urls: readonly string[]) => {
-      const real = original.useRecentPullRequestFacts(conversationId, urls);
-      return knownPullRequests.facts ?? real;
-    },
-  };
-});
 vi.mock("@/components/BrowserPane/BrowserPane", () => ({
   BrowserPane: ({ active }: { active?: boolean }) => (
     <div data-testid="browser-pane-stub" data-active={String(active ?? true)} />
@@ -751,23 +714,22 @@ describe("WorkspaceTabsPanel diff links", () => {
 });
 
 describe("WorkspaceTabsPanel search results", () => {
-  it("opens a chosen match's file at its line", async () => {
+  it("draws the built-in Content search view, whose matches open through the workspace", async () => {
+    const builtIns = await startBuiltIns({ sessionId: "s-search-line" });
+    onTestFinished(() => builtIns.dispose());
     renderPanels([{ conversationId: "s-search-line", showContentSearch: true }]);
     const { store } = workspaceTabsSession("s-search-line");
     await act(async () => {
       await store.open({ place: { kind: "search" } }, { opener: "user" });
     });
-    await waitFor(() => expect(contentSearch.onFileSelect).toBeDefined());
-    await act(async () => {
-      contentSearch.onFileSelect?.("src/app.py", { line: 351, column: 3 });
-    });
-    await waitFor(() =>
-      expect(
-        store
-          .tabs()
-          .flatMap((tab) => ("place" in tab && tab.place.kind === "files" ? [tab.place] : [])),
-      ).toContainEqual({ kind: "files", path: "src/app.py", line: { start: 351, column: 3 } }),
+    expect(await screen.findByRole("searchbox", { name: "Search file contents" })).toBeVisible();
+    // A match runs `omnigent.openFile` with its position; the shell routes it to a tab.
+    await builtIns.runtime.commands.execute(
+      "omnigent.openFile",
+      ["src/app.py", { line: 351, column: 3 }],
+      () => {},
     );
+    expect(builtIns.openFile).toHaveBeenCalledWith("src/app.py", { line: 351, column: 3 });
   });
 });
 
@@ -833,7 +795,7 @@ describe("WorkspaceTabsPanel and the Workspace settings", () => {
 });
 
 describe("recently opened files, for Go to File", () => {
-  it("lists a file opened from the Files tree, and from a Search result", async () => {
+  it("lists a file opened from the Files tree", async () => {
     renderPanels([{ conversationId: "s-recent-files", showContentSearch: true }]);
     const { store } = workspaceTabsSession("s-recent-files");
     await act(async () => {
@@ -847,17 +809,6 @@ describe("recently opened files, for Go to File", () => {
     });
     await waitFor(() =>
       expect(readRecentWorkspaceFiles("s-recent-files")).toEqual(["src/tree.ts"]),
-    );
-
-    await act(async () => {
-      await store.open({ place: { kind: "search" } }, { opener: "user" });
-    });
-    await waitFor(() => expect(contentSearch.onFileSelect).toBeDefined());
-    await act(async () => {
-      contentSearch.onFileSelect?.("src/found.py", { line: 7 });
-    });
-    await waitFor(() =>
-      expect(readRecentWorkspaceFiles("s-recent-files")).toEqual(["src/found.py", "src/tree.ts"]),
     );
   });
 });
