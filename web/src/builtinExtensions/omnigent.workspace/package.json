@@ -25,6 +25,16 @@
         "omnigent.requiresArgs": true
       },
       {
+        "command": "omnigent.workspace.switchApp",
+        "title": "Switch app in workspace tab",
+        "omnigent.requiresArgs": true
+      },
+      {
+        "command": "omnigent.workspace.openAsPane",
+        "title": "Move workspace tab out of sidebar",
+        "omnigent.requiresArgs": true
+      },
+      {
         "command": "omnigent.workspace.togglePin",
         "title": "Pin tab",
         "omnigent.requiresArgs": true
@@ -58,9 +68,19 @@
           "group": "a@1"
         },
         {
+          "command": "omnigent.workspace.switchApp",
+          "when": "omnigent.tab.canSwitchApp",
+          "group": "b@0"
+        },
+        {
+          "command": "omnigent.workspace.openAsPane",
+          "when": "omnigent.tab.canOpenAsPane",
+          "group": "b@1"
+        },
+        {
           "command": "omnigent.workspace.togglePin",
           "when": "omnigent.tab.canTogglePin",
-          "group": "b@0"
+          "group": "b@2"
         },
         {
           "command": "omnigent.workspace.moveLeft",

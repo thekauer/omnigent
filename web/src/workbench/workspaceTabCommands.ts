@@ -21,6 +21,8 @@ export const WORKSPACE_TAB_COMMANDS: readonly {
 }[] = Object.freeze([
   { name: "close", row: "close", key: "omnigent.tab.canClose" },
   { name: "closeOthers", row: "close-others", key: "omnigent.tab.canCloseOthers" },
+  { name: "switchApp", row: "switch-app", key: "omnigent.tab.canSwitchApp" },
+  { name: "openAsPane", row: "open-as-pane", key: "omnigent.tab.canOpenAsPane" },
   { name: "togglePin", row: "toggle-pin", key: "omnigent.tab.canTogglePin" },
   { name: "moveLeft", row: "move-left", key: "omnigent.tab.canMoveLeft" },
   { name: "moveRight", row: "move-right", key: "omnigent.tab.canMoveRight" },
