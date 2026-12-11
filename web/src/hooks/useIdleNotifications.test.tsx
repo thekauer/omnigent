@@ -7,6 +7,7 @@ import {
 // `serverRows` follows the displayed rows unless a test sets the server's own counts.
 const serverRowsOverride = vi.hoisted(() => ({ rows: undefined as Conversation[] | undefined }));
 vi.mock("@/hooks/useSidebarData", () => ({
+  useLoadedConversation: () => undefined,
   useLoadedConversations: () => {
     const loaded = useTestConversations();
     const displayed = loaded.data?.pages.flatMap((page) => page.data) ?? [];

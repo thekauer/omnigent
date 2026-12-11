@@ -25,6 +25,7 @@ const markRead = vi.hoisted(() => vi.fn());
 const unseen = vi.hoisted(() => ({ ids: new Set<string>() }));
 
 vi.mock("@/hooks/useSidebarData", () => ({
+  useLoadedConversation: () => undefined,
   useLoadedConversations: () => ({
     data: { pages: [{ data: loaded.rows }], pageParams: [undefined] },
   }),

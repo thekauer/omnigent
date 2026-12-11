@@ -224,6 +224,7 @@ vi.mock("@/canvas/CanvasWorkspace", () => ({
   CanvasWorkspace: ({ children }: { children: ReactNode }) => children,
 }));
 vi.mock("@/hooks/useSidebarData", () => ({
+  useLoadedConversation: () => undefined,
   useLoadedConversations: () => ({}),
   useOptionalLoadedConversations: () => undefined,
 }));

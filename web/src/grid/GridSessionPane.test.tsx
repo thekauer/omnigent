@@ -139,6 +139,7 @@ vi.mock("@/lib/identity", async (importOriginal) => {
   };
 });
 vi.mock("@/hooks/useSidebarData", () => ({
+  useLoadedConversation: () => undefined,
   useLoadedConversations: () => ({}),
   useOptionalLoadedConversations: () => undefined,
 }));

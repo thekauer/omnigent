@@ -41,6 +41,7 @@ vi.mock("@/hooks/useConversations", async (importOriginal) => {
   };
 });
 vi.mock("@/hooks/useSidebarData", () => ({
+  useLoadedConversation: () => undefined,
   useOptionalLoadedConversations: () => ({ pages: [{ data: rows.loaded }] }),
   useSidebarViewerId: () => "viewer",
 }));
