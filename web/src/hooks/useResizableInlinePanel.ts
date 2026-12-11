@@ -8,6 +8,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useReducer,
   useRef,
@@ -318,6 +319,13 @@ export function useResizableInlinePanel(
     store.loadSession(sessionId);
   }, [sessionId, store]);
 
+  // A drag cannot cross a session switch or a tentative width key.
+  useLayoutEffect(() => {
+    if (!isDragging) return;
+    setIsDragging(false);
+    if (sessionId === store.sessionId) store.setRaw(store.preferred);
+  }, [sessionId, persistEnabled]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Re-clamp the saved choice to the new viewport (without one, the default tracks it).
   // No `reservedPx` here: the sidebar's squeeze is applied at render time only.
   useEffect(
@@ -342,6 +350,7 @@ export function useResizableInlinePanel(
     (e: React.MouseEvent) => {
       if (!persistEnabled) return;
       e.preventDefault();
+      store.loadSession(sessionId);
       const panel = (e.currentTarget as HTMLElement | null)?.closest?.(
         '[data-slot="workspace-panel"], aside',
       );
@@ -361,7 +370,7 @@ export function useResizableInlinePanel(
       document.body.style.cursor = "col-resize";
       document.body.style.userSelect = "none";
     },
-    [addDragOverlay, persistEnabled],
+    [addDragOverlay, persistEnabled, sessionId],
   );
 
   const onKeyDown = useCallback(
@@ -373,6 +382,7 @@ export function useResizableInlinePanel(
       const narrow = side === "right" ? "ArrowRight" : "ArrowLeft";
       if (e.key === widen) {
         e.preventDefault();
+        store.loadSession(sessionId);
         store.set(
           (prev) =>
             clamp(
@@ -386,6 +396,7 @@ export function useResizableInlinePanel(
         );
       } else if (e.key === narrow) {
         e.preventDefault();
+        store.loadSession(sessionId);
         store.set(
           (prev) =>
             clamp(
@@ -399,7 +410,7 @@ export function useResizableInlinePanel(
         );
       }
     },
-    [persistEnabled, resolvedWidth, side, store],
+    [persistEnabled, resolvedWidth, side, sessionId, store],
   );
 
   // Drag listeners live only while a drag is active - no idle window-level

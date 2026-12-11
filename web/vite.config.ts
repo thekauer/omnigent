@@ -1,21 +1,28 @@
+import { readFileSync } from "node:fs";
 import { validateHeaderName, validateHeaderValue } from "node:http";
 import path from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import type { Plugin, ProxyOptions } from "vite";
 import { defineConfig } from "vitest/config";
+import { databricksProfileForWorkspace } from "./vite.databricksProfile";
 import { checkStartupToken, DevProxyToken } from "./vite.devProxyToken";
 import { omnigentExtensionsDev } from "./vite.omnigentExtensions";
 import { omnigentProductFileDev } from "./vite.omnigentProductFile";
 import { shikiManualChunk } from "./vite.shiki";
 import { streamdownManualChunk } from "./vite.streamdown";
-import { workerBuildOptions } from "./vite.workerExports";
+import { devServerWorkerExports, workerBuildOptions } from "./vite.workerExports";
 
 // Databricks workspace-hosted omnigent is mounted behind the api-proxy at this
 // path; a local / self-hosted server mounts at the root. Mirrors the Python
 // WORKSPACE_API_PATH (omnigent/cli_auth.py) so both sides agree on the shape of
 // a workspace URL.
 const WORKSPACE_API_PATH = "/api/2.0/omnigent";
+// The workspace web-UI URL the CLI displays; mirrors WORKSPACE_UI_PATH in omnigent/util/server_url.py.
+const WORKSPACE_UI_PATH = "/omnigent";
+// Routes a request to one workspace on a host that fronts many; mirrors
+// DATABRICKS_ORG_ID_HEADER in omnigent/cli_auth.py.
+const DATABRICKS_ORG_ID_HEADER = "X-Databricks-Org-Id";
 
 function isWorkspaceHost(hostname: string): boolean {
   return hostname.endsWith(".databricks.com") || hostname.endsWith(".azuredatabricks.net");
@@ -26,15 +33,28 @@ function isWorkspaceHost(hostname: string): boolean {
 // automatically, so the browser's relative /v1/... paths reach the
 // workspace-hosted server without hand-typing the /api/2.0/omnigent prefix. An
 // explicit non-root path is respected (a custom mount, or a local server).
-function resolveTarget(raw: string): string {
+function resolveTarget(raw: string): { target: string; orgId: string | null } {
   const url = new URL(raw);
-  if (isWorkspaceHost(url.hostname) && (url.pathname === "" || url.pathname === "/")) {
+  // A `?o=<org-id>` workspace selector moves into the org-id routing header.
+  const orgId = url.searchParams.get("o");
+  if (orgId !== null && !/^\d+$/.test(orgId)) {
+    throw new Error("OMNIGENT_URL ?o= must be a numeric workspace org id");
+  }
+  url.search = "";
+  url.hash = "";
+  // A pasted web-UI URL (`<ws>/omnigent`) means the same server as the bare origin.
+  const root = url.pathname.replace(/\/$/, "");
+  if (isWorkspaceHost(url.hostname) && (root === "" || root === WORKSPACE_UI_PATH)) {
     url.pathname = WORKSPACE_API_PATH;
   }
-  return url.toString().replace(/\/$/, "");
+  return { target: url.toString().replace(/\/$/, ""), orgId };
 }
 
-const OMNIGENT_URL = resolveTarget(process.env.OMNIGENT_URL ?? "http://localhost:6767");
+const { target: OMNIGENT_URL, orgId: ORG_ID } = resolveTarget(
+  process.env.OMNIGENT_URL ?? "http://localhost:6767",
+);
+const devTlsCert = process.env.OMNIGENT_DEV_TLS_CERT;
+const devTlsKey = process.env.OMNIGENT_DEV_TLS_KEY;
 
 // The Databricks CLI profile to mint tokens with. Needed when several
 // ~/.databrickscfg profiles match the same host, where `--host` alone is
@@ -46,8 +66,14 @@ let proxyToken: DevProxyToken | undefined;
 // Set once this process served with a token; Vite re-evaluates this config on a restart.
 const DEV_PROXY_STARTED = Symbol.for("omnigent.devProxy.started");
 
+// The CLI profile tokens are minted from; undefined means the CLI matches by host.
+function cliProfile(host: string): string | undefined {
+  return DATABRICKS_PROFILE ?? (ORG_ID ? databricksProfileForWorkspace(host, ORG_ID) : undefined);
+}
+
 function databricksAuthArgs(host: string): string[] {
-  return DATABRICKS_PROFILE ? ["--host", host, "--profile", DATABRICKS_PROFILE] : ["--host", host];
+  const profile = cliProfile(host);
+  return profile ? ["--host", host, "--profile", profile] : ["--host", host];
 }
 
 function tokenFor(host: string): DevProxyToken {
@@ -84,6 +110,9 @@ function configureProxy(target: string, useAuth: boolean): NonNullable<ProxyOpti
   const basePath = parsed.pathname.replace(/\/$/, "");
 
   return (proxy) => {
+    // Start minting at server start too; `vite preview` skips the startup check.
+    if (useAuth) resolveToken(host);
+
     proxy.on("proxyReq", (proxyReq) => {
       if (basePath) proxyReq.path = `${basePath}${proxyReq.path}`;
       if (useAuth) {
@@ -133,10 +162,11 @@ function createProxyConfig(target: string, useAuth: boolean): Record<string, Pro
   if (!byOrigin || typeof byOrigin !== "object" || Array.isArray(byOrigin)) {
     throw new Error("OMNIGENT_PROXY_HEADERS must be a JSON object keyed by server origin");
   }
-  const headers = byOrigin[origin] === undefined ? {} : byOrigin[origin];
-  if (!headers || typeof headers !== "object" || Array.isArray(headers)) {
+  const configured = byOrigin[origin] === undefined ? {} : byOrigin[origin];
+  if (!configured || typeof configured !== "object" || Array.isArray(configured)) {
     throw new Error("OMNIGENT_PROXY_HEADERS entries must be header objects");
   }
+  const headers = { ...(ORG_ID ? { [DATABRICKS_ORG_ID_HEADER]: ORG_ID } : {}), ...configured };
   for (const [name, value] of Object.entries(headers)) {
     validateHeaderName(name);
     if (typeof value !== "string") {
@@ -191,7 +221,8 @@ function createProxyConfig(target: string, useAuth: boolean): Record<string, Pro
 }
 
 const parsed = new URL(OMNIGENT_URL);
-const useAuth = !!process.env.OMNIGENT_AUTH_TOKEN || isWorkspaceHost(parsed.hostname);
+const useAuth =
+  !!process.env.OMNIGENT_AUTH_TOKEN || !!DATABRICKS_PROFILE || isWorkspaceHost(parsed.hostname);
 
 // A Databricks workspace-hosted server sits behind the multi-replica sharding
 // layer, so the dev bundle must emit the host_id slice key on host-scoped
@@ -292,7 +323,7 @@ function safariLookbehindWorkarounds(): Plugin {
   };
 }
 
-export default defineConfig(({ command }) => ({
+export default defineConfig(({ command, mode }) => ({
   // Relative asset base for production builds so the SPA can be served under
   // any path prefix (e.g. code-server's `/proxy/6767/`), decided purely at
   // server runtime via OMNIGENT_WEB_BASE_PATH — no separate build needed per
@@ -311,9 +342,11 @@ export default defineConfig(({ command }) => ({
     safariLookbehindWorkarounds(),
     react(),
     tailwindcss(),
+    ...devServerWorkerExports(command, mode).plugins,
   ],
   // Workers have no DOM, so they take a package's worker entry over its browser one.
   worker: workerBuildOptions,
+  optimizeDeps: devServerWorkerExports(command, mode).optimizeDeps,
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),
@@ -359,6 +392,12 @@ export default defineConfig(({ command }) => ({
     },
   },
   server: {
+    // Set by `omnidev ui --https`. Vite 8 serves HTTP/2 whenever https is set, proxy included
+    // (resolveHttpServer ignores the proxy; the "downgrades to TLS" note in its d.ts is stale).
+    https:
+      command === "serve" && devTlsCert && devTlsKey
+        ? { cert: readFileSync(devTlsCert), key: readFileSync(devTlsKey) }
+        : undefined,
     proxy: createProxyConfig(OMNIGENT_URL, useAuth),
   },
   build: {

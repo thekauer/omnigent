@@ -64,7 +64,7 @@ describe("placeTitle", () => {
       { kind: "pull", url: PR, view: "summary" },
       { pullRequest: { title: "Fix login", number: 123 } },
       {
-        label: "#123 Fix login",
+        label: "Fix login",
         tooltip: "github.com/o/r #123 · Fix login · Overview",
         icon: "pull",
         truncate: "end",
@@ -87,7 +87,7 @@ describe("placeTitle", () => {
     [
       { kind: "pull", url: "https://dev.azure.com/o/p/_git/r/pullrequest/9", view: "commits" },
       { pullRequest: { title: "Bump", numberPrefix: "!", identity: "Azure DevOps · o/r !9" } },
-      { label: "!9 Bump", tooltip: "Azure DevOps · o/r !9 · Bump · Commits" },
+      { label: "Bump", tooltip: "Azure DevOps · o/r !9 · Bump · Commits" },
     ],
     [
       { kind: "pull", url: "https://example.com/review", view: "summary" },
@@ -107,6 +107,9 @@ describe("placeTitle", () => {
     [{ kind: "chat" }, {}, { label: "New side chat", icon: "chat" }],
     [{ kind: "chat", id: "c" }, { chatTitle: "Retry plan" }, { label: "Retry plan" }],
     [{ kind: "chat", id: "c" }, {}, { label: "Side chat" }],
+    [{ kind: "space" }, {}, { label: "New space", icon: "space" }],
+    [{ kind: "space", id: "s" }, { spaceName: "Launch board" }, { label: "Launch board" }],
+    [{ kind: "space", id: "s" }, {}, { label: "Space", icon: "space" }],
     [{ kind: "search" }, {}, { label: "Search" }],
     [{ kind: "search", query: "TODO" }, {}, { label: "Search: TODO" }],
     [{ kind: "web" }, {}, { label: "New page", icon: "web" }],

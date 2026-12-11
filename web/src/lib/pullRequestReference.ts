@@ -1,6 +1,8 @@
 // Turns what a user types or pastes into the pull request to link: a full
 // link, or a number such as `#123` resolved against the session's repository.
 
+import type { CodeHostProviderId } from "@/lib/codeHosts";
+
 import { githubPullRequestPath, matchPullRequestUrl } from "./gitHostProviders";
 
 /** A PR already associated with this session, with the identity its host reported. */
@@ -36,7 +38,7 @@ export interface PullRequestReferenceContext {
 /** A repository the session's checkout names, on a host whose PR links are known. */
 export interface ContextRepository {
   /** Null while it's still unknown whether the host serves GitHub. */
-  provider: "github" | null;
+  provider: CodeHostProviderId | null;
   host: string;
   /** `owner/repo`. */
   repository: string;
@@ -320,4 +322,25 @@ export function parsePullRequestReference(
   if (/^[a-z][\w+.-]*:\/\//i.test(input)) return parseLink(input, context);
   if (SCHEMELESS_LINK.test(input)) return parseLink(`https://${input}`, context);
   return null;
+}
+
+/** The host, `owner/repo`, and number in a GitHub pull request link, or null. */
+export function githubPullRequestLocation(
+  url: string | null | undefined,
+): { host: string; repository: string; number: number } | null {
+  if (!url) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return null;
+  }
+  const match = githubPullRequestPath(parsed.pathname);
+  if (!match || !/^https?:$/.test(parsed.protocol)) return null;
+  return {
+    // With its port, as the session's own links name it.
+    host: parsed.host.toLowerCase(),
+    repository: `${match.owner}/${match.repo}`,
+    number: match.number,
+  };
 }

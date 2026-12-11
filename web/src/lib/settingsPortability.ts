@@ -42,6 +42,7 @@ import { configurationService } from "@/configuration/configurationService";
 import { LEGACY_SETTINGS_STORAGE_KEYS } from "@/configuration/legacySettings";
 import { SETTINGS_STORAGE_KEY, THEME_CACHE_STORAGE_KEY } from "@/theme/themeService";
 import {
+  notifyWorkspaceTabPreferencesChanged,
   PINNED_WORKSPACE_TABS_STORAGE_KEY,
   readDefaultWorkspaceTab,
   readPinnedWorkspaceTabs,
@@ -216,5 +217,6 @@ export function applyImportedSettings(imported: ExportedSettings): number {
   if (previousDefault !== readDefaultWorkspaceTab()) {
     resetSessionWorkspaceTabSelections();
   }
+  notifyWorkspaceTabPreferencesChanged();
   return count;
 }

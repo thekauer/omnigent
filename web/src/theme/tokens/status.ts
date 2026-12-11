@@ -45,6 +45,11 @@ export const STATUS_TOKENS = defineTokens("status", [
     default: SAME_IN_BOTH("#d4972a"),
   },
   { id: "status-red", description: "Named red status hue.", default: SAME_IN_BOTH("#f04858") },
+  {
+    id: "status-purple",
+    description: "Merged pull requests, deep enough to read as text on light surfaces.",
+    default: { light: "#753fcc", dark: "#bfa8ff" },
+  },
   { id: "status-gray", description: "Named gray status hue.", default: SAME_IN_BOTH("#8e99a4") },
 
   tone("ui-success-tone", "green-500", "The success hue for washes, borders and dots."),

@@ -46,6 +46,7 @@ import { readSessionWorkspaceState, writeSessionWorkspaceState } from "@/lib/ses
 import { readDefaultWorkspacePanelOpen } from "@/lib/workspacePanelPreferences";
 import { useWorkbenchScope } from "@/workbench/workbenchScope";
 import { SidebarEditRow } from "@/shell/SidebarEditRow";
+import { USER_SESSION_TITLE_MAX_CHARS } from "@/lib/sessionTitles";
 import {
   SIDEBAR_ROW,
   SIDEBAR_ACTIVE_HIGHLIGHT,
@@ -150,6 +151,7 @@ function GridSidebarRow({
         <SidebarEditRow
           initialTitle={grid.name ?? ""}
           label="Rename grid"
+          maxLength={USER_SESSION_TITLE_MAX_CHARS}
           onCancel={() => setEditing(false)}
           onCommit={(name) => {
             grids.renameGrid(grid.id, name);

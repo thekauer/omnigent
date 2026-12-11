@@ -14,17 +14,21 @@
 //
 // A conversation is "unseen" when its server-side updated_at exceeds the
 // stored baseline. A conversation with no baseline anywhere seeds to its
-// updated_at at load ("read as of load") — pod-independent, so the
+// updated_at at load ("read as of load") - pod-independent, so the
 // automatic dot for a turn finishing after load always works, and a
 // null server seed can no longer permanently disable a row's dot.
 
 import { useEffect, useRef, useSyncExternalStore } from "react";
 
+import {
+  readHoldNotificationsForBackgroundWork,
+  subscribeHoldNotificationsForBackgroundWork,
+} from "@/lib/backgroundWorkNotifications";
 import { withHostBackgroundTask } from "@/lib/host";
 import { authenticatedFetch } from "@/lib/identity";
 
 // Bumped whenever the local mirror is written, so in-tab subscribers (the
-// sidebar rows, the dock badge) recompute unseen state right away — a PUT's
+// sidebar rows, the dock badge) recompute unseen state right away - a PUT's
 // network round-trip is too slow for a click to feel live, and the
 // conversations poll is slower still.
 const subscribers = new Set<() => void>();
@@ -35,6 +39,9 @@ function notifySubscribers(): void {
   for (const cb of subscribers) cb();
 }
 
+// Holding notifications for background work changes which rows read as unread.
+if (typeof window !== "undefined") subscribeHoldNotificationsForBackgroundWork(notifySubscribers);
+
 type LastSeenMap = Record<string, number>;
 
 // The browser-durable read-state, hydrated from localStorage at module
@@ -44,7 +51,7 @@ let lastSeenMap: LastSeenMap = {};
 const explicitlyUnread = new Set<string>();
 
 // localStorage persistence. Best-effort everywhere: storage can be
-// missing (SSR), full, or blocked — the in-memory mirror always works.
+// missing (SSR), full, or blocked - the in-memory mirror always works.
 const STORAGE_KEY = "omnigent.readState.v1";
 // Bound growth: keep only the newest baselines; older sessions fall back
 // to the seed's read-as-of-load behavior.
@@ -98,7 +105,7 @@ hydrateFromStorage();
 const seeded = new Set<string>();
 
 // Until the first seed runs we don't know the server's baselines, so the
-// automatic mark-seen (useMarkConversationSeen) must NOT write — a deep-link
+// automatic mark-seen (useMarkConversationSeen) must NOT write - a deep-link
 // / reload into /c/{id} mounts ChatPage synchronously, before the list loads,
 // and an early "seen" PUT would clobber an explicit unread the server is
 // about to hand us. Explicit user actions still apply.
@@ -140,7 +147,7 @@ export interface ReadStateSeed {
  * Seeds the local mirror from the conversation list (the server's per-viewer
  * read path). Once-per-session: a conversation is merged the first time it
  * appears, then ignored, so an in-flight list poll can't clobber a local
- * optimistic write. The merge is max(localStorage baseline, server value) —
+ * optimistic write. The merge is max(localStorage baseline, server value) -
  * last-seen is monotonic, so taking the max is always safe and picks up a
  * newer read from another device when the serving replica has it. A session
  * with no baseline on either side seeds to its `updated_at` ("read as of
@@ -184,7 +191,7 @@ export function seedReadState(conversations: readonly ReadStateSeed[]): void {
  * Pass `undefined` while the list query is still loading: until a real
  * (possibly empty) list arrives we must NOT seed or flip `hydrated`, or the
  * transient empty list on a deep-link/reload would release the mark-seen
- * gate before the server's `viewer_*` read-state is known — clobbering a
+ * gate before the server's `viewer_*` read-state is known - clobbering a
  * cross-device unread (the very race the gate guards).
  */
 export function useSeedReadState(conversations: readonly ReadStateSeed[] | undefined): void {
@@ -207,7 +214,7 @@ export function resetReadStateForTests(): void {
   try {
     globalThis.localStorage?.removeItem(STORAGE_KEY);
   } catch {
-    // Storage unavailable in this test environment — nothing to clear.
+    // Storage unavailable in this test environment - nothing to clear.
   }
 }
 
@@ -228,7 +235,7 @@ export function clearUnreadOverride(conversationId: string): void {
 /**
  * True when the user explicitly marked this conversation unread (and hasn't
  * reopened it since). Callers use this to lift the *active-row* dot
- * suppression — flagging the thread you're viewing shows the dot at once. It
+ * suppression - flagging the thread you're viewing shows the dot at once. It
  * does NOT lift the running-status suppression: a working session's dot still
  * waits for the turn to finish (see the dot condition in Sidebar's
  * ConversationRow).
@@ -239,19 +246,19 @@ export function isExplicitlyUnread(conversationId: string): boolean {
 
 // `atSeconds` lets callers anchor the baseline to a server timestamp
 // (e.g. a PATCH response's `updated_at`) instead of the client's wall
-// clock — used to dismiss self-initiated `updated_at` bumps like a
+// clock - used to dismiss self-initiated `updated_at` bumps like a
 // rename, which would otherwise flag the conversation unseen because
 // the server's new updated_at can land slightly past the client's
 // nowSeconds() under clock skew.
 export function markConversationSeen(conversationId: string, atSeconds?: number): void {
   // A conversation the user explicitly marked unread stays unread until they
-  // reopen it (which clears the override first). This guards every caller —
+  // reopen it (which clears the override first). This guards every caller -
   // the automatic active-view marks and the self-action anchors
   // (rename / archive / move) alike.
   if (explicitlyUnread.has(conversationId)) return;
   // Before hydrate resolves we don't have the server's baselines; writing
   // now could clobber an explicit unread we're about to load (the reload
-  // race). Explicit user actions below are exempt — they reflect intent.
+  // race). Explicit user actions below are exempt - they reflect intent.
   if (!hydrated) return;
   const baseline = atSeconds ?? nowSeconds();
   const stored = lastSeenMap[conversationId];
@@ -299,17 +306,17 @@ export function isConversationUnread(
 }
 
 /**
- * Forces a conversation back to "unseen" — the inverse of
+ * Forces a conversation back to "unseen" - the inverse of
  * {@link markConversationSeen}, backing the kebab's "Mark as unread".
  * The dot's condition is `updated_at > stored`, so the baseline is
  * pinned just below the conversation's current `updated_at` (rather
- * than cleared — a missing entry reads as *seen*, not unseen). The
+ * than cleared - a missing entry reads as *seen*, not unseen). The
  * row's status still gates the dot: a "running" session won't surface
  * it until the turn finishes.
  *
  * Setting {@link explicitlyUnread} keeps the flag from being instantly
  * undone by the automatic mark-seen on the *active* thread (navigation
- * away, polls, focus) — so marking the conversation you're looking at
+ * away, polls, focus) - so marking the conversation you're looking at
  * sticks. Both the baseline and the override are synced to the server, so
  * the flag also survives a reload and shows on the user's other devices.
  */
@@ -322,7 +329,7 @@ export function markConversationUnread(conversationId: string, updatedAt: number
 }
 
 /**
- * Marks a conversation read on explicit user action — the inverse of
+ * Marks a conversation read on explicit user action - the inverse of
  * {@link markConversationUnread}, backing the row menu's and bulk bar's
  * "Mark as read". Clears the explicit-unread override first (it would
  * otherwise veto the baseline write), then anchors the baseline at or above
@@ -345,7 +352,7 @@ export function markConversationRead(conversationId: string, updatedAt: number):
 /**
  * Subscribes the caller to read-state mirror writes and returns the current
  * write version, so a component re-renders (and recomputes
- * `isConversationUnseen`) the instant the user marks a row read/unread — not
+ * `isConversationUnseen`) the instant the user marks a row read/unread - not
  * on the next conversations poll. When disabled, returns 0 without subscribing.
  */
 export function useUnseenTick(enabled = true): number {
@@ -380,9 +387,11 @@ export function useConversationReadState(
   updatedAt: number,
   status: string | undefined,
 ): { unseen: boolean; explicitlyUnread: boolean } {
+  // The hold preference bit re-renders memoized rows whose unread dot it gates.
   const read = () =>
     (isConversationUnseen(conversationId, updatedAt, status) ? 1 : 0) |
-    (isExplicitlyUnread(conversationId) ? 2 : 0);
+    (isExplicitlyUnread(conversationId) ? 2 : 0) |
+    (readHoldNotificationsForBackgroundWork() ? 4 : 0);
   const state = useSyncExternalStore(
     (onChange) => {
       subscribers.add(onChange);
@@ -399,7 +408,7 @@ export function useConversationReadState(
 
 /**
  * A conversation is "unseen" only when (a) the agent has finished
- * a turn — status is "idle" or "failed", not "running" — and
+ * a turn - status is "idle" or "failed", not "running" - and
  * (b) the conversation's updated_at exceeds the wall-clock time the
  * user last had it open. This avoids false positives from the
  * user's own message sends and in-flight processing bumps.
@@ -410,6 +419,13 @@ export function isConversationUnseen(
   status: string | undefined,
 ): boolean {
   return isUnseenSince(lastSeenMap[conversationId], updatedAt, status);
+}
+
+/** True when this client read the conversation at or after `updatedAt` (and it isn't marked unread). */
+export function hasSeenSince(conversationId: string, updatedAt: number): boolean {
+  if (explicitlyUnread.has(conversationId)) return false;
+  const baseline = lastSeenMap[conversationId];
+  return baseline !== undefined && baseline >= updatedAt;
 }
 
 function isUnseenSince(
@@ -439,7 +455,7 @@ function windowHasFocus(): boolean {
  * Every mark is gated on the window having focus: a thread open in a
  * blurred window is NOT being read, so a turn finishing there must
  * stay unseen (the dock badge counts it) until focus returns. The
- * focus listener covers the return path — refocusing while the
+ * focus listener covers the return path - refocusing while the
  * thread is open marks it seen at that moment.
  */
 export function useMarkConversationSeen(
@@ -456,7 +472,7 @@ export function useMarkConversationSeen(
   // sitting on a thread must NOT clear the hydrated explicit-unread
   // override (otherwise the dot you set silently vanishes on refresh).
   // ChatPage stays mounted across in-app /c/:id navigations, so this ref
-  // only resets on a real reload — genuine reopens (the id changing while
+  // only resets on a real reload - genuine reopens (the id changing while
   // mounted) still clear, matching "reopen = read".
   const isInitialMount = useRef(true);
   useEffect(() => {

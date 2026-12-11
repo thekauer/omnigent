@@ -4,11 +4,6 @@
  * may find no more than the baseline allows.
  */
 export const UNOWNED_CONTROLS: Readonly<Record<string, { count: number; reason: string }>> = {
-  "src/components/McpRegistry.tsx › ServiceConnection › Button": {
-    count: 2,
-    reason:
-      "Services row's connect button; its action depends on the connection, which the guard can't read as one row action.",
-  },
   "src/components/ModelValueCombobox.tsx › ModelValueCombobox › button": {
     count: 1,
     reason: 'Model field\'s combobox; its accessible name includes "*".',
@@ -16,18 +11,6 @@ export const UNOWNED_CONTROLS: Readonly<Record<string, { count: number; reason: 
   "src/components/ModelValueCombobox.tsx › ModelValueCombobox › input": {
     count: 1,
     reason: 'Model field\'s combobox; its accessible name includes "*".',
-  },
-  "src/components/ProactiveAgentAdminControls.tsx › ProactiveAgentAdminControls › Button": {
-    count: 3,
-    reason: "added after the Settings catalog; no section entry yet",
-  },
-  "src/components/ProactiveAgentAdminControls.tsx › ProactiveAgentAdminControls › Input": {
-    count: 1,
-    reason: "added after the Settings catalog; no section entry yet",
-  },
-  "src/components/ProactiveAgentAdminControls.tsx › ProactiveAgentAdminControls › Textarea": {
-    count: 1,
-    reason: "added after the Settings catalog; no section entry yet",
   },
   "src/components/theme/ThemeColorPicker.tsx › ThemeColorPicker › button": {
     count: 1,
@@ -45,16 +28,6 @@ export const UNOWNED_CONTROLS: Readonly<Record<string, { count: number; reason: 
     count: 1,
     reason:
       "Skill or plugin row's open button; its region's owner is a prop, which the guard can't read.",
-  },
-  "src/pages/settings/HarnessCatalog.tsx › HarnessCatalog › SettingsDataRegion": {
-    count: 1,
-    reason:
-      "Skills list; only harnesses with a skill page declare its region, so one family lookup can't name it.",
-  },
-  "src/pages/settings/HarnessCatalog.tsx › McpRow › summary": {
-    count: 1,
-    reason:
-      "Tool disclosure in an MCP server row; the row's entry is a prop, which a data region can't name.",
   },
   "src/pages/settings/HarnessCatalog.tsx › PluginPage › SettingsDataRegion": {
     count: 1,
@@ -77,75 +50,5 @@ export const UNOWNED_CONTROLS: Readonly<Record<string, { count: number; reason: 
     count: 1,
     reason:
       "Copy button of the session import's connect-a-host command, shown while no machine is online; it copies a command, not a setting.",
-  },
-  "src/shell/CreateAgentDialog.tsx › AgentFormFields › Button": {
-    count: 1,
-    reason:
-      "Create-agent form control; the create entry lists no server parts, so the form is not catalog-owned yet.",
-  },
-  "src/shell/CreateAgentDialog.tsx › AgentFormFields › Input": {
-    count: 3,
-    reason:
-      "Create-agent form control; the create entry lists no server parts, so the form is not catalog-owned yet.",
-  },
-  "src/shell/CreateAgentDialog.tsx › AgentFormFields › SelectContent": {
-    count: 1,
-    reason:
-      "Create-agent form control; the create entry lists no server parts, so the form is not catalog-owned yet.",
-  },
-  "src/shell/CreateAgentDialog.tsx › AgentFormFields › SelectItem": {
-    count: 1,
-    reason:
-      "Create-agent form control; the create entry lists no server parts, so the form is not catalog-owned yet.",
-  },
-  "src/shell/CreateAgentDialog.tsx › AgentFormFields › SelectTrigger": {
-    count: 1,
-    reason:
-      "Create-agent form control; the create entry lists no server parts, so the form is not catalog-owned yet.",
-  },
-  "src/shell/CreateAgentDialog.tsx › AgentFormFields › Textarea": {
-    count: 1,
-    reason:
-      "Create-agent form control; the create entry lists no server parts, so the form is not catalog-owned yet.",
-  },
-  "src/shell/CreateAgentDialog.tsx › CreateAgentForm › Button": {
-    count: 2,
-    reason:
-      "Create-agent form control; the create entry lists no server parts, so the form is not catalog-owned yet.",
-  },
-  "src/shell/CreateAgentDialog.tsx › MCPServerRow › Button": {
-    count: 1,
-    reason:
-      "Create-agent form control; the create entry lists no server parts, so the form is not catalog-owned yet.",
-  },
-  "src/shell/CreateAgentDialog.tsx › MCPServerRow › Input": {
-    count: 4,
-    reason:
-      "Create-agent form control; the create entry lists no server parts, so the form is not catalog-owned yet.",
-  },
-  "src/shell/CreateAgentDialog.tsx › MCPServerRow › SelectContent": {
-    count: 1,
-    reason:
-      "Create-agent form control; the create entry lists no server parts, so the form is not catalog-owned yet.",
-  },
-  "src/shell/CreateAgentDialog.tsx › MCPServerRow › SelectItem": {
-    count: 2,
-    reason:
-      "Create-agent form control; the create entry lists no server parts, so the form is not catalog-owned yet.",
-  },
-  "src/shell/CreateAgentDialog.tsx › MCPServerRow › SelectTrigger": {
-    count: 1,
-    reason:
-      "Create-agent form control; the create entry lists no server parts, so the form is not catalog-owned yet.",
-  },
-  "src/shell/CreateAgentDialog.tsx › MCPServerRow › Textarea": {
-    count: 2,
-    reason:
-      "Create-agent form control; the create entry lists no server parts, so the form is not catalog-owned yet.",
-  },
-  "src/shell/HarnessCredentialForm.tsx › HarnessCredentialForm › button": {
-    count: 1,
-    reason:
-      "Subscription sign-in's copy button, named by its command text; the fix dialog's owner doesn't name it, and it isn't a catalog part yet.",
   },
 };

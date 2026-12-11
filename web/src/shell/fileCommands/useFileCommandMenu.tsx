@@ -2,12 +2,10 @@
 // row's path. Spread `rowProps` on the row and render `menu` inside it.
 
 import { useRef, useState, type MouseEvent } from "react";
-import { createPortal } from "react-dom";
 import {
-  DropdownMenu,
+  DropdownMenuAtPoint,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { BuiltInMenuRows, resolveBuiltInMenu, useMountProductMenus } from "@/menus/builtInMenuList";
 import { isCommandAvailable } from "@/store/paletteCommands";
@@ -101,16 +99,12 @@ export function FileCommandMenuAt({
   opens?: FileRowOpens;
 }) {
   const focusReturn = useMenuFocusReturn(onRestoreFocus);
-  return createPortal(
-    <DropdownMenu open modal={false} onOpenChange={(open) => !open && onClose()}>
-      <DropdownMenuTrigger asChild>
-        <span className="fixed" style={{ left: point.x, top: point.y }} />
-      </DropdownMenuTrigger>
+  return (
+    <DropdownMenuAtPoint point={point} onClose={onClose}>
       <DropdownMenuContent align="start" {...focusReturn}>
         <FileRowMenuItems target={target} opens={opens} />
       </DropdownMenuContent>
-    </DropdownMenu>,
-    document.body,
+    </DropdownMenuAtPoint>
   );
 }
 
@@ -138,7 +132,7 @@ function fileRowKeys(
  */
 function FileRowMenuItems({ target, opens }: { target: FileCommandTarget; opens?: FileRowOpens }) {
   // The row opens its file itself, so its menu doesn't repeat that.
-  const { commands, run } = useFileCommandsForTarget(target, opens);
+  const { commands, run } = useFileCommandsForTarget(target, { ...opens, shareable: true });
   const keys = fileRowKeys(target, commands);
   const product = useMountProductMenus();
   const items = resolveBuiltInMenu("explorer/context", FILES_MENU_SOURCE, keys, product);

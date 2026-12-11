@@ -5,8 +5,8 @@
  */
 
 /** The built-in tabs in the right workspace rail, in display order.
- *  "browser" and "sidechat" are dynamic-tab modes (a browser tab / a side-chat
- *  tab is selected), not fixed nav tabs.
+ *  "browser", "chrome-browser", "sidechat" and "space" are dynamic-tab modes (a browser tab,
+ *  the Chrome browser tab, a side-chat tab or a space tab is selected), not fixed nav tabs.
  *  "github" is a stable stored id for the Pull Requests tab; renaming it drops saved choices. */
 export const BUILT_IN_RAIL_TABS = [
   "files",
@@ -15,8 +15,10 @@ export const BUILT_IN_RAIL_TABS = [
   "tasks",
   "subagents",
   "browser",
+  "chrome-browser",
   "sidechat",
   "content-search",
+  "space",
 ] as const;
 
 export type BuiltInRailTab = (typeof BUILT_IN_RAIL_TABS)[number];

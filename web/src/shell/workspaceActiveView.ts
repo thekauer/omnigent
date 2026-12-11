@@ -5,7 +5,14 @@
 import { extensionRailTabViewId, type RightRailTab } from "./railTabs";
 
 /** The page beneath any open shell or file. */
-export type WorkspaceScopeView = "sidechat" | "browser" | "empty" | "files" | "extension";
+export type WorkspaceScopeView =
+  | "space"
+  | "sidechat"
+  | "browser"
+  | "chrome-browser"
+  | "empty"
+  | "files"
+  | "extension";
 
 export interface WorkspaceSelection {
   rightRailTab: RightRailTab | null;
@@ -13,12 +20,18 @@ export interface WorkspaceSelection {
   selectedTerminalKey: string | null;
   selectedBrowserId: string | null;
   selectedSideChatId: string | null;
+  /** Whether the Chrome browser tab is open; absent reads as closed. */
+  chromeBrowserOpen?: boolean;
+  /** The selected space tab, while it is still shown beside the session. */
+  selectedSpaceKey?: string | null;
 }
 
 export interface WorkspaceViewAvailability {
   /** Whether the selected shell's terminal is present. */
   terminalPresent: (key: string) => boolean;
   showBrowserTab: boolean;
+  /** Whether the server offers the Chrome browser; absent reads as not offered. */
+  showChromeBrowser?: boolean;
   showGithubTab: boolean;
   /** Whether the session has a Tasks page. */
   showTasksTab: boolean;
@@ -65,6 +78,8 @@ export interface WorkspaceActiveView {
   extensionViewId: string | null;
   sideChatSelected: boolean;
   browserSelected: boolean;
+  chromeBrowserSelected: boolean;
+  spaceSelected: boolean;
 }
 
 export function resolveWorkspaceActiveView(
@@ -82,6 +97,13 @@ export function resolveWorkspaceActiveView(
     rightRailTab === "sidechat" && nothingInFront && selection.selectedSideChatId !== null;
   const browserSelected =
     rightRailTab === "browser" && nothingInFront && selection.selectedBrowserId !== null;
+  const chromeBrowserSelected =
+    rightRailTab === "chrome-browser" &&
+    nothingInFront &&
+    selection.chromeBrowserOpen === true &&
+    availability.showChromeBrowser === true;
+  const spaceSelected =
+    rightRailTab === "space" && nothingInFront && selection.selectedSpaceKey != null;
   const extensionBacked =
     rightRailTab !== null &&
     EXTENSION_BACKED_TABS.includes(rightRailTab) &&
@@ -89,16 +111,19 @@ export function resolveWorkspaceActiveView(
   const extensionViewId = extensionBacked
     ? (availability.builtInTabViewId?.(rightRailTab) ?? null)
     : extensionRailTabViewId(rightRailTab);
-  const scope: WorkspaceScopeView =
-    sideChatSelected && !availability.mobile
+  const scope: WorkspaceScopeView = spaceSelected
+    ? "space"
+    : sideChatSelected && !availability.mobile
       ? "sidechat"
       : browserSelected && availability.showBrowserTab
         ? "browser"
-        : rightRailTab === null
-          ? "empty"
-          : extensionViewId !== null || extensionBacked
-            ? "extension"
-            : "files";
+        : chromeBrowserSelected
+          ? "chrome-browser"
+          : rightRailTab === null
+            ? "empty"
+            : extensionViewId !== null || extensionBacked
+              ? "extension"
+              : "files";
   return {
     terminalKey,
     filePath: terminalKey === null ? selectedFilePath : null,
@@ -106,5 +131,7 @@ export function resolveWorkspaceActiveView(
     extensionViewId,
     sideChatSelected,
     browserSelected,
+    chromeBrowserSelected,
+    spaceSelected,
   };
 }

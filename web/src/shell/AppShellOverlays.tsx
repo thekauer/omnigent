@@ -1,8 +1,8 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, memo, Suspense, useState } from "react";
 import { KeyboardShortcutsDialog } from "@/components/KeyboardShortcutsDialog";
 import { ImportReviewGate } from "@/components/onboarding/HostImportReview";
 import { Toaster } from "@/components/ui/sonner";
-import type { Conversation } from "@/hooks/useConversations";
+import { useLoadedConversationsSelector } from "@/hooks/useSidebarData";
 import { isFeatureEnabled, type ServerInfo } from "@/lib/capabilities";
 import { isElectronShell } from "@/lib/nativeBridge";
 import { updateOverlayToastOffset } from "@/lib/updateOverlayInset";
@@ -12,7 +12,9 @@ import { useExtensionQuickPickRequested } from "@/vscodeExtensions/quickPick";
 import { extensionFileDialogs } from "@/vscodeExtensions/fileDialog";
 import { extensionInputBoxes } from "@/vscodeExtensions/inputBox";
 import { usePromptRequested } from "@/vscodeExtensions/extensionPrompts";
+import { usePullRequestsV2 } from "@/lib/workspaceSurfaces";
 import { CommandPalette } from "./CommandPalette";
+import { OpenSessionPublisher } from "./openSession";
 import type { PaletteOpenQuery } from "./quickAccess";
 import { RecentSessionsSwitcher } from "./RecentSessionsSwitcher";
 import { useWorkbenchScope } from "@/workbench/workbenchScope";
@@ -32,6 +34,9 @@ const SettingsJsonDialog = lazy(() =>
     default: module.SettingsJsonDialog,
   })),
 );
+const FeatureFlagsPicker = lazy(() =>
+  import("./FeatureFlagsPicker").then((module) => ({ default: module.FeatureFlagsPicker })),
+);
 const ThemePicker = lazy(() =>
   import("./ThemePicker").then((module) => ({ default: module.ThemePicker })),
 );
@@ -48,6 +53,33 @@ const ExtensionFileDialog = lazy(() =>
 const ExtensionInputBox = lazy(() =>
   import("./ExtensionPrompts").then((module) => ({ default: module.ExtensionInputBox })),
 );
+const QuickPickShortcutHost = lazy(() =>
+  import("./quickPickShortcuts/QuickPickShortcutHost").then((module) => ({
+    default: module.QuickPickShortcutHost,
+  })),
+);
+const SessionActionHost = lazy(() =>
+  import("./sessionCommands/SessionActionHost").then((module) => ({
+    default: module.SessionActionHost,
+  })),
+);
+const ProjectActionHost = lazy(() =>
+  import("./projectCommands/ProjectActionHost").then((module) => ({
+    default: module.ProjectActionHost,
+  })),
+);
+const RecentSessionSwitchHost = lazy(() =>
+  import("./quickPickShortcuts/RecentSessionSwitchHost").then((module) => ({
+    default: module.RecentSessionSwitchHost,
+  })),
+);
+
+// The link picker and its ⌘K command load only with Pull Requests v2, whose list opens it.
+const PullRequestLinkOverlays = lazy(() =>
+  import("./pullRequestLinks/PullRequestLinkOverlays").then((module) => ({
+    default: module.PullRequestLinkOverlays,
+  })),
+);
 
 // Dev-only preview; lazy so the sample data never ships in production bundles.
 const ImportContextPreview = import.meta.env.DEV
@@ -55,17 +87,17 @@ const ImportContextPreview = import.meta.env.DEV
   : null;
 
 export interface AppShellOverlaysProps {
-  isEmbedded: boolean;
   serverInfo: ServerInfo | "loading";
   sessionSearch: boolean;
   commandPaletteOpen: boolean;
   setCommandPaletteOpen: (open: boolean) => void;
   toggleLeftSidebar: () => void;
   toggleRightPanel: () => void;
+  /** Hides a transient left sidebar after the palette jumps to Inbox or Automations. */
+  dismissTransientSidebar: () => void;
   /** Switches the open palette to searching sessions only. */
   goToSession: () => void;
   gridRoute: boolean;
-  allConversations: Conversation[] | undefined;
   serverConversationId: string | undefined;
   updateOverlayHeight: number;
   /** A query ⌘K shows once open, from `workbench.action.quickOpen` or `showCommands`. */
@@ -77,17 +109,16 @@ export interface AppShellOverlaysProps {
  * reference, host import prompts, the command palette, the recent-sessions
  * switcher and the toast stack.
  */
-export function AppShellOverlays({
-  isEmbedded,
+export const AppShellOverlays = memo(function AppShellOverlays({
   serverInfo,
   sessionSearch,
   commandPaletteOpen,
   setCommandPaletteOpen,
   toggleLeftSidebar,
   toggleRightPanel,
+  dismissTransientSidebar,
   goToSession,
   gridRoute,
-  allConversations,
   serverConversationId,
   updateOverlayHeight,
   paletteOpenWith = null,
@@ -105,13 +136,14 @@ export function AppShellOverlays({
   const extensionQuickPickRequested = useExtensionQuickPickRequested();
   const fileDialogRequested = usePromptRequested(extensionFileDialogs);
   const inputBoxRequested = usePromptRequested(extensionInputBoxes);
+  const pullRequestsV2 = usePullRequestsV2();
   return (
     <>
       {/* Keyboard-shortcuts reference. Self-contained (owns its open state +
           ⌘/Ctrl+/ opener); ungated so it works on every route. */}
       <KeyboardShortcutsDialog />
       {/* Opens the import modal once per newly connected host. */}
-      {!isEmbedded && <ImportReviewGate />}
+      <ImportReviewGate />
       {/* Dev-only `?import-preview` for the post-setup import modal. */}
       {ImportContextPreview && (
         <Suspense fallback={null}>
@@ -133,13 +165,20 @@ export function AppShellOverlays({
           rightSidebarShortcutEnabled={!gridRoute}
           onGoToSession={goToSession}
           openWith={paletteOpenWith}
+          onDismissTransientSidebar={dismissTransientSidebar}
         />
       </Suspense>
+      {pullRequestsV2 && (
+        <Suspense fallback={null}>
+          <LoadedPullRequestLinkOverlays sessionId={serverConversationId} />
+        </Suspense>
+      )}
       {/* "Select theme…" from ⌘K, or `workbench.action.selectTheme`; previews each theme as
-          the user moves through them. */}
+          the user moves through them. ⌘K's feature-flag picker only shows with the palette. */}
       {(quickPick || themePickerRequested) && (
         <Suspense fallback={null}>
           <ThemePicker />
+          {quickPick && <FeatureFlagsPicker />}
         </Suspense>
       )}
       {extensionQuickPickRequested && (
@@ -163,10 +202,28 @@ export function AppShellOverlays({
           <SettingsJsonDialog />
         </Suspense>
       )}
-      <RecentSessionsSwitcher
-        conversations={allConversations}
+      {/* Carry out a session's action picked from ⌘↵ on its ⌘K row, and the project in view's.
+          The key hosts get their own boundaries, so their chords work without waiting for these. */}
+      {quickPick && (
+        <>
+          {/* Read by an action that settles after its host has gone, such as a Leave. */}
+          <OpenSessionPublisher sessionId={serverConversationId ?? null} />
+          <Suspense fallback={null}>
+            <SessionActionHost />
+            <ProjectActionHost />
+          </Suspense>
+          <Suspense fallback={null}>
+            <QuickPickShortcutHost />
+          </Suspense>
+          <Suspense fallback={null}>
+            <RecentSessionSwitchHost />
+          </Suspense>
+        </>
+      )}
+      {/* With quick_pick_palette on, Ctrl+Tab steps through the sidebar instead. */}
+      <LoadedRecentSessionsSwitcher
         activeSessionId={serverConversationId ?? null}
-        enabled={isElectronShell()}
+        enabled={isElectronShell() && !quickPick}
       />
       {/* Transient toasts (e.g. "session archived"). Mounted once here so
           any surface can fire one via showToast(). */}
@@ -187,5 +244,34 @@ export function AppShellOverlays({
         }}
       />
     </>
+  );
+});
+
+/** Reads the rows itself, so a row update re-renders the Link a PR picker but not the overlays. */
+function LoadedPullRequestLinkOverlays({ sessionId }: { sessionId: string | undefined }) {
+  const conversations = useLoadedConversationsSelector((loaded) => loaded.rows);
+  return <PullRequestLinkOverlays conversations={conversations} sessionId={sessionId} />;
+}
+
+/**
+ * Reads the rows itself, so a row update re-renders the switcher but not the
+ * overlays. Disabled (outside the desktop app), it reads none.
+ */
+function LoadedRecentSessionsSwitcher({
+  activeSessionId,
+  enabled,
+}: {
+  activeSessionId: string | null;
+  enabled: boolean;
+}) {
+  const conversations = useLoadedConversationsSelector((loaded) =>
+    enabled ? loaded.rows : undefined,
+  );
+  return (
+    <RecentSessionsSwitcher
+      conversations={conversations}
+      activeSessionId={activeSessionId}
+      enabled={enabled}
+    />
   );
 }

@@ -25,8 +25,11 @@ import {
 import { DEFAULT_RAIL_VIEW_ICON, railViewIcon } from "./railViewIcons";
 import { builtInTabView, type RailView } from "./railViews";
 
-/** The rail's fixed built-in panel tabs: everything but the dynamic browser and side-chat modes. */
-export type WorkspacePanelTab = Exclude<BuiltInRailTab, "browser" | "sidechat">;
+/** The rail's fixed built-in panel tabs: everything but the dynamic browser, Chrome browser, side-chat and space modes. */
+export type WorkspacePanelTab = Exclude<
+  BuiltInRailTab,
+  "browser" | "chrome-browser" | "sidechat" | "space"
+>;
 
 /** Every tab the strip draws a fixed trigger for: the built-ins and extension views. */
 export type RailPanelTab = WorkspacePanelTab | ExtensionRailTab;

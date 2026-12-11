@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { CheckIcon, LogOutIcon, PlusIcon, SettingsIcon } from "lucide-react";
 import { toast } from "sonner";
 import { signOutOfBrowserSession } from "@/lib/accountsApi";
@@ -122,11 +122,13 @@ function currentOriginPicker(): ServerPickerInfo {
   return { currentOrigin: window.location.origin, recentServers: [] };
 }
 
+// Memoized: it takes only `placement`, so the sidebar's re-renders on each row update
+// (a background turn edge) never reach the footer.
 /**
  * The profile (Accounts) and Settings (Manage) items: the side bar's footer, or the activity
  * bar's global items at its bottom while the bar is shown beside the side bar.
  */
-export function SidebarServerPicker({
+export const SidebarServerPicker = memo(function SidebarServerPicker({
   placement = "sidebar",
 }: {
   placement?: "sidebar" | "activitybar" | "titlebar";
@@ -466,4 +468,4 @@ export function SidebarServerPicker({
       />
     </div>
   );
-}
+});

@@ -1,4 +1,14 @@
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render as testingRender,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import type { ReactNode } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { configurationService } from "@/configuration/configurationService";
 import { RECONNECT_INLINE_PROGRESS_SETTING } from "@/hooks/useSessionReconnect";
 import userEvent from "@testing-library/user-event";
@@ -106,7 +116,21 @@ vi.mock("@/shell/SwitchHostDialog", () => ({
   ),
 }));
 
+let queryClient: QueryClient;
+function render(ui: ReactNode) {
+  return testingRender(ui, {
+    wrapper: ({ children }) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    ),
+  });
+}
+
 beforeEach(() => {
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  vi.stubGlobal(
+    "fetch",
+    async () => new Response(JSON.stringify({ status: "online", disk_status: null })),
+  );
   useSessionMock.mockReset();
   useHostsMock.mockReset();
   useSessionHostOnlineMock.mockReset();
@@ -130,7 +154,11 @@ beforeEach(() => {
   useSessionHostOnlineMock.mockReturnValue(true);
 });
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  queryClient.clear();
+  vi.unstubAllGlobals();
+});
 
 describe("HostBadge", () => {
   it.each([

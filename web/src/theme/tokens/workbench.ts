@@ -106,7 +106,7 @@ export const WORKBENCH_TOKENS = defineTokens("workbench", [
   {
     id: "border-weak",
     description: "Weaker panel border for low-contrast dividers.",
-    default: { light: "#ececee" },
+    default: { light: "#ececee", dark: "color-mix(in srgb, var(--border) 70%, transparent)" },
   },
   {
     id: "button-icon-hover-color",

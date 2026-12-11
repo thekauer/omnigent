@@ -31,6 +31,8 @@ import {
   forwardRef,
   useCallback,
   useContext,
+  useLayoutEffect,
+  useMemo,
   useRef,
 } from "react";
 import {
@@ -114,7 +116,7 @@ export const reactRouterRouting: RoutingApi = {
 function rebasePath(path: string, basename: string): string {
   if (!path.startsWith("/")) return path;
   // Avoid double-prefixing if already under the basename. The basename ends at
-  // the first `/`, `?`, or `#` (or end of string) — so `/mount`, `/mount/c/x`,
+  // the first `/`, `?`, or `#` (or end of string) - so `/mount`, `/mount/c/x`,
   // and `/mount?o=1` are all "already under `/mount`", but a distinct segment
   // like `/mounting` is not. Checking only `=== basename` / `${basename}/`
   // missed the query/hash forms: a mount-absolute path carrying a search (e.g.
@@ -132,7 +134,7 @@ function rebasePath(path: string, basename: string): string {
 /**
  * Prepend `basename` to an absolute `to` value. Handles both forms web uses:
  * a string path ("/", "/c/:id") and the object form ({ pathname, search, hash })
- * — the latter is rebased on its `pathname` while `search`/`hash` pass through.
+ * - the latter is rebased on its `pathname` while `search`/`hash` pass through.
  * Relative `to` values (no leading `/`) are left unchanged.
  */
 function rebaseTo(to: To, basename: string): To {
@@ -148,7 +150,7 @@ function rebaseTo(to: To, basename: string): To {
  *
  * This is the same-root answer to the basename problem: web renders its
  * `<Routes>` as DESCENDANT routes of the host's router (no nested `<Router>`),
- * so its relative route definitions match under the host mount path — but its
+ * so its relative route definitions match under the host mount path - but its
  * absolute `navigate()`/`<Link to>` targets must be rebased so they land under
  * the mount instead of the host root.
  */
@@ -189,7 +191,7 @@ export function RoutingProvider({ value, children }: RoutingProviderProps) {
   return <RoutingContext.Provider value={value}>{children}</RoutingContext.Provider>;
 }
 
-/** The active implementation — provider value, or react-router-dom fallback. */
+/** The active implementation - provider value, or react-router-dom fallback. */
 function useRouting(): RoutingApi {
   return useContext(RoutingContext) ?? reactRouterRouting;
 }
@@ -199,6 +201,25 @@ export function useHasRouting(): boolean {
   const provided = useContext(RoutingContext) !== null;
   const inRouter = useInRouterContext();
   return provided || inRouter;
+}
+
+/** Share event navigation among consumers in the same route scope. */
+export function ScopedStableNavigation({ children }: { children: ReactNode }) {
+  const routing = useRouting();
+  const navigate = routing.useNavigate();
+  const committedNavigate = useRef(navigate);
+  useLayoutEffect(() => {
+    committedNavigate.current = navigate;
+  }, [navigate]);
+  const stableNavigate = useCallback((to: To | number, options?: NavigateOptions) => {
+    if (typeof to === "number") return committedNavigate.current(to);
+    return committedNavigate.current(to, options);
+  }, []);
+  const value = useMemo(
+    () => ({ ...routing, useNavigate: () => stableNavigate }),
+    [routing, stableNavigate],
+  );
+  return <RoutingProvider value={value}>{children}</RoutingProvider>;
 }
 
 export const useNavigate: typeof useRRNavigate = () => useRouting().useNavigate();

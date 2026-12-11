@@ -5,12 +5,10 @@
 import { useEffect, useMemo, useRef } from "react";
 import { toast } from "sonner";
 
+import { type DesktopCommandEvent, useDesktopCommand } from "@/lib/desktopCommands";
 import { isMacPlatform } from "@/lib/hotkeys";
 import type { Chord } from "@/lib/shortcuts/chord";
-import {
-  activeShortcutChords,
-  matchesShortcut,
-} from "@/shell/workspaceTabs/workspaceSidebarShortcuts";
+import { activeShortcutChords, matchesShortcut } from "@/lib/shortcuts/registry";
 import { type PaletteCommand, usePaletteCommands } from "@/store/paletteCommands";
 
 import type { WorkspaceTabActionCommand, WorkspaceTabListFacts } from "./model";
@@ -26,7 +24,15 @@ export interface WorkspaceTabChordOptions {
   facts: WorkspaceTabListFacts;
   /** Run an action; only called when it is available. */
   run: (command: WorkspaceTabActionCommand, origin?: WorkspaceTabRunOrigin) => void;
+  /**
+   * Whether the desktop app's Close (⌘W) is the sidebar's: focus is in it, or on a web page it
+   * shows. Then Close closes the selected tab, as the Close tab chord does.
+   */
+  ownsDesktopClose?: (event: DesktopCommandEvent) => boolean;
 }
+
+/** Above the session's own Close, which leaves the session, and below a split pane's. */
+const SIDEBAR_CLOSE_PRIORITY = 10;
 
 /** Where a run came from, which a close hands on to its focus. */
 export interface WorkspaceTabRunOrigin {
@@ -36,13 +42,15 @@ export interface WorkspaceTabRunOrigin {
 
 /** Registers the chorded tab actions' ⌘K rows and binds their chords. */
 export function useWorkspaceTabChords(
-  { conversationId, commands, facts, run }: WorkspaceTabChordOptions,
+  { conversationId, commands, facts, run, ownsDesktopClose }: WorkspaceTabChordOptions,
   isMac = isMacPlatform(),
 ): void {
   const runRef = useRef(run);
   runRef.current = run;
   const factsRef = useRef(facts);
   factsRef.current = facts;
+  const ownsDesktopCloseRef = useRef(ownsDesktopClose);
+  ownsDesktopCloseRef.current = ownsDesktopClose;
   const chorded = useMemo(
     () => (conversationId === null ? [] : commands.filter((command) => command.shortcut)),
     [conversationId, commands],
@@ -76,6 +84,29 @@ export function useWorkspaceTabChords(
   usePaletteCommands(`workspace-tabs:${conversationId ?? "none"}`, "Workspace", paletteCommands);
 
   const scope = useWorkbenchScope();
+  const runChord = (command: WorkspaceTabActionCommand, origin?: WorkspaceTabRunOrigin) => {
+    if (command.availability.available) runRef.current(command, origin);
+    else if (command.action === "close-tab" && factsRef.current.selectedCloseRefusal) {
+      toast.info(factsRef.current.selectedCloseRefusal);
+    }
+  };
+  const runChordRef = useRef(runChord);
+  runChordRef.current = runChord;
+  useDesktopCommand(
+    "close",
+    ownsDesktopClose && conversationId !== null
+      ? (event) => {
+          if (!ownsDesktopCloseRef.current?.(event)) return false;
+          const close = chordedRef.current.find((command) => command.action === "close-tab");
+          if (!close) return false;
+          // Focus stays in the sidebar, so the next Close closes the tab selected next.
+          runChordRef.current(close, { fromWorkspaceSidebar: true });
+          return true;
+        }
+      : null,
+    { priority: SIDEBAR_CLOSE_PRIORITY },
+  );
+
   useEffect(() => {
     const handler = (event: globalThis.KeyboardEvent): void => {
       if (!isActiveWorkbenchScopeForEvent(scope, event)) return;
@@ -89,10 +120,7 @@ export function useWorkspaceTabChords(
       event.preventDefault();
       event.stopPropagation();
       if (event.repeat) return;
-      if (command.availability.available) runRef.current(command);
-      else if (command.action === "close-tab" && factsRef.current.selectedCloseRefusal) {
-        toast.info(factsRef.current.selectedCloseRefusal);
-      }
+      runChordRef.current(command);
     };
     window.addEventListener("keydown", handler, true);
     return () => window.removeEventListener("keydown", handler, true);

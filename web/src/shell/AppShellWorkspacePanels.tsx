@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { RenderErrorBoundary } from "@/components/RenderErrorBoundary";
 import { isOwnerLevel } from "@/lib/permissionsApi";
 import { ExtensionRailView } from "./extensionViews/ExtensionRailView";
@@ -47,7 +48,7 @@ export interface AppShellWorkspacePanelsProps {
  * chat+workspace group: the desktop push panels and the mobile drawers for
  * rail tabs that have no push panel of their own.
  */
-export function AppShellWorkspacePanels({
+export const AppShellWorkspacePanels = memo(function AppShellWorkspacePanels({
   conversationId,
   terminalFirst,
   panelOpen,
@@ -198,7 +199,7 @@ export function AppShellWorkspacePanels({
       <div ref={setMobileFileTarget} className="md:hidden" />
     </>
   );
-}
+});
 
 /** A built-in tab's extension view in a phone's drawer (Agents, Content search, Tasks, Pull Requests). */
 function BuiltInTabView({

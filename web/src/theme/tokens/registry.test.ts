@@ -199,6 +199,7 @@ describe("theme token registry", () => {
       code: /^(viewer-|syntax-theme-|code-)/,
       terminal: /^terminal-/,
       diff: /^diff-/,
+      status: /^(status-|ui-)/,
       fileTree: /^file-tree-/,
       brand: /^brand-/,
     };

@@ -1,5 +1,6 @@
 import {
   Fragment,
+  memo,
   type ReactNode,
   useCallback,
   useEffect,
@@ -80,7 +81,7 @@ function ActionText({ label, description }: { label: string; description: string
   );
 }
 
-export function ComposerAddMenu({
+export const ComposerAddMenu = memo(function ComposerAddMenu({
   disabled,
   onAttach,
   attachDisabled = false,
@@ -554,4 +555,4 @@ export function ComposerAddMenu({
       disabled={disabled}
     />
   );
-}
+});

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { CornerUpLeftIcon, MessagesSquareIcon } from "lucide-react";
+import { CornerUpLeftIcon, MessageSquarePlusIcon, MessagesSquareIcon } from "lucide-react";
 import chatManifest from "@/builtinExtensions/omnigent.chat/package.json";
 import { Button } from "@/components/ui/button";
 import {
@@ -164,7 +164,7 @@ export function SelectionPopup({
                   onClick={() => reply(popup.text)}
                 >
                   <CornerUpLeftIcon className="size-3.5" />
-                  {SELECTION_LABELS.reply} ↵
+                  {SELECTION_LABELS.reply}
                 </Button>
               );
             case chatCommandId("askInSideChat"):
@@ -188,6 +188,92 @@ export function SelectionPopup({
           }
         }}
       />
+    </div>,
+    overlayRoot ?? document.body,
+  );
+}
+
+// Prevent the mousedown from clearing the selection before it is read.
+function keepSelection(event: React.MouseEvent) {
+  event.preventDefault();
+}
+
+/**
+ * The popup's buttons on their own, for a selection tracked elsewhere, such as text selected
+ * inside a sandboxed space frame. `position` is the selection's top center in viewport
+ * coordinates.
+ */
+export function SelectionPopupActions({
+  position,
+  onReply,
+  onAskInSideChat,
+  onAddComment,
+  note,
+}: {
+  position: { x: number; y: number };
+  onReply: () => void;
+  onAskInSideChat?: () => void;
+  /** Comments on the selection, like a file's Add comment. */
+  onAddComment?: () => void;
+  /** A line under the actions, for example that the selection was shortened. */
+  note?: string;
+}) {
+  const overlayRoot = useOverlayRoot();
+  // Panel containment changes the fixed-position origin; use the viewport.
+  return createPortal(
+    <div
+      style={{
+        position: "fixed",
+        // Translate left by 50% to center the buttons over the midpoint of the
+        // selection, and up by 100% + 6px to sit just above the selection rect.
+        left: position.x,
+        top: position.y,
+        transform: "translate(-50%, calc(-100% - 6px))",
+        zIndex: 50,
+      }}
+    >
+      <Button
+        type="button"
+        variant="secondary"
+        size="sm"
+        className={POPUP_BUTTON_CLASS}
+        onMouseDown={keepSelection}
+        onClick={onReply}
+      >
+        <CornerUpLeftIcon className="size-3.5" />
+        Reply
+      </Button>
+      {onAskInSideChat ? (
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          className={POPUP_BUTTON_CLASS}
+          onMouseDown={keepSelection}
+          onClick={onAskInSideChat}
+        >
+          <MessagesSquareIcon className="size-3.5" />
+          Ask in side chat
+        </Button>
+      ) : null}
+      {onAddComment ? (
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          className={POPUP_BUTTON_CLASS}
+          onMouseDown={keepSelection}
+          onClick={onAddComment}
+        >
+          <MessageSquarePlusIcon className="size-3.5" />
+          Add comment
+        </Button>
+      ) : null}
+      {note ? (
+        <p className="mt-1 rounded-md bg-popover px-2 py-1 text-xs text-muted-foreground shadow-md">
+          {note}
+        </p>
+      ) : null}
     </div>,
     overlayRoot ?? document.body,
   );

@@ -3,11 +3,13 @@
 // palettes list stay in `useAppCommands`.
 
 import { useMemo } from "react";
-import { KeyboardIcon, MessagesSquareIcon, PaletteIcon, SearchIcon } from "lucide-react";
+import { FlagIcon, KeyboardIcon, MessagesSquareIcon, PaletteIcon, SearchIcon } from "lucide-react";
 
 import { openKeyboardShortcuts } from "@/components/KeyboardShortcutsDialog";
 import { openFindFromCommand, useCanOpenFindFromCommand } from "@/lib/findRouting";
 import { applyBuiltInRows, useBuiltInRowPolicy } from "@/menus/builtInRows";
+import { canOverrideUiFeatures } from "@/lib/uiFeatureOverrides";
+import { FEATURE_FLAGS_COMMAND, openFeatureFlagsPicker } from "@/store/featureFlagsPicker";
 import { AVAILABLE, HIDDEN, type PaletteCommand } from "@/store/paletteCommands";
 import { openThemePicker, SELECT_THEME_COMMAND } from "@/store/themePicker";
 import { useThemePickerHidden } from "@/theme/themeService";
@@ -33,6 +35,7 @@ export function useQuickPickAppCommands({
   const themePickerHidden = useThemePickerHidden();
   // The picker opens in the mount this palette is open in.
   const mount = useWorkbenchScope().id;
+  const canOverrideFlags = canOverrideUiFeatures();
   const rows = useMemo<PaletteCommand[]>(
     () => [
       ...(onGoToSession
@@ -81,10 +84,25 @@ export function useQuickPickAppCommands({
         availability: themePickerHidden ? HIDDEN : AVAILABLE,
         run: () => openThemePicker(mount),
       },
+      {
+        ...FEATURE_FLAGS_COMMAND,
+        icon: FlagIcon,
+        movesFocus: true,
+        availability: canOverrideFlags ? AVAILABLE : HIDDEN,
+        run: openFeatureFlagsPicker,
+      },
       ...settingsCommands,
       ...themeSettingsCommands,
     ],
-    [canOpenFind, onGoToSession, settingsCommands, themeSettingsCommands, themePickerHidden, mount],
+    [
+      canOpenFind,
+      canOverrideFlags,
+      onGoToSession,
+      settingsCommands,
+      themeSettingsCommands,
+      themePickerHidden,
+      mount,
+    ],
   );
   const policy = useBuiltInRowPolicy();
   return useMemo(() => applyBuiltInRows(rows, policy), [rows, policy]);

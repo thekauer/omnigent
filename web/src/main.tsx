@@ -1,3 +1,4 @@
+import { ServerRestartBanner } from "@/components/ServerRestartBanner";
 import { appConfig } from "./appConfig";
 import { IdentityAwareSidebarDataProvider } from "./hooks/useSidebarData";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -53,6 +54,7 @@ import {
   useStandaloneWorkbenchActivation,
 } from "./workbench/workbenchScope";
 import { startExtensionHost } from "./vscodeExtensions/extensionHost";
+import { followThemePaletteChanges } from "./store/themePalette";
 import "katex/dist/katex.min.css";
 import "streamdown/styles.css";
 import "./index.css";
@@ -166,6 +168,8 @@ applyBootProductThemes();
 applyBootProductConfigs();
 // A contributed theme's last applied values, until its extension registers it.
 themeService.applyCached();
+// The floating panel is a second window on this origin; it follows a palette changed in another.
+followThemePaletteChanges();
 
 // Probe /v1/info BEFORE the first render so the route table knows
 // whether to mount accounts routes. The probe is unauthed and the
@@ -216,6 +220,7 @@ function RootApp({ initialInfo }: { initialInfo: ServerInfo | "loading" }) {
       <QueryClientProvider client={queryClient}>
         <ExtensionProvider>
           <ThemeProvider>
+            <ServerRestartBanner />
             <TooltipProvider>
               <ImageLightboxProvider>
                 <BrowserRouter basename={getBasePath() || undefined}>

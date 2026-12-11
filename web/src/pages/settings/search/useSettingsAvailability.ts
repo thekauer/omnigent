@@ -7,6 +7,7 @@ import { useShowsSettingsJsonEntry } from "@/configuration/settingsJsonEntry";
 import { useAdminViewSwitchShown } from "@/hooks/useAdminViewSwitchShown";
 import { useThemeCustomizationsHidden, useThemePickerHidden } from "@/theme/themeService";
 import { useServerInfo } from "@/lib/CapabilitiesContext";
+import { desktopAppHandoffSupported } from "@/lib/desktopAppHandoff";
 import { isFeatureEnabled } from "@/lib/capabilities";
 import {
   getDesktopFeatures,
@@ -14,6 +15,8 @@ import {
   supportsGlobalShortcut,
   supportsWidenWindowForRightSidebar,
 } from "@/lib/nativeBridge";
+import { usePaneCorners } from "@/shell/useFloatingPanes";
+import { usePullRequestsV2 } from "@/lib/workspaceSurfaces";
 
 import type { SettingsAvailability } from "./catalog/types";
 
@@ -39,6 +42,8 @@ export function useSettingsAvailability(): SettingsAvailability {
     globalShortcut && floatingComposerFlag && shellTakesPanelShortcut;
   const widenWindowForRightSidebar = supportsWidenWindowForRightSidebar();
   const inAppBrowser = supportsBrowser();
+  const chromeBrowser = isFeatureEnabled(info, "chrome_browser");
+  const desktopAppHandoff = desktopAppHandoffSupported();
   const adminView = useAdminViewSwitchShown();
   const accountsEnabled = loaded?.accounts_enabled === true;
   const archiveWorktreeCleanup = loaded?.archive_worktree_cleanup === true;
@@ -51,12 +56,16 @@ export function useSettingsAvailability(): SettingsAvailability {
   const themePicker = !useThemePickerHidden();
   const themeCustomizations = !useThemeCustomizationsHidden();
   const settingsJsonEntry = useShowsSettingsJsonEntry();
+  const floatingPanes = usePaneCorners().available;
+  const pullRequestsV2 = usePullRequestsV2();
   return useMemo(
     () => ({
       globalShortcut,
       floatingComposerShortcut,
       widenWindowForRightSidebar,
       inAppBrowser,
+      chromeBrowser,
+      desktopAppHandoff,
       adminView,
       accountsEnabled,
       archiveWorktreeCleanup,
@@ -68,12 +77,16 @@ export function useSettingsAvailability(): SettingsAvailability {
       themePicker,
       themeCustomizations,
       settingsJsonEntry,
+      floatingPanes,
+      pullRequestsV2,
     }),
     [
       globalShortcut,
       floatingComposerShortcut,
       widenWindowForRightSidebar,
       inAppBrowser,
+      chromeBrowser,
+      desktopAppHandoff,
       adminView,
       accountsEnabled,
       archiveWorktreeCleanup,
@@ -86,6 +99,8 @@ export function useSettingsAvailability(): SettingsAvailability {
       themePicker,
       themeCustomizations,
       settingsJsonEntry,
+      floatingPanes,
+      pullRequestsV2,
     ],
   );
 }

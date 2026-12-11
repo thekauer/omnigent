@@ -1,7 +1,12 @@
 import { useSyncExternalStore } from "react";
 
+import {
+  applyCustomTheme,
+  readCustomTheme,
+  STORAGE_KEY as CUSTOM_THEME_STORAGE_KEY,
+} from "@/lib/customTheme";
 import { DEFAULT_PALETTE, isThemeSelection, type ThemeSelection } from "@/lib/themePalette";
-import { themeService, type ThemeListEntry } from "@/theme/themeService";
+import { SETTINGS_STORAGE_KEY, themeService, type ThemeListEntry } from "@/theme/themeService";
 
 // The committed theme, shared by Settings and the theme picker so a choice made in one
 // shows in the other: the theme service's choice (a built-in palette or a contributed
@@ -55,4 +60,14 @@ export function commitThemePalette(selection: string): void {
 /** Re-reads the stored choice after something else wrote it, such as a settings import. */
 export function reloadThemePalette(): void {
   themeService.reload();
+}
+
+/** Follows a palette chosen in another window of this origin, such as the floating panel. */
+export function followThemePaletteChanges(): () => void {
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === SETTINGS_STORAGE_KEY) reloadThemePalette();
+    if (event.key === CUSTOM_THEME_STORAGE_KEY) applyCustomTheme(readCustomTheme());
+  };
+  window.addEventListener("storage", onStorage);
+  return () => window.removeEventListener("storage", onStorage);
 }

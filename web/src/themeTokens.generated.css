@@ -214,6 +214,7 @@
   --status-green: #2ea65c;
   --status-yellow: #d4972a;
   --status-red: #f04858;
+  --status-purple: #753fcc;
   --status-gray: #8e99a4;
   --ui-success-tone: var(--color-green-500);
   --ui-warning-tone: var(--color-amber-500);
@@ -468,6 +469,18 @@
   --diff-hover-mix: initial;
   --diff-hover-mix-light: 3%;
   --diff-hover-mix-dark: 9%;
+  --diff-addition-color: #2ea65c;
+  --diff-deletion-color: #c8324c;
+  --diff-line-strength: 7%;
+  --diff-word-strength: 15%;
+  /* prettier-ignore */
+  --diff-addition-line: color-mix(in lab, var(--diff-addition-color) var(--diff-line-strength), var(--background));
+  /* prettier-ignore */
+  --diff-deletion-line: color-mix(in lab, var(--diff-deletion-color) var(--diff-line-strength), var(--background));
+  /* prettier-ignore */
+  --diff-addition-word: color-mix(in lab, var(--diff-addition-color) var(--diff-word-strength), var(--background));
+  /* prettier-ignore */
+  --diff-deletion-word: color-mix(in lab, var(--diff-deletion-color) var(--diff-word-strength), var(--background));
   --file-tree-hover: var(--muted);
   --file-tree-selected: var(--sidebar-active, var(--accent));
   --file-tree-row-active: var(--muted);
@@ -531,6 +544,7 @@
 
 .dark {
   --foreground-tertiary: rgb(245 245 244 / 24%);
+  --border-weak: color-mix(in srgb, var(--border) 70%, transparent);
   --primary-cta: #e8ecf0;
   --primary-cta-foreground: #11171c;
   --destructive: #e65b77;
@@ -572,6 +586,7 @@
   --status-green: #2ea65c;
   --status-yellow: #d4972a;
   --status-red: #f04858;
+  --status-purple: #bfa8ff;
   --status-gray: #8e99a4;
   --ui-success-tone: var(--color-green-500);
   --ui-warning-tone: var(--color-amber-500);
@@ -636,6 +651,10 @@
   --terminal-tone-emphasis: #464849;
   --diff-stat-added: var(--color-green-400);
   --diff-stat-deleted: var(--color-red-400);
+  --diff-addition-color: #2ea65c;
+  --diff-deletion-color: #e65b77;
+  --diff-line-strength: 20%;
+  --diff-word-strength: 40%;
   --file-tree-status-added: var(--color-green-400);
   --file-tree-status-modified: var(--color-amber-400);
   --file-tree-icon-pdf: var(--color-orange-400);
@@ -1104,7 +1123,7 @@
   --ring: #268bd2;
   --brand-accent: #6c71c4;
   --sidebar: #eee8d5;
-  --sidebar-foreground: #657b83;
+  --sidebar-foreground: #073642;
   --sidebar-primary: #268bd2;
   --sidebar-primary-foreground: #fdf6e3;
   --sidebar-accent: #eee8d5;
@@ -1146,7 +1165,7 @@
   --ring: #268bd2;
   --brand-accent: #6c71c4;
   --sidebar: #073642;
-  --sidebar-foreground: #839496;
+  --sidebar-foreground: #eee8d5;
   --sidebar-primary: #268bd2;
   --sidebar-primary-foreground: #fdf6e3;
   --sidebar-accent: #073642;
@@ -1219,7 +1238,7 @@
   --secondary: #3b4252;
   --secondary-foreground: #eceff4;
   --muted: #434c5e;
-  --muted-foreground: #d8dee9;
+  --muted-foreground: #b8c0ce;
   --code-bg: #3b4252;
   --accent: #434c5e;
   --accent-foreground: #88c0d0;
@@ -1481,6 +1500,14 @@
   --terminal-cursor-accent: var(--terminal-background);
   --diff-stat-added: var(--color-green-600);
   --diff-stat-deleted: var(--color-red-600);
+  /* prettier-ignore */
+  --diff-addition-line: color-mix(in lab, var(--diff-addition-color) var(--diff-line-strength), var(--background));
+  /* prettier-ignore */
+  --diff-deletion-line: color-mix(in lab, var(--diff-deletion-color) var(--diff-line-strength), var(--background));
+  /* prettier-ignore */
+  --diff-addition-word: color-mix(in lab, var(--diff-addition-color) var(--diff-word-strength), var(--background));
+  /* prettier-ignore */
+  --diff-deletion-word: color-mix(in lab, var(--diff-deletion-color) var(--diff-word-strength), var(--background));
   --file-tree-hover: var(--muted);
   --file-tree-selected: var(--sidebar-active, var(--accent));
   --file-tree-row-active: var(--muted);
@@ -1509,6 +1536,7 @@
 
 :root.dark,
 :root > .dark {
+  --border-weak: color-mix(in srgb, var(--border) 70%, transparent);
   --app-shell-bg: var(--background);
   --session-composer-mask-bg: var(--app-shell-bg);
   --composer-header-bg: color-mix(in srgb, var(--app-shell-bg) 97%, white);
@@ -1667,6 +1695,14 @@
   --terminal-cursor-accent: var(--terminal-background);
   --diff-stat-added: var(--color-green-400);
   --diff-stat-deleted: var(--color-red-400);
+  /* prettier-ignore */
+  --diff-addition-line: color-mix(in lab, var(--diff-addition-color) var(--diff-line-strength), var(--background));
+  /* prettier-ignore */
+  --diff-deletion-line: color-mix(in lab, var(--diff-deletion-color) var(--diff-line-strength), var(--background));
+  /* prettier-ignore */
+  --diff-addition-word: color-mix(in lab, var(--diff-addition-color) var(--diff-word-strength), var(--background));
+  /* prettier-ignore */
+  --diff-deletion-word: color-mix(in lab, var(--diff-deletion-color) var(--diff-word-strength), var(--background));
   --file-tree-hover: var(--muted);
   --file-tree-selected: var(--sidebar-active, var(--accent));
   --file-tree-row-active: var(--muted);

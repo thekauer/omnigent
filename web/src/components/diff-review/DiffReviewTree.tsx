@@ -5,7 +5,6 @@
 // both the tree and the review.
 
 import { useContext, useEffect, useRef, useState, type CSSProperties } from "react";
-import { createPortal } from "react-dom";
 import {
   compareTreeEntries,
   FILE_TREE_ROOT_SELECTOR,
@@ -19,11 +18,7 @@ import {
 } from "@/components/file-tree/vendored";
 import { ChevronsDownUpIcon, ChevronsUpDownIcon, SearchIcon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { DropdownMenuAtPoint, DropdownMenuContent } from "@/components/ui/dropdown-menu";
 import { OWNS_COMMAND_ENTER_ATTRIBUTE } from "@/hooks/useApproveHotkey";
 import { rowPathOf } from "@/shell/fileTree/treeRowPath";
 import { useMenuFocusReturn } from "@/shell/fileCommands/useFileCommandMenu";
@@ -528,11 +523,8 @@ function TreeRowMenu({
   const { items, keys } = useReviewMenu(menuId, actions, diffSource);
   useReviewFileOffers(folder ? folderPathOf(path) : path, actions);
   if (items.length === 0) return null;
-  return createPortal(
-    <DropdownMenu open modal={false} onOpenChange={(open) => !open && onClose()}>
-      <DropdownMenuTrigger asChild>
-        <span className="fixed" style={{ left: point.x, top: point.y }} />
-      </DropdownMenuTrigger>
+  return (
+    <DropdownMenuAtPoint point={point} onClose={onClose}>
       <DropdownMenuContent
         align="start"
         data-testid="diff-review-tree-row-menu"
@@ -542,7 +534,6 @@ function TreeRowMenu({
       >
         <ReviewActionRows menuId={menuId} items={items} keys={keys} listed={actions} args={args} />
       </DropdownMenuContent>
-    </DropdownMenu>,
-    document.body,
+    </DropdownMenuAtPoint>
   );
 }

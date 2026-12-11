@@ -5,6 +5,8 @@ import { useOverlayRoot } from "@/workbench/workbenchScope";
 import { cn } from "@/lib/utils";
 import { CheckIcon, ChevronRightIcon } from "lucide-react";
 import { MobileMenuGlassSurface } from "@/components/MobileMenuGlassSurface";
+import type { ShortcutId } from "@/lib/shortcuts/registry";
+import { describedWithShortcut } from "./menu-item";
 
 function ContextMenu({ ...props }: React.ComponentProps<typeof ContextMenuPrimitive.Root>) {
   return <ContextMenuPrimitive.Root data-slot="context-menu" {...props} />;
@@ -61,11 +63,23 @@ function ContextMenuItem({
   className,
   inset,
   variant = "default",
+  shortcut,
+  description,
+  children,
   ...props
 }: React.ComponentProps<typeof ContextMenuPrimitive.Item> & {
   inset?: boolean;
   variant?: "default" | "destructive";
+  /** A binding whose chord runs this row's action on this row's target; its keys end the row. */
+  shortcut?: ShortcutId;
+  /** A quieter line under the label, such as why a disabled item can't run; read as its description. */
+  description?: React.ReactNode;
 }) {
+  const descriptionId = React.useId();
+  const row = describedWithShortcut(children, description, descriptionId, shortcut);
+  // The caller's own description reads first; keys it names replace the binding's.
+  const describedBy =
+    [props["aria-describedby"], row["aria-describedby"]].filter(Boolean).join(" ") || undefined;
   return (
     <ContextMenuPrimitive.Item
       data-slot="context-menu-item"
@@ -76,6 +90,9 @@ function ContextMenuItem({
         className,
       )}
       {...props}
+      {...row}
+      aria-describedby={describedBy}
+      aria-keyshortcuts={props["aria-keyshortcuts"] ?? row["aria-keyshortcuts"]}
     />
   );
 }
