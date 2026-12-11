@@ -116,10 +116,11 @@ function WorkspaceFileBrowser({ request }: { request: OpenDialogRequest }) {
     mention,
     subagents: NO_SUBAGENTS,
     environmentLoading: environment.isLoading,
+    // Before the cap, so a matching file past the first rows is still listed.
+    entryFilter: (entry) =>
+      entry.type === "directory" || matchesExtensions(entry.name, request.extensions),
   });
-  const entries = listing.mentionEntries.filter(
-    (entry) => entry.type === "directory" || matchesExtensions(entry.name, request.extensions),
-  );
+  const entries = listing.mentionEntries;
   const index = Math.min(activeIndex, Math.max(entries.length - 1, 0));
   const root = environment.data?.root ?? null;
 
