@@ -64,7 +64,7 @@ export function ViewModeToggle({
       className={
         variant === "pane"
           ? "view-mode-track flex shrink-0 items-center gap-0.5"
-          : "flex h-6 w-[74px] mobile-app:h-auto mobile-app:w-auto shrink-0 items-center gap-0.5 rounded-[6px] bg-muted p-0 dark:bg-[var(--segmented-trough-bg)]"
+          : "flex h-6 w-[74px] mobile-app:h-auto mobile-app:w-auto shrink-0 items-center gap-0.5 rounded-md bg-muted p-0 dark:bg-[var(--segmented-trough-bg)]"
       }
     >
       <ViewModeSegment
@@ -136,7 +136,7 @@ function ViewModeSegment({
             className={cn(
               variant === "pane"
                 ? "view-mode-segment h-5 w-8 rounded-[5px] border-0 p-0 [&_svg]:size-3.5"
-                : "h-6 w-9 mobile-touch-target rounded-[6px] border px-2.5 py-0",
+                : "h-6 w-9 mobile-touch-target rounded-md border px-2.5 py-0",
               variant === "pane"
                 ? active
                   ? "text-foreground"

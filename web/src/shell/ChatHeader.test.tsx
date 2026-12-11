@@ -193,7 +193,7 @@ describe("ChatHeader — deployed Share presentation", () => {
     expect(share).toHaveClass(
       "h-6",
       "gap-1",
-      "rounded-[6px]",
+      "rounded-md",
       "px-2",
       "text-ui",
       "share-button-glassy",
@@ -217,7 +217,7 @@ describe("ChatHeader — deployed Share presentation", () => {
     expect(share).toHaveClass(
       "h-6",
       "gap-1",
-      "rounded-[6px]",
+      "rounded-md",
       "px-2",
       "text-ui",
       "share-button-glassy",
