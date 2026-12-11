@@ -232,7 +232,7 @@ describe("ChatComposer", () => {
     rerender(<ComposerSendButton label="Interrupt" interrupt />);
     const stop = screen.getByRole("button", { name: "Interrupt" });
     expect(stop).toHaveAttribute("data-slot", "composer-stop");
-    expect(stop).toHaveAttribute("data-variant", "destructive");
+    expect(stop).toHaveAttribute("data-variant", "secondary");
   });
 
   it("keeps an enabled send action independent from the theme accent", () => {

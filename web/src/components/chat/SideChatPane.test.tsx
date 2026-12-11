@@ -1251,7 +1251,7 @@ describe("side-chat selection reply", () => {
     renderPane(<SideChatPane childId="pending:draft" />);
     const text = "Ask a question here without affecting the main conversation.";
     selectText(screen.getByText(text));
-    expect(screen.getByRole("button", { name: "Reply ↵" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reply" })).toBeInTheDocument();
     await expect(
       runSelectionAction("omnigent.chat.reply", "reply", { sessionId: "pending:draft", text }),
     ).rejects.toThrow("the selection is not open here");

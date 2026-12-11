@@ -142,7 +142,7 @@ describe("third-party entries on the chat surfaces", () => {
     window.getSelection()!.addRange(range);
     fireEvent(document, new Event("selectionchange"));
 
-    expect(screen.getByRole("button", { name: "Reply ↵" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reply" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Tag message" })).toBeNull();
   });
 

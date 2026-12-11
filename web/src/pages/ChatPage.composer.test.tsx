@@ -7161,10 +7161,11 @@ describe("Composer placeholder", () => {
       composerSessionSnapshot.hostId = null;
     });
     render(<Composer {...composerProps({ unreachable: true })} />);
-    expect(textarea()).toBeDisabled();
+    // An offline session's composer stays editable (a draft), as stock does.
+    expect(textarea()).toBeEnabled();
     expect(textarea().placeholder).toBe("Reconnecting...");
     act(() => running.end());
-    expect(textarea().placeholder).toMatch(/^Session offline .* reconnect below to continue$/);
+    expect(textarea().placeholder).toMatch(/^Session offline .* reconnect below to send$/);
   });
 
   it("resets the native text input when the Send button moves focus first", () => {
