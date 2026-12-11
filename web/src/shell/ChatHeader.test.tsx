@@ -191,9 +191,9 @@ describe("ChatHeader — deployed Share presentation", () => {
 
     const share = screen.getByRole("button", { name: "Share session" });
     expect(share).toHaveClass(
-      "h-(--ui-control-h-xs)",
+      "h-6",
       "gap-1",
-      "rounded-md",
+      "rounded-[6px]",
       "px-2",
       "text-ui",
       "share-button-glassy",
@@ -215,9 +215,9 @@ describe("ChatHeader — deployed Share presentation", () => {
     expect(share).toBeDisabled();
     expect(share).toHaveAttribute("title", "Sharing is unavailable");
     expect(share).toHaveClass(
-      "h-(--ui-control-h-xs)",
+      "h-6",
       "gap-1",
-      "rounded-md",
+      "rounded-[6px]",
       "px-2",
       "text-ui",
       "share-button-glassy",
@@ -873,7 +873,7 @@ describe("ChatHeader — floating mobile controls", () => {
     const view = renderHeader({ sidebarOpen: false, conversationId: "conv-1", canShare: true });
     expect(view.container.querySelector(".glass-surface")).toBeNull();
     expect(screen.getByRole("button", { name: "Open sidebar" })).toHaveClass(
-      "size-(--ui-control-h-xs)",
+      "size-6",
     );
   });
 
