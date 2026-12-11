@@ -19,6 +19,7 @@ import { SPACE_SDK_VERSION } from "@/spaces/sdk/spaceProtocol";
 import { SpaceView } from "./SpaceView";
 import { renderWithSpaces, spaceFixture } from "./testUtils";
 import type * as SpaceApiModule from "@/spaces/api/spaceApi";
+import { stubWindowMediaQueries } from "@/test/windowMediaQueries";
 
 vi.mock("@/spaces/api/spaceApi", async (importOriginal) => ({
   ...(await importOriginal<typeof SpaceApiModule>()),
@@ -86,15 +87,23 @@ afterEach(() => {
 
 describe("a space beside a session", () => {
   it("closes its comments from their panel and hands focus back to the Comments button", async () => {
-    renderView();
-    const commentsButton = screen.getByRole("button", { name: "Comments" });
-    fireEvent.click(commentsButton);
-    expect(screen.getByText("No open comments.")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Close comments" }));
-    expect(screen.queryByText("No open comments.")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Close comments" })).toBeNull();
-    await waitFor(() => expect(commentsButton).toHaveFocus());
-    expect(commentsButton).toHaveAttribute("aria-pressed", "false");
+    // The panel's close control shows only in the narrow layout. The fork decides that from the
+    // window's media queries, so they are evaluated against the test window's width (1024px).
+    const originalMatchMedia = window.matchMedia;
+    stubWindowMediaQueries();
+    try {
+      renderView();
+      const commentsButton = screen.getByRole("button", { name: "Comments" });
+      fireEvent.click(commentsButton);
+      expect(screen.getByText("No open comments.")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Close comments" }));
+      expect(screen.queryByText("No open comments.")).toBeNull();
+      expect(screen.queryByRole("button", { name: "Close comments" })).toBeNull();
+      await waitFor(() => expect(commentsButton).toHaveFocus());
+      expect(commentsButton).toHaveAttribute("aria-pressed", "false");
+    } finally {
+      vi.stubGlobal("matchMedia", originalMatchMedia);
+    }
   });
 
   it("runs its published page, sending its work to the session beside it", async () => {
