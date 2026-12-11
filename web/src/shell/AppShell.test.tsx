@@ -863,7 +863,6 @@ beforeEach(() => {
   // choice carries across sessions. Clear it so a stored preference from one
   // test can't change another test's default scope.
   localStorage.clear();
-  writeWorkspacePanelDefault("open");
   clearOptimisticTitles();
   // Reset terminal-first startup signals so one test's terminalPending /
   // failed status can't leak into another's terminalStartingUp.
@@ -897,6 +896,7 @@ async function openFromFilesTab(path: string) {
 let builtIns: BuiltInHarness;
 beforeEach(async () => {
   builtIns = await startBuiltIns({ withSource: false });
+  writeWorkspacePanelDefault("open");
 });
 afterEach(async () => {
   await builtIns.dispose();
