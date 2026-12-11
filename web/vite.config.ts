@@ -76,20 +76,32 @@ function databricksAuthArgs(host: string): string[] {
   return profile ? ["--host", host, "--profile", profile] : ["--host", host];
 }
 
+// A Databricks token never travels in cleartext, except to this machine.
+function plainHttpRemote(host: string): boolean {
+  const target = new URL(host);
+  return target.protocol === "http:" && !["localhost", "127.0.0.1", "[::1]"].includes(target.hostname);
+}
+
 function tokenFor(host: string): DevProxyToken {
-  proxyToken ??= new DevProxyToken({ authArgs: databricksAuthArgs(host) });
+  const profile = cliProfile(host);
+  proxyToken ??= new DevProxyToken({
+    authArgs: profile ? ["--profile", profile] : ["--host", host],
+    onFailure: (message) => console.warn(`[dev-proxy] could not get a Databricks token: ${message}`),
+  });
   return proxyToken;
 }
 
 /** The token to send now; never waits for the CLI (see `ensureToken`). */
 function resolveToken(host: string): string | null {
   if (process.env.OMNIGENT_AUTH_TOKEN) return process.env.OMNIGENT_AUTH_TOKEN;
+  if (plainHttpRemote(host)) return null;
   return tokenFor(host).current();
 }
 
 /** Waits for the CLI only when no usable token is cached. */
 async function ensureToken(host: string): Promise<string | null> {
   if (process.env.OMNIGENT_AUTH_TOKEN) return process.env.OMNIGENT_AUTH_TOKEN;
+  if (plainHttpRemote(host)) return null;
   return tokenFor(host).ensure();
 }
 
@@ -254,9 +266,17 @@ function devProxyAuth(): Plugin {
         console.log(`[dev-proxy] target=${OMNIGENT_URL}`);
         return;
       }
+      if (plainHttpRemote(parsed.origin)) {
+        const message = `refusing to send a Databricks token over plain http to ${parsed.origin}; use https`;
+        console.warn(`[dev-proxy] ${message}`);
+        throw new Error(message);
+      }
       const started = globalThis as { [DEV_PROXY_STARTED]?: boolean };
       const outcome = await checkStartupToken({
-        ensure: () => ensureToken(parsed.origin),
+        ensure: () =>
+          process.env.OMNIGENT_AUTH_TOKEN
+            ? Promise.resolve(process.env.OMNIGENT_AUTH_TOKEN)
+            : tokenFor(parsed.origin).ensureSettled(),
         retry: async () => process.env.OMNIGENT_AUTH_TOKEN ?? tokenFor(parsed.origin).refresh(),
         restarted: started[DEV_PROXY_STARTED] === true,
       });

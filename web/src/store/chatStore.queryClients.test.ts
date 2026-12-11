@@ -6,6 +6,7 @@ import { childSessionsQueryKey } from "@/hooks/useChildSessions";
 import {
   handleSessionEvent,
   initChatStore,
+  joinChatStore,
   resetChatStoreForTest,
   useChatStore,
 } from "@/store/chatStore";
@@ -23,7 +24,7 @@ describe("chat store updates across query clients", () => {
     const standalone = newClient();
     resetChatStoreForTest(standalone);
     const embed = newClient();
-    const release = initChatStore(embed);
+    const release = joinChatStore(embed);
     try {
       const key = childSessionsQueryKey("conv_parent");
       const row = (id: string) => ({ id, status: "idle" }) as never;
@@ -47,7 +48,7 @@ describe("chat store updates across query clients", () => {
     const standalone = newClient();
     resetChatStoreForTest(standalone);
     const embed = newClient();
-    const release = initChatStore(embed);
+    const release = joinChatStore(embed);
     try {
       const key = childSessionsQueryKey("conv_parent");
       const withPreview = (preview: string) =>
@@ -79,7 +80,7 @@ describe("chat store updates across query clients", () => {
     const standalone = newClient();
     resetChatStoreForTest(standalone);
     const embed = newClient();
-    const release = initChatStore(embed);
+    const release = joinChatStore(embed);
     // The send itself never settles here: only that it started matters.
     const fetchMock = vi.fn(() => new Promise<Response>(() => {}));
     vi.stubGlobal("fetch", fetchMock);

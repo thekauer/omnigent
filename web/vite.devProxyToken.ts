@@ -8,11 +8,11 @@ import { spawn } from "node:child_process";
 
 // CLI-minted OAuth tokens are short-lived (about an hour), so a long-running dev
 // server re-fetches shortly before expiry instead of caching one forever.
-export const TOKEN_REFRESH_MARGIN_MS = 5 * 60 * 1000;
+export const TOKEN_REFRESH_MARGIN_MS = 60 * 1000;
 // Used when the CLI omits an expiry.
 export const TOKEN_FALLBACK_TTL_MS = 5 * 60 * 1000;
 // Back-off after a failed lookup, so a missing login doesn't run the CLI on every request.
-export const TOKEN_FAILURE_RETRY_MS = 30 * 1000;
+export const TOKEN_FAILURE_RETRY_MS = 10 * 1000;
 // The CLI's own limit (its default is an hour, which covers a browser login).
 export const CLI_TIMEOUT = "30s";
 // Backstop for a CLI that ignores its --timeout: the call fails then, whatever the CLI does.
@@ -93,6 +93,8 @@ export interface DevProxyTokenOptions {
   authArgs: string[];
   runCli?: RunCli;
   now?: () => number;
+  /** Called once when a refresh starts failing, until one succeeds again. */
+  onFailure?: (message: string) => void;
 }
 
 interface CachedToken {
@@ -110,8 +112,10 @@ export class DevProxyToken {
   private cached: CachedToken | undefined;
   private inFlight: Promise<string | null> | undefined;
   private forceNext = false;
+  private failing = false;
+  private renewalTimer: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(options: DevProxyTokenOptions) {
+  constructor(private readonly options: DevProxyTokenOptions) {
     this.authArgs = options.authArgs;
     this.runCli = options.runCli ?? runDatabricksCli;
     this.now = options.now ?? Date.now;
@@ -136,11 +140,31 @@ export class DevProxyToken {
     return this.refresh();
   }
 
+  /**
+   * For the startup check: starts a refresh that is due, waits for any refresh in flight, then
+   * answers as `ensure` does. Requests never wait this way; they use `ensure`.
+   */
+  async ensureSettled(): Promise<string | null> {
+    this.current();
+    if (this.inFlight) await this.inFlight.catch(() => undefined);
+    return this.ensure();
+  }
+
   /** A 401 means the token was revoked or expired early: refresh it, at most once per back-off. */
   invalidateAfter401(): void {
     if (!this.cached) return;
     if (this.now() - this.cached.fetchedAt < TOKEN_FAILURE_RETRY_MS) return;
     this.forceNext = true;
+  }
+
+  /** Renews the token when it falls due, even while no request comes (an idle dev server). */
+  private scheduleRenewal(): void {
+    clearTimeout(this.renewalTimer);
+    if (!this.cached) return;
+    // setTimeout fires at once for delays past ~24.8 days; requests still refresh when due.
+    const delay = Math.min(Math.max(0, this.cached.refreshAt - this.now()), 2 ** 31 - 1);
+    this.renewalTimer = setTimeout(() => void this.refresh(), delay);
+    this.renewalTimer.unref();
   }
 
   private refreshDue(): boolean {
@@ -151,12 +175,13 @@ export class DevProxyToken {
   refresh(): Promise<string | null> {
     this.inFlight ??= this.fetchAndCache().finally(() => {
       this.inFlight = undefined;
+      this.scheduleRenewal();
     });
     return this.inFlight;
   }
 
   private async fetchToken(forceRefresh: boolean): Promise<CliToken> {
-    const args = ["auth", "token", ...this.authArgs, "--output", "json", "--timeout", CLI_TIMEOUT];
+    const args = ["auth", "token", ...this.authArgs, "--output", "json"];
     const output = await this.runCli(forceRefresh ? [...args, "--force-refresh"] : args);
     const response = JSON.parse(output) as { access_token?: string; expiry?: string };
     const expiresAt = response.expiry ? Date.parse(response.expiry) : Number.NaN;
@@ -168,14 +193,9 @@ export class DevProxyToken {
     this.forceNext = false;
     try {
       let token = await this.fetchToken(forced);
-      // The CLI can hand back a cached token already inside the refresh margin;
-      // mint a fresh one once rather than serving it until it expires.
-      if (
-        !forced &&
-        token.value &&
-        Number.isFinite(token.expiresAt) &&
-        token.expiresAt - TOKEN_REFRESH_MARGIN_MS <= this.now()
-      ) {
+      // The CLI can hand back a cached token that has already expired; mint a fresh one once
+      // rather than failing on it. A token still valid inside the margin is used as it is.
+      if (!forced && token.value && Number.isFinite(token.expiresAt) && token.expiresAt <= this.now()) {
         try {
           token = await this.fetchToken(true);
         } catch {
@@ -190,13 +210,16 @@ export class DevProxyToken {
         : Number.isFinite(expiresAt)
           ? Math.max(answeredAt + TOKEN_FAILURE_RETRY_MS, expiresAt - TOKEN_REFRESH_MARGIN_MS)
           : answeredAt + TOKEN_FALLBACK_TTL_MS;
+      this.failing = false;
       this.cached = {
         value,
         refreshAt,
         expiresAt: Number.isFinite(expiresAt) ? expiresAt : Number.POSITIVE_INFINITY,
         fetchedAt: answeredAt,
       };
-    } catch {
+    } catch (failure) {
+      if (!this.failing) this.options.onFailure?.((failure as Error).message?.trim() ?? String(failure));
+      this.failing = true;
       // Keep serving a still-valid token after a failed refresh.
       const answeredAt = this.now();
       const previous = this.cached;

@@ -6,7 +6,6 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   checkStartupToken,
-  CLI_TIMEOUT,
   createCliRunner,
   DevProxyToken,
   TOKEN_FAILURE_RETRY_MS,
@@ -51,7 +50,7 @@ function setup(runCli: RunCli) {
 }
 
 describe("DevProxyToken", () => {
-  it("passes the host, a CLI timeout and JSON output to the CLI", async () => {
+  it("passes the host and JSON output to the CLI", async () => {
     const runCli = vi.fn<RunCli>().mockResolvedValue(tokenJson("t1", 1_000_000 + HOUR));
     const { token } = setup(runCli);
     expect(await token.ensure()).toBe("t1");
@@ -62,8 +61,6 @@ describe("DevProxyToken", () => {
       "https://example.com",
       "--output",
       "json",
-      "--timeout",
-      CLI_TIMEOUT,
     ]);
   });
 
@@ -125,25 +122,12 @@ describe("DevProxyToken", () => {
     expect(runCli).toHaveBeenCalledTimes(2);
   });
 
-  it("re-mints a CLI-cached token already inside the margin, without blocking callers", async () => {
+  it("uses a CLI-cached token still valid inside the margin, without a second CLI call", async () => {
     const start = 1_000_000;
-    const runCli = vi
-      .fn<RunCli>()
-      .mockResolvedValueOnce(tokenJson("stale", start + 60_000))
-      .mockResolvedValueOnce(tokenJson("fresh", start + HOUR));
+    const runCli = vi.fn<RunCli>().mockResolvedValueOnce(tokenJson("cached", start + 60_000));
     const { token } = setup(runCli);
-    expect(await token.ensure()).toBe("fresh");
-    expect(runCli.mock.calls[1]?.[0]).toContain("--force-refresh");
-  });
-
-  it("keeps a nearly expired token when the forced re-mint fails", async () => {
-    const start = 1_000_000;
-    const runCli = vi
-      .fn<RunCli>()
-      .mockResolvedValueOnce(tokenJson("stale", start + 60_000))
-      .mockRejectedValueOnce(new Error("offline"));
-    const { token } = setup(runCli);
-    expect(await token.ensure()).toBe("stale");
+    expect(await token.ensure()).toBe("cached");
+    expect(runCli).toHaveBeenCalledTimes(1);
   });
 
   it("keeps serving a valid token after a failed refresh, and never an expired one", async () => {
