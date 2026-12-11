@@ -2,6 +2,7 @@ import * as React from "react";
 import { createPortal } from "react-dom";
 import * as DropdownMenuPrimitive from "radix-ui/dropdown-menu";
 
+import { getEmbedRoot } from "@/lib/host";
 import { useOverlayRoot } from "@/workbench/workbenchScope";
 import { cn } from "@/lib/utils";
 import { CheckIcon, ChevronRightIcon } from "lucide-react";
@@ -308,7 +309,7 @@ function DropdownMenuAtPoint({
       </DropdownMenuTrigger>
       {children}
     </DropdownMenu>,
-    overlayRoot ?? document.body,
+    overlayRoot ?? getEmbedRoot() ?? document.body,
   );
 }
 
