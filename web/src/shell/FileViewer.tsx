@@ -143,7 +143,8 @@ import {
 } from "@/lib/fileViewPreferences";
 import { isComponentFindActive } from "@/lib/findRouting";
 import { hasCommandModifier } from "@/lib/hotkeys";
-import { type ChangedSort, groupChangedFiles } from "./FlatFileList";
+import type { ChangedSort } from "@/lib/changedSort";
+import { groupChangedFiles } from "./changedFilesOrder";
 import { usePendingWork } from "@/hooks/usePendingWork";
 import { pendingFileName } from "@/lib/pendingWork";
 import { CodeViewer } from "./CodeViewer";

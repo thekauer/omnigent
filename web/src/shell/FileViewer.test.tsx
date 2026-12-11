@@ -243,7 +243,7 @@ import {
   writeFileViewPreference,
   writeFileViewPreferences,
 } from "@/lib/fileViewPreferences";
-import type { ChangedSort } from "./FlatFileList";
+import type { ChangedSort } from "@/lib/changedSort";
 import {
   PushUnresolved,
   RepositoryContextProblem,
