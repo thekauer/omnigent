@@ -199,9 +199,9 @@ vi.mock("./Sidebar", () => ({
   // A project page's header asks for its folder menu.
   useProjectFolderMenu: () => ({ actions: {}, dialogs: null }),
 }));
-vi.mock("./PullRequestPanel", () => ({
-  selectPullRequestInPanel: vi.fn(),
-  PullRequestPanel: () => <div data-testid="github-panel" />,
+// The Pull Requests tab is the built-in extension's view; its content has its own tests.
+vi.mock("./extensionViews/ViewPullRequests", () => ({
+  ViewPullRequests: () => <div data-testid="github-panel" />,
 }));
 vi.mock("./FileViewer", async () => {
   const { useEffect } = await import("react");

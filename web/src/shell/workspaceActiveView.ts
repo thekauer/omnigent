@@ -10,7 +10,6 @@ export type WorkspaceScopeView =
   | "sidechat"
   | "browser"
   | "chrome-browser"
-  | "github"
   | "empty"
   | "files"
   | "extension";
@@ -48,6 +47,7 @@ export interface WorkspaceViewAvailability {
 export const EXTENSION_BACKED_TABS: readonly RightRailTab[] = [
   "changes",
   "content-search",
+  "github",
   "subagents",
   "tasks",
 ];
@@ -60,6 +60,7 @@ function extensionTabAvailable(
   if (tab === "content-search") return availability.showContentSearch;
   if (tab === "subagents") return availability.hasAgentTree;
   if (tab === "tasks") return availability.showTasksTab;
+  if (tab === "github") return availability.showGithubTab;
   return true;
 }
 
@@ -118,13 +119,11 @@ export function resolveWorkspaceActiveView(
         ? "browser"
         : chromeBrowserSelected
           ? "chrome-browser"
-          : rightRailTab === "github" && availability.showGithubTab
-            ? "github"
-            : rightRailTab === null
-              ? "empty"
-              : extensionViewId !== null || extensionBacked
-                ? "extension"
-                : "files";
+          : rightRailTab === null
+            ? "empty"
+            : extensionViewId !== null || extensionBacked
+              ? "extension"
+              : "files";
   return {
     terminalKey,
     filePath: terminalKey === null ? selectedFilePath : null,
