@@ -195,12 +195,29 @@ export function subscribeTerminalSurfaceColors(listener: () => void): () => void
  * Props that repaint a DOM block in the terminal's scheme (the xterm's frame, the
  * chat's terminal-styled shell blocks), by pointing the surface tokens its utilities
  * read at the `terminal-*` tokens. In a mode the app isn't in, the block reads those
- * as a mode probe (`data-token-mode`), as the xterm's own theme does.
+ * as a mode probe (`data-token-mode`), as the xterm's own theme does. With `colors` (the
+ * `terminal_theme_colors` setting on), the block takes those colors instead, as the xterm does.
  */
 export function terminalSurfaceProps(
   isDark: boolean,
   appIsDark: boolean,
+  colors?: TerminalSurfaceColors,
 ): { style: CSSProperties; [TOKEN_MODE_PROBE_ATTRIBUTE]?: TokenMode } {
+  if (colors) {
+    return {
+      style: {
+        colorScheme: isDark ? "dark" : "light",
+        "--background": colors.background,
+        "--foreground": colors.foreground,
+        "--muted": colors.muted,
+        "--muted-foreground": colors.mutedForeground,
+        "--border": colors.border,
+        "--destructive": colors.destructive,
+        "--selection-background": colors.selection,
+        "--selection-foreground": colors.selectionForeground ?? colors.foreground,
+      } as CSSProperties,
+    };
+  }
   const style = {
     colorScheme: isDark ? "dark" : "light",
     "--background": "var(--terminal-background)",

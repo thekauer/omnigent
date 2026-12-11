@@ -63,9 +63,14 @@ const readFixedPalette = () => FIXED_TERMINAL_SURFACE_PALETTE;
  * screen's, re-rendering when the terminal theme setting, the app's appearance, the palette or a
  * custom theme's colors change; off, they're the fixed terminal colors and the theme isn't watched.
  */
+/** Whether terminal surfaces take the theme's colors (`terminal_theme_colors` is on). */
+export function useTerminalFollowsTheme(): boolean {
+  return isFeatureEnabled(useServerInfo(), "terminal_theme_colors");
+}
+
 export function useTerminalSurfaceColors(): { isDark: boolean; colors: TerminalSurfaceColors } {
   const isDark = useTerminalIsDark();
-  const followTheme = isFeatureEnabled(useServerInfo(), "terminal_theme_colors");
+  const followTheme = useTerminalFollowsTheme();
   const read = followTheme ? readTerminalSurfacePalette : readFixedPalette;
   const palette = useSyncExternalStore(
     followTheme ? subscribeTerminalSurfaceColors : subscribeNowhere,

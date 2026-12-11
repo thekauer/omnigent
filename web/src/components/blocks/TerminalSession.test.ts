@@ -306,8 +306,10 @@ describe("terminalTheme", () => {
     root.style.setProperty("--terminal-ansi-red", "#ff0000");
     try {
       const theme = terminalTheme(false);
-      expect(theme.background).toBe("#102030");
-      expect(theme.foreground).toBe("#f0f0f0");
+      // The surface is the caller's colors, the fixed ones by default (stock's contract);
+      // the tokens drive the ANSI slots.
+      expect(theme.background).toBe("#ffffff");
+      expect(theme.foreground).toBe("#18181b");
       expect(theme.red).toBe("#ff0000");
       expect(theme).not.toHaveProperty("green");
       // With the token stylesheet in play, an unset slot stays unset (no registry fallback).

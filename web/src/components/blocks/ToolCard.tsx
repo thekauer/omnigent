@@ -19,7 +19,10 @@ import {
   CodeBlockContent,
 } from "@/components/ai-elements/code-block";
 import { useResolvedThemeMode } from "@/components/theme/useResolvedThemeMode";
-import { useTerminalSurfaceColors } from "@/components/theme/useTerminalIsDark";
+import {
+  useTerminalFollowsTheme,
+  useTerminalSurfaceColors,
+} from "@/components/theme/useTerminalIsDark";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -725,7 +728,8 @@ function ShellTerminalPanel({
   const wrap = useCodeBlockWordWrap();
   const [showRaw, setShowRaw] = useState(false);
   const inputJson = useMemo(() => JSON.stringify(args, null, 2), [args]);
-  const { isDark: terminalIsDark } = useTerminalSurfaceColors();
+  const { isDark: terminalIsDark, colors: terminalColors } = useTerminalSurfaceColors();
+  const followsTheme = useTerminalFollowsTheme();
   const appIsDark = useResolvedThemeMode() === "dark";
   // The terminal theme setting can pin the scheme the app is not in; repaint
   // just this block then, and otherwise keep the app's own palette.
@@ -763,7 +767,13 @@ function ShellTerminalPanel({
         data-testid="shell-tool-terminal"
         data-terminal-theme={terminalIsDark ? "dark" : "light"}
         className="@container/shell"
-        {...(pinnedScheme === undefined ? {} : terminalSurfaceProps(terminalIsDark, appIsDark))}
+        {...(pinnedScheme === undefined
+          ? {}
+          : terminalSurfaceProps(
+              terminalIsDark,
+              appIsDark,
+              followsTheme ? terminalColors : undefined,
+            ))}
       >
         {cwd !== null && (
           // On a narrow card the folder takes its own line and the actions wrap below
