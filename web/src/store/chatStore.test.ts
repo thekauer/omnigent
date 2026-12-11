@@ -166,6 +166,7 @@ function stubLoopStop(hadLoop: boolean | Error, loopSupport: boolean | null = tr
   return { stop, info };
 }
 
+
 describe("chatStore — handleSessionEvent (session.* events)", () => {
   // These cases call `handleSessionEvent` directly, without the stream that
   // normally names the delivering conversation. Bind `conv_abc` — the id their

@@ -7,6 +7,7 @@ import react from "@vitejs/plugin-react";
 import type { Plugin, ProxyOptions } from "vite";
 import { defineConfig } from "vitest/config";
 import { databricksProfileForWorkspace } from "./vite.databricksProfile";
+import { omnigentExtensionsDev } from "./vite.omnigentExtensions";
 import { shikiManualChunk } from "./vite.shiki";
 import { streamdownManualChunk } from "./vite.streamdown";
 import { devServerWorkerExports, workerBuildOptions } from "./vite.workerExports";
@@ -335,6 +336,8 @@ export default defineConfig(({ command, mode }) => ({
   base: command === "build" ? "./" : "/",
   plugins: [
     devProxyAuth(),
+    // VS Code-style extensions from OMNIGENT_WEB_EXTENSION_DEV_PATHS (dev only).
+    omnigentExtensionsDev(),
     safariLookbehindWorkarounds(),
     react(),
     tailwindcss(),
