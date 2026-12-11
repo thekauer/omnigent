@@ -9,7 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
-import type { RefObject } from "react";
+import type { ReactNode, RefObject } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
   type DirectoryResult,
@@ -44,10 +44,10 @@ const INDENT_STEP = 16;
 const BASE_PAD = 8;
 const GUIDE_OFFSET = 7;
 const TREE_MOTION_MS = 180;
-const indentFor = (depth: number) => depth * INDENT_STEP + BASE_PAD;
+export const indentFor = (depth: number) => depth * INDENT_STEP + BASE_PAD;
 
 // One vertical guide line per ancestor level; the row must be `relative`.
-function IndentGuides({ depth }: { depth: number }) {
+export function IndentGuides({ depth }: { depth: number }) {
   if (depth <= 0) return null;
   return (
     <>
@@ -941,18 +941,32 @@ function FolderTreeInner({
 // FileRowItem — shared file-row shell used by both tree and search modes
 // ---------------------------------------------------------------------------
 
-/** Search rows display a path and tree leaves display an indented filename. */
-function FileRowItem({
-  file,
+/**
+ * Renders a single file list item with icon, label, optional status badge,
+ * optional file size (or edited time), and a hover download button.
+ *
+ * Used by SearchResultRow (flat search results, full-path label with rtl
+ * truncation), TreeNodeRow (tree leaf nodes, filename-only label with
+ * depth-based indentation) and the extension rail views. Keeping the DOM
+ * structure in one place prevents the views from drifting apart over time.
+ */
+export function FileRowItem({
+  path,
   displayLabel,
   labelIsPath = false,
   depth = 0,
-  changedFile,
-  showModifiedAt,
+  fileStatus,
+  bytes,
+  modifiedAt = null,
+  linesAdded = null,
+  linesRemoved = null,
+  showModifiedAt = false,
+  meta,
   onFileSelect,
   conversationId,
 }: {
-  file: WorkspaceFile;
+  /** Canonical workspace-relative path, used for the download button and title. */
+  path: string;
   /** Text shown in the label span — full path for search results, filename for tree. */
   displayLabel: string;
   /** When true the label uses rtl truncation and wraps content in <bdi>. */
@@ -961,13 +975,19 @@ function FileRowItem({
    *  results pass 0 for a flat, guide-less list. The file icon sits in the
    *  same column as a folder's chevron at this depth. */
   depth?: number;
-  changedFile: WorkspaceChangedFile | undefined;
-  showModifiedAt: boolean;
+  fileStatus: WorkspaceChangedFile["status"] | undefined;
+  bytes: number | null;
+  /** The hover card shows the edited time, and counts when given. */
+  modifiedAt?: number | null;
+  linesAdded?: number | null;
+  linesRemoved?: number | null;
+  /** Shows the edited time in place of the size, as the recent sort does. */
+  showModifiedAt?: boolean;
+  /** Drawn at rest in the trailing column instead of the size or edited time. */
+  meta?: ReactNode;
   onFileSelect: (path: string) => void;
   conversationId: string | undefined;
 }) {
-  const { path, bytes, modified_at: modifiedAt } = file;
-  const fileStatus = changedFile?.status;
   const browseLocation = useContext(RevealBaseContext);
   const isDeleted = fileStatus === "deleted";
   const fileColorClass =
@@ -992,8 +1012,8 @@ function FileRowItem({
         <FileRowTooltip
           path={joinBrowseLocation(browseLocation, path)}
           status={fileStatus}
-          linesAdded={changedFile?.lines_added}
-          linesRemoved={changedFile?.lines_removed}
+          linesAdded={linesAdded}
+          linesRemoved={linesRemoved}
           modifiedAt={modifiedAt}
           bytes={bytes}
         >
@@ -1046,13 +1066,15 @@ function FileRowItem({
         <span
           className={cn("relative flex shrink-0 items-center justify-end", ROW_META_SLOT_CLASS)}
         >
-          {showModifiedAt && modifiedAt !== null ? (
-            <FileEditedTime modifiedAt={modifiedAt} />
-          ) : bytes !== null && !isDeleted ? (
-            <span className="text-muted-foreground text-sm group-hover:invisible">
-              {formatBytes(bytes)}
-            </span>
-          ) : null}
+          {meta !== undefined
+            ? meta
+            : showModifiedAt && modifiedAt !== null
+              ? <FileEditedTime modifiedAt={modifiedAt} />
+              : bytes !== null && !isDeleted && (
+                  <span className="text-muted-foreground text-sm group-hover:invisible">
+                    {formatBytes(bytes)}
+                  </span>
+                )}
           <span className="absolute inset-0 flex items-center justify-end gap-1">
             {!isDeleted && conversationId ? (
               <FileDownloadButton conversationId={conversationId} path={path} />
@@ -1091,12 +1113,17 @@ function SearchResultRow({
   if (file.type === "directory") {
     return <SearchDirRow file={file} onRevealDir={onRevealDir} />;
   }
+  const changedFile = changedFileMap.get(file.path);
   return (
     <FileRowItem
-      file={file}
+      path={file.path}
       displayLabel={file.path}
       labelIsPath={true}
-      changedFile={changedFileMap.get(file.path)}
+      fileStatus={changedFile?.status}
+      bytes={file.bytes}
+      modifiedAt={file.modified_at}
+      linesAdded={changedFile?.lines_added}
+      linesRemoved={changedFile?.lines_removed}
       showModifiedAt={showModifiedAt}
       onFileSelect={onFileSelect}
       conversationId={conversationId}
@@ -1190,22 +1217,68 @@ const TreeNodeRow = memo(function TreeNodeRow({
   /** Briefly flash this row — used when a folder is revealed from search. */
   highlighted?: boolean;
 }) {
-  const reveal = useRevealMenu(node.type === "file" ? null : node.path, true);
   if (node.type === "file") {
+    const changedFile = changedFileMap.get(node.file.path);
     return (
       <FileRowItem
-        file={node.file}
+        path={node.file.path}
         displayLabel={node.name}
         depth={depth}
+        fileStatus={changedFile?.status}
+        bytes={node.file.bytes}
+        modifiedAt={node.file.modified_at}
+        linesAdded={changedFile?.lines_added}
+        linesRemoved={changedFile?.lines_removed}
+        showModifiedAt={showModifiedAt}
         onFileSelect={onFileSelect}
         conversationId={conversationId}
-        changedFile={changedFileMap.get(node.file.path)}
-        showModifiedAt={showModifiedAt}
       />
     );
   }
 
-  const dirStatus = dirtyDirMap.get(node.path);
+  return (
+    <FolderRowItem
+      name={node.name}
+      path={node.path}
+      depth={depth}
+      open={open}
+      status={dirtyDirMap.get(node.path)}
+      onToggle={() => onTogglePath(node.path)}
+      onNavigate={onNavigateDir ? () => onNavigateDir(node.path) : undefined}
+      highlighted={highlighted}
+    />
+  );
+});
+
+// ---------------------------------------------------------------------------
+// FolderRowItem
+// ---------------------------------------------------------------------------
+
+/** One directory header row: folder icon (a chevron on hover), name, change dot, copy button. */
+export function FolderRowItem({
+  name,
+  path,
+  depth,
+  open,
+  status,
+  onToggle,
+  onNavigate,
+  highlighted = false,
+}: {
+  name: string;
+  /** Workspace path, for the copy button and the reveal menu. */
+  path: string;
+  depth: number;
+  open: boolean;
+  /** Strongest change status of anything inside, drawn as a colored dot. */
+  status: WorkspaceChangedFile["status"] | undefined;
+  onToggle: () => void;
+  onNavigate?: () => void;
+  /** Briefly flash this row, as when a folder is revealed from search. */
+  highlighted?: boolean;
+}) {
+  const reveal = useRevealMenu(path, true);
+  const dirStatus = status;
   const dirDotClass =
     dirStatus === "created"
       ? "text-green-500 dark:text-green-400"
@@ -1232,8 +1305,8 @@ const TreeNodeRow = memo(function TreeNodeRow({
       <button
         type="button"
         className="group/folder flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left"
-        onClick={() => onTogglePath(node.path)}
-        onDoubleClick={onNavigateDir ? () => onNavigateDir(node.path) : undefined}
+        onClick={onToggle}
+        onDoubleClick={onNavigate}
         aria-expanded={open}
       >
         <span className="relative flex size-3.5 shrink-0 items-center justify-center">
@@ -1251,7 +1324,7 @@ const TreeNodeRow = memo(function TreeNodeRow({
             )}
           />
         </span>
-        <span className={cn("min-w-0 flex-1 truncate text-ui", dirDotClass)}>{node.name}/</span>
+        <span className={cn("min-w-0 flex-1 truncate text-ui", dirDotClass)}>{name}/</span>
         {dirStatus && (
           <span
             className={cn("flex shrink-0 items-center justify-center", ROW_STATUS_SLOT_CLASS)}
@@ -1268,10 +1341,10 @@ const TreeNodeRow = memo(function TreeNodeRow({
       <span className={cn("relative flex shrink-0 items-center justify-end", ROW_META_SLOT_CLASS)}>
         <span className="absolute inset-0 flex items-center justify-end gap-1">
           <span className={cn("shrink-0", ROW_ACTION_SIZE_CLASS)} aria-hidden />
-          <CopyPathButton path={node.path} label="Copy folder path" revealOnHover />
+          <CopyPathButton path={path} label="Copy folder path" revealOnHover />
         </span>
       </span>
       {reveal.menu}
     </div>
   );
-});
+}
