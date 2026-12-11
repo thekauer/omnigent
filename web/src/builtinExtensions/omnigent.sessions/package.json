@@ -126,7 +126,7 @@
         },
         {
           "command": "omnigent.session.openInNewWindow",
-          "group": "b-items@0"
+          "group": "b-items@1.5"
         },
         {
           "command": "omnigent.session.pin",
@@ -140,7 +140,7 @@
         },
         {
           "command": "omnigent.session.copyLink",
-          "group": "b-items@3"
+          "group": "b-items@3.5"
         },
         {
           "command": "omnigent.session.fork",

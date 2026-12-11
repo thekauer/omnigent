@@ -309,8 +309,10 @@ describe("session menu lists (chat header)", () => {
 
 const EXPECTED: Record<string, string[]> = {
   "sidebar owner": [
+    "open-session-window",
     "pin-conversation",
     "share-conversation",
+    "copy-conversation-link",
     "fork-conversation!",
     "rename-conversation",
     "mark-unread-conversation",
@@ -323,8 +325,10 @@ const EXPECTED: Record<string, string[]> = {
   "sidebar owner with nesting, mute, reorder, project, pinned, running": [
     "add-sibling-session",
     "|",
+    "open-session-window",
     "pin-conversation",
     "share-conversation",
+    "copy-conversation-link",
     "fork-conversation!",
     "rename-conversation",
     "mute-conversation",
@@ -339,8 +343,10 @@ const EXPECTED: Record<string, string[]> = {
     "delete-conversation",
   ],
   "sidebar owner, first in the list": [
+    "open-session-window",
     "pin-conversation",
     "share-conversation",
+    "copy-conversation-link",
     "fork-conversation!",
     "rename-conversation",
     "mark-unread-conversation",
@@ -353,8 +359,10 @@ const EXPECTED: Record<string, string[]> = {
     "delete-conversation",
   ],
   "sidebar non-owner": [
+    "open-session-window",
     "pin-conversation",
     "share-conversation!",
+    "copy-conversation-link",
     "fork-conversation!",
     "rename-conversation!",
     "mark-unread-conversation",
@@ -364,7 +372,9 @@ const EXPECTED: Record<string, string[]> = {
     "leave-conversation",
   ],
   "sidebar archived owner": [
+    "open-session-window",
     "share-conversation",
+    "copy-conversation-link",
     "fork-conversation!",
     "rename-conversation",
     "mark-unread-conversation",
@@ -374,7 +384,9 @@ const EXPECTED: Record<string, string[]> = {
     "delete-conversation",
   ],
   "sidebar single user": [
+    "open-session-window",
     "pin-conversation",
+    "copy-conversation-link",
     "fork-conversation!",
     "rename-conversation",
     "mark-unread-conversation",
@@ -385,8 +397,10 @@ const EXPECTED: Record<string, string[]> = {
     "delete-conversation",
   ],
   "sidebar sharing off": [
+    "open-session-window",
     "pin-conversation",
     "share-conversation!",
+    "copy-conversation-link",
     "fork-conversation!",
     "rename-conversation",
     "mark-unread-conversation",
@@ -397,8 +411,10 @@ const EXPECTED: Record<string, string[]> = {
     "delete-conversation",
   ],
   "sidebar read, muted": [
+    "open-session-window",
     "pin-conversation",
     "share-conversation",
+    "copy-conversation-link",
     "fork-conversation!",
     "rename-conversation",
     "mark-read-conversation",
@@ -409,8 +425,10 @@ const EXPECTED: Record<string, string[]> = {
     "delete-conversation",
   ],
   "sidebar pin at capacity": [
+    "open-session-window",
     "pin-conversation!",
     "share-conversation",
+    "copy-conversation-link",
     "fork-conversation!",
     "rename-conversation",
     "mark-unread-conversation",
@@ -421,7 +439,9 @@ const EXPECTED: Record<string, string[]> = {
     "delete-conversation",
   ],
   "sidebar non-owner archived with nesting": [
+    "open-session-window",
     "share-conversation!",
+    "copy-conversation-link",
     "fork-conversation!",
     "rename-conversation!",
     "mute-conversation",
@@ -462,8 +482,10 @@ const EXPECTED: Record<string, string[]> = {
   "sidebar nested child": [
     "add-sibling-session",
     "|",
+    "open-session-window",
     "pin-conversation",
     "share-conversation",
+    "copy-conversation-link",
     "fork-conversation!",
     "rename-conversation",
     "mark-unread-conversation",
@@ -475,8 +497,10 @@ const EXPECTED: Record<string, string[]> = {
     "delete-conversation",
   ],
   "sidebar pinned label": [
+    "open-session-window",
     "pin-conversation",
     "share-conversation",
+    "copy-conversation-link",
     "fork-conversation!",
     "rename-conversation",
     "mark-unread-conversation",
@@ -487,6 +511,7 @@ const EXPECTED: Record<string, string[]> = {
     "delete-conversation",
   ],
   "header owner": [
+    "header-open-session-window",
     "header-pin-conversation",
     "header-share-conversation",
     "header-fork-conversation",
@@ -501,6 +526,7 @@ const EXPECTED: Record<string, string[]> = {
   "header nesting, agent info, pinned, muted": [
     "add-sibling-session",
     "|",
+    "header-open-session-window",
     "header-pin-conversation",
     "header-export-conversation",
     "header-agent-info",
@@ -511,6 +537,7 @@ const EXPECTED: Record<string, string[]> = {
     "header-delete-conversation",
   ],
   "header share and fork disabled": [
+    "header-open-session-window",
     "header-pin-conversation",
     "header-share-conversation!",
     "header-fork-conversation!",
@@ -524,6 +551,7 @@ const EXPECTED: Record<string, string[]> = {
   ],
   "header archived with view and workspace items": [
     "[view-items-slot]",
+    "header-open-session-window",
     "header-pin-conversation",
     "header-share-conversation",
     "header-fork-conversation",
@@ -538,6 +566,7 @@ const EXPECTED: Record<string, string[]> = {
     "header-delete-conversation",
   ],
   "header nested child": [
+    "header-open-session-window",
     "header-pin-conversation",
     "header-share-conversation",
     "header-fork-conversation",
