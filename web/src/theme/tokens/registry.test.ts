@@ -81,6 +81,14 @@ const RESTATED = {
   ".dark": ["composer-shadow"],
 };
 
+// Dark defaults stock's index.css gained in the v0.25.0 merge, after the fixture was taken.
+// The registry keeps them (stock's dark border-weak is what its panels paint); the fixture
+// stays as it was.
+const FROM_UPSTREAM = {
+  ":root": [],
+  ".dark": ["border-weak"],
+};
+
 /** The declarations of the generated stylesheet's rule with exactly this selector. */
 function generatedRule(selector: string): Record<string, string> {
   const css = readFileSync(resolve(WEB_ROOT, "src/themeTokens.generated.css"), "utf8");
@@ -137,13 +145,15 @@ describe("theme token registry", () => {
         (token) =>
           token.default?.[mode] !== undefined &&
           legacyIds.has(token.id) &&
-          !RESTATED[selector].includes(token.id),
+          !RESTATED[selector].includes(token.id) &&
+          !FROM_UPSTREAM[selector].includes(token.id),
       );
       const expected = Object.fromEntries(
         Object.entries(legacy[selector]).filter(
           ([id]) =>
             !STILL_IN_INDEX_CSS[selector].includes(id) &&
             !RESTATED[selector].includes(id) &&
+            !FROM_UPSTREAM[selector].includes(id) &&
             !REMOVED.includes(id),
         ),
       );
