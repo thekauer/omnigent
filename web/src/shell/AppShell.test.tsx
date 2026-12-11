@@ -71,6 +71,7 @@ import {
   useParams,
   useSearchParams,
 } from "react-router-dom";
+import { activeWorkbenchScope } from "@/workbench/workbenchScope";
 import { setEmbedRoot } from "@/lib/host";
 import { EmbeddedProvider } from "@/lib/embedded";
 import { RoutingProvider, reactRouterRouting, type RoutingApi } from "@/lib/routing";
@@ -2249,7 +2250,7 @@ describe("Right-rail terminals card", () => {
     expect(screen.getByTestId("view-probe")).toHaveAttribute("data-view", "chat");
   });
 
-  it("opening a file in a terminal-first session keeps the view in Terminal", () => {
+  it("opening a file in a terminal-first session keeps the view in Terminal", async () => {
     // Regression: openFileViewer used to call setPanelInitialKey(null)
     // unconditionally to "close the terminal panel" — but in terminal-
     // first sessions there is no terminal drawer, and panelInitialKey
@@ -2282,7 +2283,7 @@ describe("Right-rail terminals card", () => {
     // Surface the rail's Files panel (Agents is the default tab now).
     fireEvent.mouseDown(screen.getByRole("tab", { name: /^Files$/i }));
     // Click a file — the file-viewer mock fires onFileSelect via this button.
-    fireEvent.click(screen.getByRole("button", { name: /files: select README\.md/i }));
+    await openFromFilesTab("README.md");
 
     // View must still be Terminal.
     expect(screen.getByTestId("view-probe")).toHaveAttribute("data-view", "terminal");
@@ -2680,7 +2681,7 @@ describe("Workspace rail maximize", () => {
     expect(rail()).toHaveClass("md:absolute");
     await openFromFilesTab("README.md");
     fireEvent.mouseDown(screen.getByRole("tab", { name: /Changes/i }));
-    expect(screen.getByTestId(FILES_VIEW)).toHaveAttribute("data-flat-view", "true");
+    expect(screen.getByTestId(CHANGES_VIEW)).toBeInTheDocument();
     expect(rail()).toHaveClass("md:absolute");
     expect(screen.getByTestId("sidebar")).toHaveAttribute("data-open", "false");
 
@@ -3755,12 +3756,12 @@ describe("FilesPanel visibility", () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(sessionShellTree(qc, "/c/conv_abc", <SessionNavButton to="/c/conv_xyz" />));
 
-    expect(screen.getByTestId(FILES_VIEW)).toHaveAttribute("data-show-hidden", "true");
+    expect(builtIns.bridge.getState().settings.showHidden).toBe(true);
 
     // The conversation-switch reset must land on the same default, otherwise
     // dotfiles would disappear the moment the user moves between sessions.
     fireEvent.click(screen.getByTestId("nav-session"));
-    expect(screen.getByTestId(FILES_VIEW)).toHaveAttribute("data-show-hidden", "true");
+    expect(builtIns.bridge.getState().settings.showHidden).toBe(true);
   });
 });
 
@@ -4128,10 +4129,13 @@ describe("Right workspace card visibility", () => {
       await openFromFilesTab("README.md");
       expect(screen.getByTestId("file-viewer-inline")).toBeInTheDocument();
       fireEvent.keyDown(document, chord);
-      await waitFor(() => expect(input).toHaveFocus());
+      // The fork's search view remounts its input when the tab changes, so the
+      // focus check reads the input the chord shows.
+      const remounted = await screen.findByRole("searchbox", { name: "Search file contents" });
+      await waitFor(() => expect(remounted).toHaveFocus());
       expect(screen.queryByTestId("file-viewer-inline")).toBeNull();
       expect(screen.getByTestId("url-params")).not.toHaveTextContent("file=");
-      expect(input).toHaveValue("keep my query");
+      expect(remounted).toHaveValue("keep my query");
     },
   );
 
@@ -4224,7 +4228,7 @@ describe("Right workspace card visibility", () => {
     // Alt+2 here (⌃2 on macOS) shows the second fixed tab, wherever focus is.
     screen.getByRole("button", { name: "Collapse right panel" }).focus();
     fireEvent.keyDown(document.activeElement!, { code: "Digit2", key: "2", altKey: true });
-    expect(screen.getByTestId(FILES_VIEW)).toHaveAttribute("data-flat-view", "true");
+    expect(screen.getByTestId(CHANGES_VIEW)).toBeInTheDocument();
 
     await openFromFilesTab("README.md");
     expect(screen.getByTestId("file-viewer-inline")).toHaveAttribute("data-path", "README.md");
@@ -4769,7 +4773,7 @@ describe("Right workspace card visibility", () => {
     fireEvent.pointerDown(screen.getByRole("button", { name: "Open new" }), { button: 0 });
     fireEvent.click(screen.getByRole("menuitem", { name: "Changes" }));
     expect(screen.getByRole("tab", { name: "Changes" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByTestId(FILES_VIEW)).toHaveAttribute("data-flat-view", "true");
+    expect(screen.getByTestId(CHANGES_VIEW)).toBeInTheDocument();
     expect(readSessionWorkspaceState("conv_unpinned").openPanels).toEqual(["changes"]);
 
     fireEvent.click(screen.getByRole("button", { name: "Close Changes" }));
@@ -5490,7 +5494,7 @@ describe("AppShell URL sync — file param", () => {
     renderShell("/c/conv_abc");
 
     // Sanity-check: tree mode active, no file open yet.
-    expect(screen.getByTestId(FILES_VIEW)).toHaveAttribute("data-flat-view", "false");
+    expect(screen.getByTestId(FILES_VIEW)).toBeInTheDocument();
 
     await openFromFilesTab("README.md");
 
@@ -5883,7 +5887,7 @@ describe("Files/Changes tabs drive the panel scope", () => {
     renderShell("/c/conv_abc");
 
     // The Files tab pins the panel to the tree; no scope param is written.
-    expect(screen.getByTestId(FILES_VIEW)).toHaveAttribute("data-flat-view", "false");
+    expect(screen.getByTestId(FILES_VIEW)).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /files/i })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByTestId("url-params").textContent).not.toContain("view=");
   });
@@ -5902,7 +5906,7 @@ describe("Files/Changes tabs drive the panel scope", () => {
 
     // Selecting Changes flips the panel to the changed-only flat list; the
     // scope is the tab, so no ?view= param is written.
-    expect(screen.getByTestId(FILES_VIEW)).toHaveAttribute("data-flat-view", "true");
+    expect(screen.getByTestId(CHANGES_VIEW)).toBeInTheDocument();
     expect(screen.getByTestId("url-params").textContent).not.toContain("view=");
   });
 
@@ -5919,12 +5923,12 @@ describe("Files/Changes tabs drive the panel scope", () => {
     renderShell("/c/conv_changesmem");
 
     expect(screen.getByRole("tab", { name: /changes/i })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByTestId(FILES_VIEW)).toHaveAttribute("data-flat-view", "true");
+    expect(screen.getByTestId(CHANGES_VIEW)).toBeInTheDocument();
   });
 });
 
 describe("AppShell scope view — conversation redirect (stale-closure regression)", () => {
-  it("keeps the URL on the current conversation when the scope view is revealed after an in-app switch", () => {
+  it("keeps the URL on the current conversation when the scope view is revealed after an in-app switch", async () => {
     // Regression for the "reveal the scope view → jump to a different
     // conversation" bug. AppShell is a layout route that never remounts across
     // /c/:a → /c/:b, so when showScopeView was useCallback([]) it stayed frozen
@@ -5968,7 +5972,7 @@ describe("AppShell scope view — conversation redirect (stale-closure regressio
     expect(screen.getByTestId("url-pathname").textContent).toBe("/c/conv_xyz");
 
     // Open a file in conv_xyz so the viewer's close has an active file to clear.
-    fireEvent.click(screen.getByRole("button", { name: /files: select README\.md/i }));
+    await openFromFilesTab("README.md");
     // Failure here means openFileViewer didn't set selectedFilePath.
     expect(screen.getByTestId("file-viewer-inline")).toHaveAttribute("data-path", "README.md");
 
@@ -5998,7 +6002,7 @@ describe("Right-rail tab switching — file viewer close", () => {
     mockConversations([{ id: "conv_abc", permission_level: null }]);
   }
 
-  it("closes the open file when switching rail tabs and does not restore it on return", () => {
+  it("closes the open file when switching rail tabs and does not restore it on return", async () => {
     // With a single Files tab there's no per-tab file stash: switching to
     // another rail tab closes the viewer, and returning to Files shows the
     // panel, not the previously open file.
@@ -6006,7 +6010,7 @@ describe("Right-rail tab switching — file viewer close", () => {
     renderShell("/c/conv_abc");
 
     // Files is the default tab. Open README.md from the panel.
-    fireEvent.click(screen.getByRole("button", { name: /files: select README\.md/i }));
+    await openFromFilesTab("README.md");
     // Failure: openFileViewer did not set selectedFilePath.
     expect(screen.getByTestId("file-viewer-inline")).toHaveAttribute("data-path", "README.md");
 
@@ -6022,11 +6026,11 @@ describe("Right-rail tab switching — file viewer close", () => {
     expect(screen.getByTestId(FILES_VIEW)).toBeInTheDocument();
   });
 
-  it("closes the file viewer when the user clicks the close (X) button", () => {
+  it("closes the file viewer when the user clicks the close (X) button", async () => {
     setupFilesAvailable();
     renderShell("/c/conv_abc");
 
-    fireEvent.click(screen.getByRole("button", { name: /files: select README\.md/i }));
+    await openFromFilesTab("README.md");
     expect(screen.getByTestId("file-viewer-inline")).toHaveAttribute("data-path", "README.md");
 
     // Explicitly close the viewer with the X button (scoped to the inline rail viewer).
@@ -7921,7 +7925,11 @@ describe("new-session browser shortcut", () => {
         app,
       ),
     );
-    if (embedded) setEmbedRoot(view.container);
+    // An embed's scope root is its workbench layout's root (embed.tsx sets it), which the hotkey reads.
+    if (embedded) {
+      setEmbedRoot(view.container);
+      activeWorkbenchScope().layout.setRoot(view.container);
+    }
     const composer = screen.getByRole("textbox", { name: "Message" });
     composer.focus();
     fireEvent.keyDown(composer, { code: "KeyN", ctrlKey: true, altKey: true });
