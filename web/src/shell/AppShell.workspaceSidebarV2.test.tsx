@@ -203,10 +203,6 @@ vi.mock("./PullRequestPanel", () => ({
   selectPullRequestInPanel: vi.fn(),
   PullRequestPanel: () => <div data-testid="github-panel" />,
 }));
-vi.mock("./FilesPanel", () => ({
-  FilesPanel: () => <div data-testid="files-panel" />,
-  revealFolderInFilesPanel: vi.fn(),
-}));
 vi.mock("./FileViewer", async () => {
   const { useEffect } = await import("react");
   const { useSearchParams } = await import("react-router-dom");
